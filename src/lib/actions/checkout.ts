@@ -1,0 +1,135 @@
+"use server";
+
+import { z } from "zod";
+import { getStripe } from "@/lib/stripe";
+import { createSupabasePublicClient } from "@/lib/supabase/public";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { getSiteUrl } from "@/lib/env";
+import { RESERVATION_MINUTES } from "@/lib/constants";
+import { resolveImageUrl } from "@/lib/images";
+
+export type CheckoutResult =
+  | { ok: true; url: string }
+  | { ok: false; error: string; soldOut?: boolean };
+
+const schema = z.object({ unitId: z.string().uuid() });
+
+/**
+ * Start an instant Buy-Now checkout for a single unit.
+ * 1) Atomically reserve the unit (reserve_unit handles the race + lazy expiry).
+ * 2) Create a Stripe Checkout Session whose expiry matches the hold window.
+ * The sale is only confirmed later, in the webhook. If the reserve fails, the
+ * unit just sold to someone else — we say so cleanly.
+ */
+export async function createCheckoutAction(input: {
+  unitId: string;
+}): Promise<CheckoutResult> {
+  const parsed = schema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Invalid request." };
+  const { unitId } = parsed.data;
+
+  const supabase = createSupabasePublicClient();
+
+  // 1) Race-safe reservation.
+  const { data: reserved, error: reserveErr } = await supabase.rpc("reserve_unit", {
+    p_unit_id: unitId,
+    p_minutes: RESERVATION_MINUTES,
+  });
+  if (reserveErr) return { ok: false, error: "Could not start checkout. Try again." };
+  if (!reserved) {
+    return {
+      ok: false,
+      soldOut: true,
+      error: "Just sold — this pair was claimed moments ago.",
+    };
+  }
+
+  // 2) Read the (now reserved) unit + product server-side for the line item.
+  const admin = createSupabaseAdminClient();
+  const { data: unit } = await admin
+    .from("units")
+    .select("id, size, condition_grade, asking_price, product_id")
+    .eq("id", unitId)
+    .maybeSingle();
+  if (!unit) {
+    await releaseReservation(unitId);
+    return { ok: false, error: "This item is no longer available." };
+  }
+  const { data: product } = await admin
+    .from("products")
+    .select("brand, model, colorway, slug, hero_images")
+    .eq("id", unit.product_id)
+    .maybeSingle();
+  if (!product) {
+    await releaseReservation(unitId);
+    return { ok: false, error: "This item is no longer available." };
+  }
+
+  const site = getSiteUrl();
+  const heroUrl = resolveImageUrl(product.hero_images?.[0]);
+  const title = product.colorway
+    ? `${product.brand} ${product.model} "${product.colorway}"`
+    : `${product.brand} ${product.model}`;
+  const stripe = getStripe();
+
+  try {
+    const session = await stripe.checkout.sessions.create({
+      mode: "payment",
+      // Session expiry == reservation hold, so they lapse together.
+      expires_at: Math.floor(Date.now() / 1000) + RESERVATION_MINUTES * 60,
+      line_items: [
+        {
+          quantity: 1,
+          price_data: {
+            currency: "usd",
+            unit_amount: Math.round(Number(unit.asking_price) * 100),
+            product_data: {
+              name: title,
+              description: `Size ${unit.size} · ${unit.condition_grade}`,
+              ...(heroUrl && heroUrl.startsWith("https://")
+                ? { images: [heroUrl] }
+                : {}),
+            },
+          },
+        },
+      ],
+      shipping_address_collection: { allowed_countries: ["US"] },
+      phone_number_collection: { enabled: true },
+      client_reference_id: unitId,
+      metadata: {
+        unit_id: unitId,
+        product_id: unit.product_id,
+        product_slug: product.slug,
+      },
+      payment_intent_data: {
+        metadata: { unit_id: unitId, product_id: unit.product_id },
+      },
+      success_url: `${site}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${site}/product/${product.slug}?canceled=1`,
+    });
+
+    if (!session.url) {
+      await releaseReservation(unitId);
+      return { ok: false, error: "Could not start checkout. Try again." };
+    }
+    return { ok: true, url: session.url };
+  } catch {
+    // Stripe failed — free the hold so the unit isn't stuck reserved.
+    await releaseReservation(unitId);
+    return { ok: false, error: "Payment could not be started. Try again." };
+  }
+}
+
+/** Best-effort release of a hold we just placed (only if still reserved). */
+async function releaseReservation(unitId: string) {
+  try {
+    const admin = createSupabaseAdminClient();
+    await admin
+      .from("units")
+      .update({ status: "available", reserved_until: null })
+      .eq("id", unitId)
+      .eq("status", "reserved");
+  } catch {
+    // swallow — the reservation will lapse on its own.
+  }
+}

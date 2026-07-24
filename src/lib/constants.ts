@@ -80,8 +80,13 @@ export const CONDITION_META: Record<ConditionGrade, ConditionMeta> = {
   },
 };
 
-/** Reservation hold window for in-flight Stripe checkouts. */
-export const RESERVATION_MINUTES = 15;
+/**
+ * Reservation hold window for in-flight Stripe checkouts. Set to 30 (not 15) to
+ * match Stripe Checkout's 30-minute minimum session expiry: the DB hold and the
+ * payable session expire together, closing the oversell window that a shorter
+ * hold would open. See src/app/api/webhooks/stripe/route.ts.
+ */
+export const RESERVATION_MINUTES = 30;
 
 /** Supabase Storage bucket for all product/unit imagery. */
 export const PRODUCT_IMAGES_BUCKET = "product-images";

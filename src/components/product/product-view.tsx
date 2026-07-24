@@ -1,8 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { toast } from "sonner";
+import { createCheckoutAction } from "@/lib/actions/checkout";
 import { ShieldCheck, Box, Camera } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ProductImage } from "@/components/product/product-image";
@@ -32,11 +34,20 @@ export function ProductView({ product }: { product: ProductWithUnits }) {
 
   const rd = retailDelta(product);
   const meta = selected ? CONDITION_META[selected.grade] : null;
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
 
-  // Wired to Stripe Checkout in Phase 3. For now it explains status honestly.
   const handleBuy = () => {
     if (!selected) return;
-    toast.info("Online checkout goes live shortly — DM us on Instagram to lock this pair in.");
+    startTransition(async () => {
+      const res = await createCheckoutAction({ unitId: selected.unitId });
+      if (res.ok) {
+        window.location.href = res.url; // redirect to Stripe hosted checkout
+      } else {
+        toast.error(res.error);
+        if (res.soldOut) router.refresh(); // pull fresh availability
+      }
+    });
   };
 
   return (
@@ -101,7 +112,7 @@ export function ProductView({ product }: { product: ProductWithUnits }) {
 
         {/* Buy */}
         <div className="mt-7">
-          <BuyButton selected={selected} onBuy={handleBuy} />
+          <BuyButton selected={selected} onBuy={handleBuy} pending={isPending} />
           <TrustRow />
         </div>
 
@@ -146,9 +157,10 @@ export function ProductView({ product }: { product: ProductWithUnits }) {
           <button
             type="button"
             onClick={handleBuy}
-            className="shrink-0 rounded-lg bg-metallic px-6 py-3 font-display text-sm uppercase tracking-widest text-black"
+            disabled={isPending}
+            className="shrink-0 rounded-lg bg-metallic px-6 py-3 font-display text-sm uppercase tracking-widest text-black disabled:opacity-60"
           >
-            Buy Now
+            {isPending ? "…" : "Buy Now"}
           </button>
         </div>
       </div>
@@ -313,20 +325,24 @@ function TrustRow() {
 function BuyButton({
   selected,
   onBuy,
+  pending,
 }: {
   selected?: UnitOption;
   onBuy: () => void;
+  pending: boolean;
 }) {
   return (
     <button
       type="button"
       onClick={onBuy}
-      disabled={!selected}
+      disabled={!selected || pending}
       className="w-full rounded-lg bg-metallic px-6 py-4 font-display text-base uppercase tracking-widest text-black transition-opacity hover:opacity-90 disabled:opacity-50"
     >
-      {selected
-        ? `Buy Now — ${selected.size} · $${selected.price.toLocaleString()}`
-        : "Select a size"}
+      {pending
+        ? "Taking you to checkout…"
+        : selected
+          ? `Buy Now — ${selected.size} · $${selected.price.toLocaleString()}`
+          : "Select a size"}
     </button>
   );
 }

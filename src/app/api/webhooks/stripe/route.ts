@@ -1,0 +1,173 @@
+import { NextRequest, NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
+import type Stripe from "stripe";
+import { getStripe } from "@/lib/stripe";
+import { getStripeWebhookSecret } from "@/lib/env";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { sendOrderConfirmation } from "@/lib/email/resend";
+import { CATALOG_TAG } from "@/lib/queries/products";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export async function POST(req: NextRequest) {
+  const stripe = getStripe();
+  const body = await req.text();
+  const sig = req.headers.get("stripe-signature");
+
+  if (!sig) {
+    return NextResponse.json({ error: "Missing signature" }, { status: 400 });
+  }
+
+  let event: Stripe.Event;
+  try {
+    event = stripe.webhooks.constructEvent(body, sig, getStripeWebhookSecret());
+  } catch (err) {
+    console.error("[webhook] signature verification failed:", err);
+    return NextResponse.json({ error: "Invalid signature" }, { status: 400 });
+  }
+
+  try {
+    switch (event.type) {
+      case "checkout.session.completed":
+        await handleCompleted(event.data.object);
+        break;
+      case "checkout.session.expired":
+        await handleExpired(event.data.object);
+        break;
+      default:
+        break;
+    }
+  } catch (err) {
+    console.error(`[webhook] error handling ${event.type}:`, err);
+    // 500 tells Stripe to retry.
+    return NextResponse.json({ error: "Handler error" }, { status: 500 });
+  }
+
+  // Opportunistic lazy cleanup of any lapsed holds.
+  try {
+    await createSupabaseAdminClient().rpc("release_expired_reservations");
+  } catch {
+    /* non-critical */
+  }
+
+  return NextResponse.json({ received: true });
+}
+
+async function handleCompleted(session: Stripe.Checkout.Session) {
+  if (session.payment_status !== "paid") return;
+
+  const unitId = session.metadata?.unit_id;
+  if (!unitId) {
+    console.error("[webhook] completed session missing unit_id metadata");
+    return;
+  }
+
+  const admin = createSupabaseAdminClient();
+  const amount = (session.amount_total ?? 0) / 100;
+  const paymentIntentId =
+    typeof session.payment_intent === "string"
+      ? session.payment_intent
+      : (session.payment_intent?.id ?? null);
+
+  // Shipping lives in collected_information.shipping_details on newer API
+  // versions; fall back to customer_details. Accessed defensively.
+  const collected = (
+    session as unknown as {
+      collected_information?: { shipping_details?: unknown };
+    }
+  ).collected_information;
+  const shipping = collected?.shipping_details ?? session.customer_details ?? null;
+
+  // Idempotency: stripe_session_id is unique. If the order already exists,
+  // this is a retry — acknowledge and stop.
+  const { data: order, error: insertErr } = await admin
+    .from("orders")
+    .insert({
+      stripe_session_id: session.id,
+      stripe_payment_intent: paymentIntentId,
+      unit_id: unitId,
+      customer_email: session.customer_details?.email ?? null,
+      amount,
+      currency: session.currency ?? "usd",
+      payment_status: session.payment_status,
+      shipping: shipping as never,
+    })
+    .select("id")
+    .maybeSingle();
+
+  if (insertErr) {
+    if (insertErr.code === "23505") return; // already processed
+    throw new Error(`order insert: ${insertErr.message}`);
+  }
+  const orderId = order!.id;
+
+  // Atomic reserved -> sold. Only succeeds if still reserved for us.
+  const { data: confirmed, error: confirmErr } = await admin.rpc("confirm_unit_sale", {
+    p_unit_id: unitId,
+    p_sold_price: amount,
+    p_order_id: orderId,
+  });
+  if (confirmErr) throw new Error(`confirm_unit_sale: ${confirmErr.message}`);
+
+  if (!confirmed) {
+    // The unit couldn't be claimed (e.g. a lapsed hold was taken by someone
+    // else). Never oversell: refund and flag the order.
+    if (paymentIntentId) {
+      try {
+        await getStripe().refunds.create({ payment_intent: paymentIntentId });
+      } catch (err) {
+        console.error("[webhook] refund failed:", err);
+      }
+    }
+    await admin
+      .from("orders")
+      .update({ payment_status: "refunded_oversell" })
+      .eq("id", orderId);
+    console.error(`[webhook] oversell averted, refunded order ${orderId} unit ${unitId}`);
+    return;
+  }
+
+  // Sold. Refresh public catalog and send the confirmation.
+  revalidateTag(CATALOG_TAG, "max");
+
+  const { data: unit } = await admin
+    .from("units")
+    .select("size, condition_grade, product_id")
+    .eq("id", unitId)
+    .maybeSingle();
+  const { data: product } = unit
+    ? await admin
+        .from("products")
+        .select("brand, model, colorway")
+        .eq("id", unit.product_id)
+        .maybeSingle()
+    : { data: null };
+
+  if (session.customer_details?.email && unit && product) {
+    const title = product.colorway
+      ? `${product.brand} ${product.model} "${product.colorway}"`
+      : `${product.brand} ${product.model}`;
+    await sendOrderConfirmation({
+      to: session.customer_details.email,
+      productTitle: title,
+      size: unit.size,
+      conditionGrade: unit.condition_grade,
+      amount,
+      orderId,
+    });
+  }
+}
+
+async function handleExpired(session: Stripe.Checkout.Session) {
+  const unitId = session.metadata?.unit_id;
+  if (!unitId) return;
+  const admin = createSupabaseAdminClient();
+  // Free the hold immediately (only if still reserved and unsold).
+  await admin
+    .from("units")
+    .update({ status: "available", reserved_until: null })
+    .eq("id", unitId)
+    .eq("status", "reserved");
+  revalidateTag(CATALOG_TAG, "max");
+}

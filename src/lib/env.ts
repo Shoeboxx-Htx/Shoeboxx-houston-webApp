@@ -59,12 +59,16 @@ export function getServiceRoleKey(): string {
 
 export function getStripeEnv() {
   return requireServer(
-    z.object({
-      STRIPE_SECRET_KEY: z.string().min(1),
-      STRIPE_WEBHOOK_SECRET: z.string().min(1),
-    }),
-    "Stripe",
+    z.object({ STRIPE_SECRET_KEY: z.string().min(1) }),
+    "Stripe secret",
   );
+}
+
+export function getStripeWebhookSecret(): string {
+  return requireServer(
+    z.object({ STRIPE_WEBHOOK_SECRET: z.string().min(1) }),
+    "Stripe webhook",
+  ).STRIPE_WEBHOOK_SECRET;
 }
 
 export function getResendEnv() {
