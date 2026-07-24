@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { requireAdmin, refreshCaches } from "@/lib/admin-guard";
+import { notifyWaitlistForNewUnit } from "@/lib/waitlist-notify";
 import { CONDITION_GRADES } from "@/lib/constants";
 
 export interface AdminResult {
@@ -45,8 +46,21 @@ export async function addUnit(
     acquired_at: parsed.data.acquired_at || undefined,
   });
   if (error) return { ok: false, message: error.message };
+
+  // New available stock -> alert matching waitlist entries (best-effort).
+  const { matched, sent } = await notifyWaitlistForNewUnit(
+    supabase,
+    pid.data,
+    parsed.data.size,
+  );
   refreshCaches();
-  return { ok: true };
+  return {
+    ok: true,
+    message:
+      matched > 0
+        ? `Unit added · ${matched} waitlist match${matched > 1 ? "es" : ""}${sent > 0 ? `, ${sent} alerted` : ""}`
+        : undefined,
+  };
 }
 
 const unitPatchSchema = z.object({

@@ -98,6 +98,210 @@ export async function getAdminProduct(id: string) {
   return { product, units: (units ?? []) as AdminUnit[] };
 }
 
+export interface Analytics {
+  revenue: {
+    total: number;
+    confirmed: number;
+    estimated: number;
+    online: number;
+    inStore: number;
+  };
+  unitsSold: number;
+  byMonth: { month: string; online: number; inStore: number }[];
+  margin: { total: number; knownCount: number; soldCount: number } | null;
+  sellThrough: { avgDays: number | null; count: number };
+  topBrands: { label: string; count: number }[];
+  topSizes: { label: string; count: number }[];
+  inventory: {
+    availableCount: number;
+    valueAtAsk: number;
+    valueAtCost: number;
+    costKnownCount: number;
+  };
+  demand: { productId: string; label: string; size: string | null; count: number }[];
+}
+
+/** Full analytics rollup. Honest about data gaps (missing cost / estimated). */
+export async function getAnalytics(): Promise<Analytics> {
+  const supabase = await createSupabaseServerClient();
+
+  const [{ data: units }, { data: waitlist }] = await Promise.all([
+    supabase
+      .from("units")
+      .select(
+        "size, asking_price, cost_basis, acquired_at, status, sale_channel, sold_price, sold_price_estimated, sold_at, products(brand)",
+      ),
+    supabase
+      .from("waitlist_entries")
+      .select("product_id, size, products(brand, model, colorway)")
+      .is("notified_at", null),
+  ]);
+
+  type Row = {
+    size: string;
+    asking_price: number;
+    cost_basis: number | null;
+    acquired_at: string;
+    status: string;
+    sale_channel: string | null;
+    sold_price: number | null;
+    sold_price_estimated: boolean;
+    sold_at: string | null;
+    products?: { brand: string } | null;
+  };
+  const rows = (units ?? []) as unknown as Row[];
+  const sold = rows.filter((u) => u.status === "sold");
+  const available = rows.filter((u) => u.status === "available");
+
+  const sum = (ns: number[]) => ns.reduce((a, b) => a + b, 0);
+  const price = (u: Row) => Number(u.sold_price ?? 0);
+
+  const online = sold.filter((u) => u.sale_channel === "online");
+  const inStore = sold.filter((u) => u.sale_channel === "in_store");
+  const estimated = sold.filter((u) => u.sold_price_estimated);
+
+  // Last 6 months, including empty buckets.
+  const byMonth: { month: string; online: number; inStore: number }[] = [];
+  const now = new Date();
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const key = d.toISOString().slice(0, 7);
+    const label = d.toLocaleDateString("en-US", { month: "short" });
+    const inMonth = sold.filter((u) => u.sold_at?.slice(0, 7) === key);
+    byMonth.push({
+      month: label,
+      online: sum(inMonth.filter((u) => u.sale_channel === "online").map(price)),
+      inStore: sum(inMonth.filter((u) => u.sale_channel === "in_store").map(price)),
+    });
+  }
+
+  const withCost = sold.filter((u) => u.cost_basis != null && u.sold_price != null);
+  const margin =
+    withCost.length > 0
+      ? {
+          total: sum(withCost.map((u) => price(u) - Number(u.cost_basis))),
+          knownCount: withCost.length,
+          soldCount: sold.length,
+        }
+      : null;
+
+  const sellDays = sold
+    .filter((u) => u.sold_at && u.acquired_at)
+    .map(
+      (u) =>
+        (new Date(u.sold_at!).getTime() - new Date(u.acquired_at).getTime()) /
+        86400000,
+    )
+    .filter((d) => d >= 0);
+  const sellThrough = {
+    avgDays: sellDays.length ? Math.round(sum(sellDays) / sellDays.length) : null,
+    count: sellDays.length,
+  };
+
+  const topBy = (items: string[]): { label: string; count: number }[] => {
+    const m = new Map<string, number>();
+    for (const k of items) m.set(k, (m.get(k) ?? 0) + 1);
+    return [...m.entries()]
+      .map(([label, count]) => ({ label, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 5);
+  };
+
+  // Waitlist demand board.
+  const demandMap = new Map<
+    string,
+    { productId: string; label: string; size: string | null; count: number }
+  >();
+  for (const w of (waitlist ?? []) as unknown as {
+    product_id: string;
+    size: string | null;
+    products?: { brand: string; model: string; colorway: string | null } | null;
+  }[]) {
+    const key = `${w.product_id}|${w.size ?? "any"}`;
+    const label = w.products
+      ? `${w.products.brand} ${w.products.model}`
+      : "Unknown";
+    const cur = demandMap.get(key) ?? {
+      productId: w.product_id,
+      label,
+      size: w.size,
+      count: 0,
+    };
+    cur.count++;
+    demandMap.set(key, cur);
+  }
+
+  return {
+    revenue: {
+      total: sum(sold.map(price)),
+      confirmed: sum(sold.filter((u) => !u.sold_price_estimated).map(price)),
+      estimated: sum(estimated.map(price)),
+      online: sum(online.map(price)),
+      inStore: sum(inStore.map(price)),
+    },
+    unitsSold: sold.length,
+    byMonth,
+    margin,
+    sellThrough,
+    topBrands: topBy(sold.map((u) => u.products?.brand ?? "Unknown")),
+    topSizes: topBy(sold.map((u) => u.size)),
+    inventory: {
+      availableCount: available.length,
+      valueAtAsk: sum(available.map((u) => Number(u.asking_price))),
+      valueAtCost: sum(
+        available.filter((u) => u.cost_basis != null).map((u) => Number(u.cost_basis)),
+      ),
+      costKnownCount: available.filter((u) => u.cost_basis != null).length,
+    },
+    demand: [...demandMap.values()].sort((a, b) => b.count - a.count),
+  };
+}
+
+export interface WaitlistGroup {
+  productId: string;
+  label: string;
+  slug: string;
+  open: { size: string | null; email: string; created_at: string }[];
+  notified: { size: string | null; email: string; notified_at: string }[];
+}
+
+/** Waitlist entries grouped by product (open + notification history). */
+export async function getWaitlist(): Promise<WaitlistGroup[]> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("waitlist_entries")
+    .select("email, size, created_at, notified_at, product_id, products(brand, model, colorway, slug)")
+    .order("created_at", { ascending: false });
+  if (error) throw new Error(`waitlist: ${error.message}`);
+
+  const groups = new Map<string, WaitlistGroup>();
+  for (const w of (data ?? []) as unknown as {
+    email: string;
+    size: string | null;
+    created_at: string;
+    notified_at: string | null;
+    product_id: string;
+    products?: { brand: string; model: string; colorway: string | null; slug: string } | null;
+  }[]) {
+    const g =
+      groups.get(w.product_id) ??
+      ({
+        productId: w.product_id,
+        label: w.products ? `${w.products.brand} ${w.products.model}` : "Unknown",
+        slug: w.products?.slug ?? "",
+        open: [],
+        notified: [],
+      } satisfies WaitlistGroup);
+    if (w.notified_at) {
+      g.notified.push({ size: w.size, email: w.email, notified_at: w.notified_at });
+    } else {
+      g.open.push({ size: w.size, email: w.email, created_at: w.created_at });
+    }
+    groups.set(w.product_id, g);
+  }
+  return [...groups.values()].sort((a, b) => b.open.length - a.open.length);
+}
+
 export interface AdminOrder {
   id: string;
   created_at: string;
