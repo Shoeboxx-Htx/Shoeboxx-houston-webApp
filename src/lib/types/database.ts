@@ -1,0 +1,155 @@
+/**
+ * Database types for the Shoeboxx schema.
+ *
+ * Hand-authored to match supabase/migrations/0001_init.sql and kept in the
+ * same shape the Supabase codegen emits, so it can be regenerated with:
+ *   npx supabase gen types typescript --project-id <ref> > src/lib/types/database.ts
+ */
+
+type Json = string | number | boolean | null | { [k: string]: Json } | Json[];
+
+export type Category = "sneakers" | "apparel" | "accessories";
+export type ProductStatus = "draft" | "live" | "archived";
+export type UnitStatus = "available" | "reserved" | "sold" | "removed";
+export type SaleChannel = "online" | "in_store";
+export type ConditionGrade = "DS" | "VNDS" | "9/10" | "8/10";
+
+interface ProductsRow {
+  id: string;
+  created_at: string;
+  updated_at: string;
+  brand: string;
+  model: string;
+  colorway: string | null;
+  category: Category;
+  style_code: string | null;
+  retail_price: number | null;
+  description: string | null;
+  tags: string[];
+  slug: string;
+  hero_images: string[];
+  status: ProductStatus;
+  featured: boolean;
+}
+
+interface UnitsRow {
+  id: string;
+  created_at: string;
+  updated_at: string;
+  product_id: string;
+  size: string;
+  condition_grade: ConditionGrade;
+  condition_notes: string | null;
+  unit_photos: string[];
+  asking_price: number;
+  cost_basis: number | null;
+  acquired_at: string;
+  status: UnitStatus;
+  reserved_until: string | null;
+  sale_channel: SaleChannel | null;
+  sold_price: number | null;
+  sold_price_estimated: boolean;
+  sold_at: string | null;
+  order_id: string | null;
+}
+
+interface OrdersRow {
+  id: string;
+  created_at: string;
+  stripe_session_id: string | null;
+  stripe_payment_intent: string | null;
+  unit_id: string | null;
+  customer_email: string | null;
+  amount: number | null;
+  currency: string;
+  payment_status: string | null;
+  shipping: Json | null;
+}
+
+interface WaitlistRow {
+  id: string;
+  created_at: string;
+  email: string;
+  product_id: string;
+  size: string | null;
+  notified_at: string | null;
+}
+
+/** Public projection of products (live/archived only, no private fields). */
+export type ProductPublicRow = Omit<ProductsRow, "updated_at">;
+
+/** Public projection of units — never includes cost_basis or sold_price. */
+export type UnitPublicRow = Pick<
+  UnitsRow,
+  | "id"
+  | "created_at"
+  | "product_id"
+  | "size"
+  | "condition_grade"
+  | "condition_notes"
+  | "unit_photos"
+  | "asking_price"
+  | "status"
+  | "acquired_at"
+>;
+
+export interface Database {
+  public: {
+    Tables: {
+      products: {
+        Row: ProductsRow;
+        Insert: Partial<ProductsRow> & Pick<ProductsRow, "brand" | "model" | "slug">;
+        Update: Partial<ProductsRow>;
+        Relationships: [];
+      };
+      units: {
+        Row: UnitsRow;
+        Insert: Partial<UnitsRow> &
+          Pick<UnitsRow, "product_id" | "size" | "condition_grade" | "asking_price">;
+        Update: Partial<UnitsRow>;
+        Relationships: [];
+      };
+      orders: {
+        Row: OrdersRow;
+        Insert: Partial<OrdersRow>;
+        Update: Partial<OrdersRow>;
+        Relationships: [];
+      };
+      waitlist_entries: {
+        Row: WaitlistRow;
+        Insert: Partial<WaitlistRow> & Pick<WaitlistRow, "email" | "product_id">;
+        Update: Partial<WaitlistRow>;
+        Relationships: [];
+      };
+    };
+    Views: {
+      products_public: { Row: ProductPublicRow };
+      units_public: { Row: UnitPublicRow };
+    };
+    Functions: {
+      reserve_unit: {
+        Args: { p_unit_id: string; p_minutes?: number };
+        Returns: boolean;
+      };
+      confirm_unit_sale: {
+        Args: { p_unit_id: string; p_sold_price: number; p_order_id: string };
+        Returns: boolean;
+      };
+      mark_unit_sold_instore: {
+        Args: { p_unit_id: string; p_sold_price?: number | null };
+        Returns: boolean;
+      };
+      release_expired_reservations: {
+        Args: Record<string, never>;
+        Returns: number;
+      };
+    };
+    Enums: {
+      category: Category;
+      product_status: ProductStatus;
+      unit_status: UnitStatus;
+      sale_channel: SaleChannel;
+      condition_grade: ConditionGrade;
+    };
+  };
+}

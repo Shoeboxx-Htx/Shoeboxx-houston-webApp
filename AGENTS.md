@@ -1,0 +1,50 @@
+<!-- BEGIN:nextjs-agent-rules -->
+# This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
+<!-- END:nextjs-agent-rules -->
+
+# Shoeboxx Houston — engineering notes
+
+Production e-commerce for a sneaker/designer reseller. Real business going live.
+Stack: Next.js 16 App Router · TS strict · Tailwind v4 + shadcn · Motion ·
+Supabase · Stripe Checkout + webhooks · Resend · Zod · recharts. Free on Vercel
+Hobby + Supabase free tier.
+
+## Data model (the important part)
+Inventory is **individual physical items**, not `product -> quantity`:
+- `products` — catalog entry (brand/model/colorway/slug/status/featured).
+- `units` — one row per physical item (size, condition grade, prices, photos,
+  status). Effectively one-of-one.
+- `orders` — one online order == one unit. `waitlist_entries` — demand capture.
+
+A product is purchasable when `live` AND has ≥1 `available` unit. When the last
+available unit sells it vanishes from browsing (filter on available units, no
+status change). Direct URL to a sold-out product → minimal Sold page, never 404.
+Sold prices are NEVER shown publicly.
+
+## Security (non-negotiable)
+- RLS denies by default. `anon` has NO select policy on base tables.
+- Public reads go through views `products_public` / `units_public`, which never
+  project `cost_basis` or `sold_price`.
+- `authenticated` == admin → full access. `service_role` (bypasses RLS) is used
+  ONLY in the Stripe webhook and privileged admin writes, via
+  `src/lib/supabase/admin.ts` (`server-only`). Never send cost_basis to a client.
+
+## Race safety (see supabase/migrations/0001_init.sql)
+DB enforces it, not JS. `reserve_unit` = SECURITY DEFINER conditional UPDATE
+(succeeds only if available OR reservation expired, AND product live). Racers
+match 0 rows. `confirm_unit_sale` = reserved→sold from webhook.
+`mark_unit_sold_instore` (asking-price fallback flagged estimated).
+`release_expired_reservations` = lazy cleanup (Vercel Hobby cron is daily only,
+so expiry is enforced inline in `reserve_unit`, not by a timed job).
+
+## Conventions
+- TS strict, no `any`. Zod-validate every server action + the webhook payload.
+- Enums live in `src/lib/constants.ts` and MUST match the Postgres enums.
+- Fonts: Anton (`font-display`) + Hanken Grotesk (body). Prices use tabular figs
+  (`.price`/`.tnum`). Gold is precious — CTAs/prices/badges/active states only.
+  Storefront dark by default; admin uses `.admin-theme`.
+- Regenerate DB types after schema changes: `npm run gen:types`.
+- Setup: `.env.example` → `.env.local`; `supabase link --project-ref <ref>`;
+  `npm run db:push`; apply `supabase/seed.sql`.

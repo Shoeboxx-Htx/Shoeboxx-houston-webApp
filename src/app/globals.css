@@ -1,0 +1,256 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ------------------------------------------------------------------ *
+ *  SHOEBOXX HOUSTON — brand token system
+ *  Storefront = dark by default (near-black + metallic gold).
+ *  Admin      = light utilitarian variant (.admin-theme), same tokens.
+ * ------------------------------------------------------------------ */
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+
+  --font-sans: var(--font-hanken), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-anton), "Arial Narrow", sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  /* signature brand colors — usable as bg-gold / text-gold / border-gold */
+  --color-gold: var(--gold);
+  --color-gold-light: var(--gold-light);
+  --color-gold-deep: var(--gold-deep);
+  --color-ink: var(--ink);
+  --color-paper: var(--paper);
+
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+}
+
+/* ---- shared brand constants ---- */
+:root {
+  --ink: oklch(0.145 0.004 60);          /* ~#0A0A0A near-black, faintly warm */
+  --paper: oklch(0.97 0.006 85);         /* warm off-white */
+  --gold: oklch(0.78 0.12 84);           /* metallic gold, mid */
+  --gold-light: oklch(0.9 0.09 92);      /* highlight */
+  --gold-deep: oklch(0.62 0.11 70);      /* shadow / deep gold */
+  --gold-gradient: linear-gradient(
+    135deg,
+    var(--gold-light) 0%,
+    var(--gold) 38%,
+    var(--gold-deep) 62%,
+    var(--gold-light) 100%
+  );
+  --radius: 0.5rem;
+}
+
+/* =================================================================== *
+ *  STOREFRONT (default) — dark, gold on near-black
+ * =================================================================== */
+:root {
+  --background: oklch(0.16 0.004 60);
+  --foreground: oklch(0.95 0.005 85);
+  --card: oklch(0.19 0.004 60);
+  --card-foreground: oklch(0.96 0.005 85);
+  --popover: oklch(0.185 0.004 60);
+  --popover-foreground: oklch(0.96 0.005 85);
+  --primary: var(--gold);
+  --primary-foreground: oklch(0.16 0.01 70);
+  --secondary: oklch(0.24 0.004 60);
+  --secondary-foreground: oklch(0.95 0.005 85);
+  --muted: oklch(0.22 0.004 60);
+  --muted-foreground: oklch(0.68 0.008 80);
+  --accent: oklch(0.26 0.006 70);
+  --accent-foreground: oklch(0.96 0.005 85);
+  --destructive: oklch(0.62 0.2 22);
+  --border: oklch(1 0 0 / 9%);
+  --input: oklch(1 0 0 / 12%);
+  --ring: var(--gold);
+  --chart-1: var(--gold);
+  --chart-2: oklch(0.7 0.02 80);
+  --chart-3: oklch(0.55 0.01 80);
+  --chart-4: oklch(0.42 0.01 80);
+  --chart-5: oklch(0.62 0.11 70);
+  --sidebar: oklch(0.18 0.004 60);
+  --sidebar-foreground: oklch(0.95 0.005 85);
+  --sidebar-primary: var(--gold);
+  --sidebar-primary-foreground: oklch(0.16 0.01 70);
+  --sidebar-accent: oklch(0.26 0.006 70);
+  --sidebar-accent-foreground: oklch(0.96 0.005 85);
+  --sidebar-border: oklch(1 0 0 / 9%);
+  --sidebar-ring: var(--gold);
+}
+
+/* keep shadcn's .dark toggle equivalent to the storefront default */
+.dark {
+  --background: oklch(0.16 0.004 60);
+  --foreground: oklch(0.95 0.005 85);
+  --card: oklch(0.19 0.004 60);
+  --card-foreground: oklch(0.96 0.005 85);
+  --popover: oklch(0.185 0.004 60);
+  --popover-foreground: oklch(0.96 0.005 85);
+  --primary: var(--gold);
+  --primary-foreground: oklch(0.16 0.01 70);
+  --secondary: oklch(0.24 0.004 60);
+  --secondary-foreground: oklch(0.95 0.005 85);
+  --muted: oklch(0.22 0.004 60);
+  --muted-foreground: oklch(0.68 0.008 80);
+  --accent: oklch(0.26 0.006 70);
+  --accent-foreground: oklch(0.96 0.005 85);
+  --destructive: oklch(0.62 0.2 22);
+  --border: oklch(1 0 0 / 9%);
+  --input: oklch(1 0 0 / 12%);
+  --ring: var(--gold);
+}
+
+/* =================================================================== *
+ *  ADMIN — light utilitarian variant of the same system
+ *  Wrap admin subtree in <... class="admin-theme">
+ * =================================================================== */
+.admin-theme {
+  --background: oklch(0.98 0.003 85);
+  --foreground: oklch(0.2 0.004 60);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.2 0.004 60);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.2 0.004 60);
+  --primary: oklch(0.2 0.004 60);
+  --primary-foreground: oklch(0.98 0.003 85);
+  --secondary: oklch(0.95 0.004 85);
+  --secondary-foreground: oklch(0.2 0.004 60);
+  --muted: oklch(0.955 0.004 85);
+  --muted-foreground: oklch(0.5 0.006 70);
+  --accent: oklch(0.9 0.05 88);
+  --accent-foreground: oklch(0.28 0.05 70);
+  --destructive: oklch(0.58 0.22 25);
+  --border: oklch(0.9 0.004 80);
+  --input: oklch(0.9 0.004 80);
+  --ring: var(--gold-deep);
+  --chart-1: var(--gold-deep);
+  --chart-2: oklch(0.45 0.02 70);
+  --chart-3: oklch(0.6 0.01 80);
+  --chart-4: oklch(0.72 0.008 80);
+  --chart-5: oklch(0.5 0.13 70);
+  --sidebar: oklch(1 0 0);
+  --sidebar-foreground: oklch(0.2 0.004 60);
+  --sidebar-primary: oklch(0.2 0.004 60);
+  --sidebar-primary-foreground: oklch(0.98 0.003 85);
+  --sidebar-accent: oklch(0.95 0.004 85);
+  --sidebar-accent-foreground: oklch(0.2 0.004 60);
+  --sidebar-border: oklch(0.9 0.004 80);
+  --sidebar-ring: var(--gold-deep);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-sans);
+  }
+  html {
+    @apply font-sans;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  /* prices & any numeric data render with tabular figures */
+  .tnum,
+  .price {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1, "lnum" 1;
+  }
+}
+
+@layer utilities {
+  /* Metallic gold text — the precious moments (prices, wordmark, badges) */
+  .text-metallic {
+    background: var(--gold-gradient);
+    background-size: 200% 200%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    -webkit-text-fill-color: transparent;
+  }
+  .bg-metallic {
+    background: var(--gold-gradient);
+    background-size: 200% 200%;
+  }
+  .display {
+    font-family: var(--font-display);
+    letter-spacing: 0.01em;
+    text-transform: uppercase;
+    line-height: 0.92;
+  }
+}
+
+/* ---- shoelace draw-on motif (SVG stroke) ---- */
+@keyframes lace-draw {
+  from {
+    stroke-dashoffset: var(--lace-len, 1000);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* ---- "just sold" stamp ---- */
+@keyframes stamp-in {
+  0% {
+    transform: scale(2.4) rotate(-18deg);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(0.92) rotate(-11deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(-12deg);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
