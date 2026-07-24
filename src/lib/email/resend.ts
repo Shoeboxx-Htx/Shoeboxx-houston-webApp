@@ -94,7 +94,42 @@ function confirmationHtml(o: OrderConfirmation) {
       <tr><td style="padding:6px 0;color:#9a9a9a;">Order</td><td style="padding:6px 0;text-align:right;font-family:monospace;font-size:12px;">${o.orderId}</td></tr>
     </table>
     <p style="color:#c9c9c9;line-height:1.6;margin-top:16px;">We'll follow up with shipping details shortly. Questions? Just reply or hit us on Instagram.</p>
+    <p style="color:#8a8a8a;font-size:12px;line-height:1.6;margin-top:16px;text-transform:uppercase;letter-spacing:1px;">All sales are final — no refunds or returns.</p>
   `);
+}
+
+export interface InquiryConfirmation {
+  to: string;
+  name: string;
+  kind: "sell" | "trade" | "contact";
+}
+
+/** Confirm we received a customer inquiry (sell/trade offer or contact). */
+export async function sendInquiryConfirmation(o: InquiryConfirmation): Promise<boolean> {
+  const cfg = tryGetResend();
+  if (!cfg) return false;
+  const subject =
+    o.kind === "contact" ? "We got your message" : "We got your offer";
+  const lead =
+    o.kind === "contact"
+      ? "Thanks for reaching out — we've got your message and we'll get back to you shortly."
+      : "Thanks for the offer. We'll review the details and reach out with a number.";
+  try {
+    await cfg.resend.emails.send({
+      from: cfg.from,
+      to: o.to,
+      subject,
+      html: shell(`
+        <h1 style="font-size:20px;margin:0 0 8px;">${subject}. ✅</h1>
+        <p style="color:#c9c9c9;line-height:1.6;">Hey ${o.name}, ${lead}</p>
+        <p style="color:#c9c9c9;line-height:1.6;margin-top:12px;">In the meantime, the fastest way to reach us is a DM on Instagram.</p>
+      `),
+    });
+    return true;
+  } catch (err) {
+    console.error("[email] failed to send inquiry confirmation:", err);
+    return false;
+  }
 }
 
 function backInStockHtml(p: { productTitle: string; size: string | null; url: string }) {

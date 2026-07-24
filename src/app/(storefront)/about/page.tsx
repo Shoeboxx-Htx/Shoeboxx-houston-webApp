@@ -30,24 +30,23 @@ export default function AboutPage() {
               new and certified pre-owned.
             </p>
             <p>
-              Our inventory is thin and it moves. Most pairs are one-of-one — a
-              single size, a single story. When it&rsquo;s gone, it&rsquo;s gone.
+              Our inventory moves fast. Most pairs are one-of-one — a single
+              size, a single story. When it&rsquo;s gone, it&rsquo;s gone.
               That&rsquo;s not a gimmick; it&rsquo;s how a real curator&rsquo;s
-              rack works.
+              rack works. Every sale is final.
             </p>
           </div>
         </div>
 
-        <div className="rounded-2xl border border-border/60 bg-paper p-8">
-          <div className="relative mx-auto aspect-[3/4] w-full max-w-xs">
-            <Image
-              src="/brand/logo-white.png"
-              alt={`${BRAND.name} emblem`}
-              fill
-              sizes="(max-width: 1024px) 60vw, 320px"
-              className="object-contain"
-            />
-          </div>
+        <div className="relative aspect-square w-full overflow-hidden rounded-2xl border border-gold/20 shadow-2xl">
+          <Image
+            src="/brand/logo-gold.jpg"
+            alt={`${BRAND.name} on a sneaker collage`}
+            fill
+            sizes="(max-width: 1024px) 90vw, 460px"
+            className="scale-[1.02] object-cover object-center"
+          />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
         </div>
       </div>
 

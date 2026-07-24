@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { createSupabasePublicClient } from "@/lib/supabase/public";
+import { sendInquiryConfirmation } from "@/lib/email/resend";
 import type { ActionState } from "@/lib/actions/subscribe";
 
 const schema = z.object({
@@ -48,6 +49,9 @@ export async function submitInquiryAction(
   if (error) {
     return { ok: false, message: "Something went wrong. Try again." };
   }
+
+  // Confirmation email to the customer (best-effort; no-op until Resend is set).
+  await sendInquiryConfirmation({ to: email, name, kind: type });
 
   return {
     ok: true,

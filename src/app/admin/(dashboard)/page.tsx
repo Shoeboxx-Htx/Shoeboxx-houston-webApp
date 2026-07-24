@@ -27,12 +27,26 @@ function matchesQuery(p: AdminProductSummary, q: string): boolean {
   return hay.includes(q.toLowerCase());
 }
 
+function sizeSort(a: string, b: string): number {
+  const na = parseFloat(a.match(/(\d+(\.\d+)?)/)?.[1] ?? "");
+  const nb = parseFloat(b.match(/(\d+(\.\d+)?)/)?.[1] ?? "");
+  if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb;
+  return a.localeCompare(b);
+}
+
 export default async function AdminCatalogPage({
   searchParams,
 }: {
-  searchParams: Promise<{ filter?: string; q?: string }>;
+  searchParams: Promise<{
+    filter?: string;
+    q?: string;
+    brand?: string;
+    size?: string;
+    condition?: string;
+  }>;
 }) {
-  const { filter = "all", q = "" } = await searchParams;
+  const { filter = "all", q = "", brand = "", size = "", condition = "" } =
+    await searchParams;
   const all = await getAdminCatalog();
 
   const counts: Record<string, number> = {
@@ -43,9 +57,22 @@ export default async function AdminCatalogPage({
     archived: all.filter((p) => matchesFilter(p, "archived")).length,
   };
 
+  const facets = {
+    brands: [...new Set(all.map((p) => p.brand))].sort(),
+    sizes: [...new Set(all.flatMap((p) => p.availableSizes))].sort(sizeSort),
+  };
+
   const products = all
     .filter((p) => matchesFilter(p, filter))
-    .filter((p) => matchesQuery(p, q));
+    .filter((p) => matchesQuery(p, q))
+    .filter((p) => !brand || p.brand === brand)
+    .filter((p) => !size || p.availableSizes.includes(size))
+    .filter(
+      (p) =>
+        !condition ||
+        (condition === "new" && p.hasDeadstock) ||
+        (condition === "used" && p.hasUsed),
+    );
 
   return (
     <div className="space-y-5">
@@ -67,7 +94,7 @@ export default async function AdminCatalogPage({
         </Link>
       </div>
 
-      <AdminCatalogToolbar counts={counts} />
+      <AdminCatalogToolbar counts={counts} facets={facets} />
 
       {products.length > 0 ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">

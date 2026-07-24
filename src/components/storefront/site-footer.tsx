@@ -63,7 +63,10 @@ export function SiteFooter() {
           </div>
         </div>
 
-        <div className="mt-12 flex flex-col items-start justify-between gap-2 border-t border-border/40 pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center">
+        <p className="mt-12 border-t border-border/40 pt-6 text-center text-xs font-medium uppercase tracking-widest text-gold/80">
+          All sales final · No refunds or returns
+        </p>
+        <div className="mt-4 flex flex-col items-start justify-between gap-2 text-xs text-muted-foreground sm:flex-row sm:items-center">
           <p>
             &copy; {year} {BRAND.name}. All rights reserved.
           </p>

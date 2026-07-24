@@ -32,6 +32,11 @@ export interface AdminProductSummary {
   created_at: string;
   counts: { available: number; reserved: number; sold: number; total: number };
   fromPrice: number | null;
+  /** Distinct sizes / condition grades among AVAILABLE units (for filtering). */
+  availableSizes: string[];
+  availableGrades: string[];
+  hasDeadstock: boolean;
+  hasUsed: boolean;
 }
 
 /** Full admin catalog — every product, with unit-status counts. */
@@ -46,16 +51,22 @@ export async function getAdminCatalog(): Promise<AdminProductSummary[]> {
           "id, brand, model, colorway, category, slug, status, featured, hero_images, created_at",
         )
         .order("created_at", { ascending: false }),
-      supabase.from("units").select("product_id, status, asking_price"),
+      supabase.from("units").select("product_id, status, asking_price, size, condition_grade"),
     ]);
 
   if (pErr) throw new Error(`admin products: ${pErr.message}`);
   if (uErr) throw new Error(`admin units: ${uErr.message}`);
 
-  const byProduct = new Map<string, { status: UnitStatus; asking_price: number }[]>();
+  type U = { status: UnitStatus; asking_price: number; size: string; condition_grade: string };
+  const byProduct = new Map<string, U[]>();
   for (const u of units ?? []) {
     const list = byProduct.get(u.product_id) ?? [];
-    list.push({ status: u.status, asking_price: u.asking_price });
+    list.push({
+      status: u.status,
+      asking_price: u.asking_price,
+      size: u.size,
+      condition_grade: u.condition_grade,
+    });
     byProduct.set(u.product_id, list);
   }
 
@@ -73,6 +84,10 @@ export async function getAdminCatalog(): Promise<AdminProductSummary[]> {
       fromPrice: available.length
         ? Math.min(...available.map((u) => u.asking_price))
         : null,
+      availableSizes: [...new Set(available.map((u) => u.size))],
+      availableGrades: [...new Set(available.map((u) => u.condition_grade))],
+      hasDeadstock: available.some((u) => u.condition_grade === "DS"),
+      hasUsed: available.some((u) => u.condition_grade !== "DS"),
     };
   });
 }
@@ -319,8 +334,10 @@ export async function getAdminOrders(): Promise<AdminOrder[]> {
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("orders")
+    // Disambiguate: orders<->units has two FKs (orders.unit_id and
+    // units.order_id). Hint the one we want (orders.unit_id -> units.id).
     .select(
-      "id, created_at, customer_email, amount, currency, payment_status, stripe_session_id, shipping, units(size, products(brand, model, colorway, slug))",
+      "id, created_at, customer_email, amount, currency, payment_status, stripe_session_id, shipping, units!orders_unit_fk(size, products(brand, model, colorway, slug))",
     )
     .order("created_at", { ascending: false });
   if (error) throw new Error(`admin orders: ${error.message}`);

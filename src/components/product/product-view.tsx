@@ -114,6 +114,9 @@ export function ProductView({ product }: { product: ProductWithUnits }) {
         <div className="mt-7">
           <BuyButton selected={selected} onBuy={handleBuy} pending={isPending} />
           <TrustRow />
+          <p className="mt-3 text-center text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            All sales final · No refunds or returns
+          </p>
         </div>
 
         {/* Condition report for used units */}

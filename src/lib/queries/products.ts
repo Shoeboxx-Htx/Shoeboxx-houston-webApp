@@ -15,8 +15,8 @@ export const CATALOG_TAG = "catalog";
 
 /**
  * The full public catalog: every live product with its available units,
- * sold-out products removed. Inventory here is a boutique's — thin and
- * fast-cycling (tens to low hundreds of items) — so we fetch the live set once
+ * sold-out products removed. Inventory here is a boutique's — a fast-cycling
+ * set (tens to low hundreds of items) — so we fetch the live set once
  * and filter/sort in the RSC. Cached under CATALOG_TAG; admin mutations call
  * revalidateTag(CATALOG_TAG).
  */

@@ -15,13 +15,18 @@ const FILTERS = [
 
 export function AdminCatalogToolbar({
   counts,
+  facets,
 }: {
   counts: Record<string, number>;
+  facets: { brands: string[]; sizes: string[] };
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const activeFilter = params.get("filter") ?? "all";
+  const activeCondition = params.get("condition") ?? "";
+  const activeBrand = params.get("brand") ?? "";
+  const activeSize = params.get("size") ?? "";
   const [q, setQ] = useState(params.get("q") ?? "");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -71,6 +76,71 @@ export function AdminCatalogToolbar({
             )}
           </button>
         ))}
+      </div>
+
+      {/* In-stock filters: condition, brand, size */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex overflow-hidden rounded-md border border-border">
+          {[
+            ["", "All"],
+            ["new", "New"],
+            ["used", "Used"],
+          ].map(([val, label]) => (
+            <button
+              key={label}
+              type="button"
+              onClick={() => setParam("condition", val)}
+              className={cn(
+                "px-3 py-1.5 text-xs font-medium transition-colors",
+                activeCondition === val
+                  ? "bg-secondary text-foreground"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <select
+          value={activeBrand}
+          onChange={(e) => setParam("brand", e.target.value)}
+          className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          aria-label="Brand"
+        >
+          <option value="">All brands</option>
+          {facets.brands.map((b) => (
+            <option key={b} value={b}>{b}</option>
+          ))}
+        </select>
+
+        <select
+          value={activeSize}
+          onChange={(e) => setParam("size", e.target.value)}
+          className="rounded-md border border-border bg-background px-2.5 py-1.5 text-xs tabular-nums focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          aria-label="Size in stock"
+        >
+          <option value="">All sizes</option>
+          {facets.sizes.map((s) => (
+            <option key={s} value={s}>{s}</option>
+          ))}
+        </select>
+
+        {(activeCondition || activeBrand || activeSize) && (
+          <button
+            type="button"
+            onClick={() => {
+              const next = new URLSearchParams(params.toString());
+              next.delete("condition");
+              next.delete("brand");
+              next.delete("size");
+              router.replace(`${pathname}?${next.toString()}`, { scroll: false });
+            }}
+            className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+          >
+            Clear
+          </button>
+        )}
       </div>
     </div>
   );
