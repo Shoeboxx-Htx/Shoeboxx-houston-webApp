@@ -1,0 +1,129 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useSearchParams } from "next/navigation";
+import { useState } from "react";
+import { Menu } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { Wordmark } from "@/components/brand/wordmark";
+import { LaceUnderline } from "@/components/brand/lace";
+import {
+  Sheet,
+  SheetContent,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
+import { BRAND } from "@/lib/constants";
+
+interface NavItem {
+  label: string;
+  href: string;
+  match: (path: string, category: string | null) => boolean;
+}
+
+const NAV: NavItem[] = [
+  { label: "Shop", href: "/shop", match: (p, c) => p === "/shop" && !c },
+  {
+    label: "Sneakers",
+    href: "/shop?category=sneakers",
+    match: (p, c) => p === "/shop" && c === "sneakers",
+  },
+  {
+    label: "Apparel",
+    href: "/shop?category=apparel",
+    match: (p, c) => p === "/shop" && c === "apparel",
+  },
+  { label: "Sell", href: "/sell", match: (p) => p.startsWith("/sell") },
+  { label: "About", href: "/about", match: (p) => p.startsWith("/about") },
+  { label: "Contact", href: "/contact", match: (p) => p.startsWith("/contact") },
+];
+
+export function SiteHeader() {
+  const pathname = usePathname();
+  const category = useSearchParams().get("category");
+  const [open, setOpen] = useState(false);
+
+  return (
+    <header className="sticky top-0 z-50 border-b border-border/60 bg-background/80 backdrop-blur-md supports-[backdrop-filter]:bg-background/60">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:h-20 sm:px-6 lg:px-8">
+        <Link
+          href="/"
+          aria-label={`${BRAND.name} home`}
+          className="shrink-0 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+        >
+          <Wordmark className="text-2xl sm:text-3xl" />
+        </Link>
+
+        <nav className="hidden items-center gap-7 md:flex" aria-label="Primary">
+          {NAV.map((item) => {
+            const active = item.match(pathname, category);
+            return (
+              <Link
+                key={item.label}
+                href={item.href}
+                className={cn(
+                  "relative py-1 font-display text-sm uppercase tracking-widest transition-colors",
+                  active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {item.label}
+                {active && <LaceUnderline className="absolute -bottom-0.5 left-0" />}
+              </Link>
+            );
+          })}
+        </nav>
+
+        <div className="flex items-center gap-2">
+          <Link
+            href={BRAND.instagram}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hidden text-xs font-medium uppercase tracking-wider text-muted-foreground transition-colors hover:text-gold sm:inline-flex"
+          >
+            {BRAND.instagramHandle}
+          </Link>
+
+          <Sheet open={open} onOpenChange={setOpen}>
+            <SheetTrigger
+              className="inline-flex size-10 items-center justify-center rounded-md text-foreground hover:bg-secondary md:hidden"
+              aria-label="Open menu"
+            >
+              <Menu className="size-5" />
+            </SheetTrigger>
+            <SheetContent side="right" className="w-72 border-border bg-background">
+              <SheetTitle className="sr-only">Menu</SheetTitle>
+              <div className="mt-6 flex flex-col gap-1">
+                {NAV.map((item) => {
+                  const active = item.match(pathname, category);
+                  return (
+                    <Link
+                      key={item.label}
+                      href={item.href}
+                      onClick={() => setOpen(false)}
+                      className={cn(
+                        "rounded-md px-3 py-3 font-display text-lg uppercase tracking-wide transition-colors",
+                        active
+                          ? "bg-secondary text-gold"
+                          : "text-foreground hover:bg-secondary",
+                      )}
+                    >
+                      {item.label}
+                    </Link>
+                  );
+                })}
+                <Link
+                  href={BRAND.instagram}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-2 rounded-md px-3 py-3 text-sm uppercase tracking-wider text-muted-foreground"
+                >
+                  {BRAND.instagramHandle}
+                </Link>
+              </div>
+            </SheetContent>
+          </Sheet>
+        </div>
+      </div>
+    </header>
+  );
+}

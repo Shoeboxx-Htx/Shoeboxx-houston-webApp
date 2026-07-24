@@ -1,0 +1,103 @@
+import Link from "next/link";
+import { Wordmark } from "@/components/brand/wordmark";
+import { LaceDivider } from "@/components/brand/lace";
+import { BRAND } from "@/lib/constants";
+
+export function SiteFooter() {
+  const year = new Date().getFullYear();
+  return (
+    <footer className="mt-24 border-t border-border/60 bg-background">
+      <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
+        <LaceDivider className="mb-12 opacity-70" />
+
+        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="sm:col-span-2 lg:col-span-1">
+            <Wordmark className="text-3xl" />
+            <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted-foreground">
+              Houston&rsquo;s home for premium sneakers and designer apparel.
+              New and certified pre-owned — one pair at a time.
+            </p>
+          </div>
+
+          <FooterCol
+            title="Shop"
+            links={[
+              { label: "All", href: "/shop" },
+              { label: "Sneakers", href: "/shop?category=sneakers" },
+              { label: "Apparel", href: "/shop?category=apparel" },
+              { label: "Fresh In", href: "/shop?sort=newest" },
+            ]}
+          />
+          <FooterCol
+            title="Info"
+            links={[
+              { label: "About", href: "/about" },
+              { label: "Sell or Trade", href: "/sell" },
+              { label: "Contact", href: "/contact" },
+            ]}
+          />
+          <div>
+            <h4 className="font-display text-sm uppercase tracking-widest text-foreground">
+              Follow
+            </h4>
+            <ul className="mt-4 space-y-2 text-sm">
+              <li>
+                <Link
+                  href={BRAND.instagram}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-muted-foreground transition-colors hover:text-gold"
+                >
+                  Instagram {BRAND.instagramHandle}
+                </Link>
+              </li>
+              <li>
+                <a
+                  href={`mailto:${BRAND.email}`}
+                  className="text-muted-foreground transition-colors hover:text-gold"
+                >
+                  {BRAND.email}
+                </a>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div className="mt-12 flex flex-col items-start justify-between gap-2 border-t border-border/40 pt-6 text-xs text-muted-foreground sm:flex-row sm:items-center">
+          <p>
+            &copy; {year} {BRAND.name}. All rights reserved.
+          </p>
+          <p className="tracking-wide">{BRAND.city}</p>
+        </div>
+      </div>
+    </footer>
+  );
+}
+
+function FooterCol({
+  title,
+  links,
+}: {
+  title: string;
+  links: { label: string; href: string }[];
+}) {
+  return (
+    <div>
+      <h4 className="font-display text-sm uppercase tracking-widest text-foreground">
+        {title}
+      </h4>
+      <ul className="mt-4 space-y-2 text-sm">
+        {links.map((l) => (
+          <li key={l.label}>
+            <Link
+              href={l.href}
+              className="text-muted-foreground transition-colors hover:text-gold"
+            >
+              {l.label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

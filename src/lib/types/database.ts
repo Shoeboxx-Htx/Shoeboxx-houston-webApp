@@ -8,13 +8,14 @@
 
 type Json = string | number | boolean | null | { [k: string]: Json } | Json[];
 
+export type InquiryType = "sell" | "trade" | "contact";
 export type Category = "sneakers" | "apparel" | "accessories";
 export type ProductStatus = "draft" | "live" | "archived";
 export type UnitStatus = "available" | "reserved" | "sold" | "removed";
 export type SaleChannel = "online" | "in_store";
 export type ConditionGrade = "DS" | "VNDS" | "9/10" | "8/10";
 
-interface ProductsRow {
+type ProductsRow = {
   id: string;
   created_at: string;
   updated_at: string;
@@ -32,7 +33,7 @@ interface ProductsRow {
   featured: boolean;
 }
 
-interface UnitsRow {
+type UnitsRow = {
   id: string;
   created_at: string;
   updated_at: string;
@@ -53,7 +54,7 @@ interface UnitsRow {
   order_id: string | null;
 }
 
-interface OrdersRow {
+type OrdersRow = {
   id: string;
   created_at: string;
   stripe_session_id: string | null;
@@ -66,13 +67,32 @@ interface OrdersRow {
   shipping: Json | null;
 }
 
-interface WaitlistRow {
+type WaitlistRow = {
   id: string;
   created_at: string;
   email: string;
   product_id: string;
   size: string | null;
   notified_at: string | null;
+}
+
+type DropSubscriberRow = {
+  id: string;
+  created_at: string;
+  email: string;
+}
+
+type InquiryRow = {
+  id: string;
+  created_at: string;
+  type: InquiryType;
+  name: string;
+  email: string;
+  phone: string | null;
+  item: string | null;
+  asking_price: number | null;
+  message: string | null;
+  handled: boolean;
 }
 
 /** Public projection of products (live/archived only, no private fields). */
@@ -93,7 +113,7 @@ export type UnitPublicRow = Pick<
   | "acquired_at"
 >;
 
-export interface Database {
+export type Database = {
   public: {
     Tables: {
       products: {
@@ -121,10 +141,23 @@ export interface Database {
         Update: Partial<WaitlistRow>;
         Relationships: [];
       };
+      drop_subscribers: {
+        Row: DropSubscriberRow;
+        Insert: Partial<DropSubscriberRow> & Pick<DropSubscriberRow, "email">;
+        Update: Partial<DropSubscriberRow>;
+        Relationships: [];
+      };
+      inquiries: {
+        Row: InquiryRow;
+        Insert: Partial<InquiryRow> &
+          Pick<InquiryRow, "type" | "name" | "email">;
+        Update: Partial<InquiryRow>;
+        Relationships: [];
+      };
     };
     Views: {
-      products_public: { Row: ProductPublicRow };
-      units_public: { Row: UnitPublicRow };
+      products_public: { Row: ProductPublicRow; Relationships: [] };
+      units_public: { Row: UnitPublicRow; Relationships: [] };
     };
     Functions: {
       reserve_unit: {
@@ -145,6 +178,7 @@ export interface Database {
       };
     };
     Enums: {
+      inquiry_type: InquiryType;
       category: Category;
       product_status: ProductStatus;
       unit_status: UnitStatus;

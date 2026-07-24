@@ -1,0 +1,59 @@
+"use server";
+
+import { z } from "zod";
+import { createSupabasePublicClient } from "@/lib/supabase/public";
+import type { ActionState } from "@/lib/actions/subscribe";
+
+const schema = z.object({
+  type: z.enum(["sell", "trade", "contact"]),
+  name: z.string().trim().min(1, "Name is required.").max(120),
+  email: z.string().trim().toLowerCase().email("Enter a valid email."),
+  phone: z.string().trim().max(40).optional(),
+  item: z.string().trim().max(500).optional(),
+  askingPrice: z.coerce.number().positive().optional(),
+  message: z.string().trim().max(2000).optional(),
+});
+
+/** Persist a sell/trade offer or a contact message. Public-submittable. */
+export async function submitInquiryAction(
+  _prev: ActionState | null,
+  formData: FormData,
+): Promise<ActionState> {
+  const parsed = schema.safeParse({
+    type: formData.get("type"),
+    name: formData.get("name"),
+    email: formData.get("email"),
+    phone: formData.get("phone") || undefined,
+    item: formData.get("item") || undefined,
+    askingPrice: formData.get("askingPrice") || undefined,
+    message: formData.get("message") || undefined,
+  });
+
+  if (!parsed.success) {
+    return { ok: false, message: parsed.error.issues[0]?.message ?? "Please check the form." };
+  }
+
+  const { type, name, email, phone, item, askingPrice, message } = parsed.data;
+  const supabase = createSupabasePublicClient();
+  const { error } = await supabase.from("inquiries").insert({
+    type,
+    name,
+    email,
+    phone: phone ?? null,
+    item: item ?? null,
+    asking_price: askingPrice ?? null,
+    message: message ?? null,
+  });
+
+  if (error) {
+    return { ok: false, message: "Something went wrong. Try again." };
+  }
+
+  return {
+    ok: true,
+    message:
+      type === "contact"
+        ? "Message sent — we'll get back to you shortly."
+        : "Offer received. We'll review and reach out with a number.",
+  };
+}

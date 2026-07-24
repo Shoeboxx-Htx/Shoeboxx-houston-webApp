@@ -8,7 +8,7 @@
  * Idempotent: drops the app's objects first, then re-applies migration + seed.
  * Intended for dev. In production, prefer `supabase db push`.
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import pg from "pg";
@@ -26,6 +26,9 @@ const withSeed = !process.argv.includes("--no-seed");
 const teardown = `
 drop view if exists units_public cascade;
 drop view if exists products_public cascade;
+drop table if exists inquiries cascade;
+drop type if exists inquiry_type cascade;
+drop table if exists drop_subscribers cascade;
 drop table if exists waitlist_entries cascade;
 drop table if exists orders cascade;
 drop table if exists units cascade;
@@ -42,7 +45,10 @@ drop type if exists sale_channel cascade;
 drop type if exists condition_grade cascade;
 `;
 
-const migration = readFileSync(join(root, "supabase/migrations/0001_init.sql"), "utf8");
+const migrationsDir = join(root, "supabase/migrations");
+const migrationFiles = readdirSync(migrationsDir)
+  .filter((f) => f.endsWith(".sql"))
+  .sort();
 const seed = readFileSync(join(root, "supabase/seed.sql"), "utf8");
 
 const client = new pg.Client({
@@ -55,8 +61,10 @@ try {
   console.log("• connected");
   await client.query(teardown);
   console.log("• teardown ok");
-  await client.query(migration);
-  console.log("• migration applied");
+  for (const file of migrationFiles) {
+    await client.query(readFileSync(join(migrationsDir, file), "utf8"));
+    console.log(`• migration applied — ${file}`);
+  }
   if (withSeed) {
     await client.query(seed);
     const { rows } = await client.query(

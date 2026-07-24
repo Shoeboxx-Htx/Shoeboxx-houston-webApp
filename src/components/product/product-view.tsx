@@ -1,0 +1,332 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { toast } from "sonner";
+import { ShieldCheck, Box, Camera } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { ProductImage } from "@/components/product/product-image";
+import { ConditionBadge } from "@/components/product/condition-badge";
+import { Price, RetailCompare } from "@/components/product/price";
+import { ScarcityTag } from "@/components/product/scarcity-tag";
+import {
+  type ProductWithUnits,
+  unitOptions,
+  isOneOfOne,
+  retailDelta,
+  productTitle,
+  type UnitOption,
+} from "@/lib/domain/product";
+import { CONDITION_META } from "@/lib/constants";
+
+export function ProductView({ product }: { product: ProductWithUnits }) {
+  const options = useMemo(() => unitOptions(product), [product]);
+  const [selectedId, setSelectedId] = useState<string>(options[0]?.unitId ?? "");
+  const selected = options.find((o) => o.unitId === selectedId) ?? options[0];
+
+  const selectedUnit = product.units.find((u) => u.id === selected?.unitId);
+  const galleryImages =
+    selectedUnit?.unit_photos?.length
+      ? selectedUnit.unit_photos
+      : product.hero_images;
+
+  const rd = retailDelta(product);
+  const meta = selected ? CONDITION_META[selected.grade] : null;
+
+  // Wired to Stripe Checkout in Phase 3. For now it explains status honestly.
+  const handleBuy = () => {
+    if (!selected) return;
+    toast.info("Online checkout goes live shortly — DM us on Instagram to lock this pair in.");
+  };
+
+  return (
+    <>
+    <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
+      <Gallery
+        images={galleryImages}
+        brand={product.brand}
+        label={product.model}
+        alt={productTitle(product)}
+      />
+
+      <div className="lg:py-2">
+        {isOneOfOne(product) && <ScarcityTag className="mb-4" />}
+
+        <p className="font-display text-sm uppercase tracking-[0.2em] text-muted-foreground">
+          {product.brand}
+        </p>
+        <h1 className="mt-1 font-display text-3xl uppercase leading-tight text-foreground sm:text-4xl">
+          {product.model}
+        </h1>
+        {product.colorway && (
+          <p className="mt-1 text-lg text-muted-foreground">
+            &ldquo;{product.colorway}&rdquo;
+          </p>
+        )}
+
+        {rd && (
+          <div className="mt-4">
+            <RetailCompare {...rd} />
+          </div>
+        )}
+
+        {/* Selected price */}
+        {selected && (
+          <div className="mt-5">
+            <Price amount={selected.price} metallic size="xl" />
+          </div>
+        )}
+
+        {/* Size / condition selector */}
+        <div className="mt-7">
+          <div className="mb-3 flex items-baseline justify-between">
+            <h2 className="font-display text-sm uppercase tracking-widest text-foreground">
+              Select — Size &amp; Condition
+            </h2>
+            <span className="text-xs text-muted-foreground">
+              {options.length} available
+            </span>
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {options.map((opt) => (
+              <OptionButton
+                key={opt.unitId}
+                option={opt}
+                selected={opt.unitId === selectedId}
+                onSelect={() => setSelectedId(opt.unitId)}
+              />
+            ))}
+          </div>
+        </div>
+
+        {/* Buy */}
+        <div className="mt-7">
+          <BuyButton selected={selected} onBuy={handleBuy} />
+          <TrustRow />
+        </div>
+
+        {/* Condition report for used units */}
+        {selected && meta?.used && (
+          <ConditionReport
+            grade={selected.grade}
+            notes={selected.notes}
+            hasPhotos={selected.hasPhotos}
+          />
+        )}
+
+        {/* Details */}
+        {product.description && (
+          <div className="mt-8 border-t border-border/60 pt-6">
+            <h2 className="font-display text-sm uppercase tracking-widest text-foreground">
+              Details
+            </h2>
+            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+              {product.description}
+            </p>
+            {product.style_code && (
+              <p className="mt-3 text-xs text-muted-foreground">
+                Style: <span className="tabular-nums">{product.style_code}</span>
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+
+    {/* Sticky mobile buy bar */}
+    {selected && (
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border/60 bg-background/95 px-4 py-3 backdrop-blur-md lg:hidden">
+        <div className="flex items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs text-muted-foreground">
+              {product.model} · {selected.size}
+            </p>
+            <Price amount={selected.price} metallic size="md" />
+          </div>
+          <button
+            type="button"
+            onClick={handleBuy}
+            className="shrink-0 rounded-lg bg-metallic px-6 py-3 font-display text-sm uppercase tracking-widest text-black"
+          >
+            Buy Now
+          </button>
+        </div>
+      </div>
+    )}
+    </>
+  );
+}
+
+function Gallery({
+  images,
+  brand,
+  label,
+  alt,
+}: {
+  images: string[];
+  brand: string;
+  label: string;
+  alt: string;
+}) {
+  const reduce = useReducedMotion();
+  const [idx, setIdx] = useState(0);
+  const current = images[idx];
+
+  return (
+    <div>
+      <div className="relative overflow-hidden rounded-xl border border-border/60">
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={idx}
+            initial={reduce ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={reduce ? undefined : { opacity: 0 }}
+            transition={{ duration: 0.3 }}
+          >
+            <ProductImage
+              path={current}
+              alt={alt}
+              brand={brand}
+              label={label}
+              priority
+              sizes="(max-width: 1024px) 100vw, 50vw"
+            />
+          </motion.div>
+        </AnimatePresence>
+      </div>
+
+      {images.length > 1 && (
+        <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+          {images.map((img, i) => (
+            <button
+              key={i}
+              type="button"
+              onClick={() => setIdx(i)}
+              className={cn(
+                "relative size-16 shrink-0 overflow-hidden rounded-md border transition-colors",
+                i === idx ? "border-gold" : "border-border/60 hover:border-border",
+              )}
+              aria-label={`View image ${i + 1}`}
+            >
+              <ProductImage
+                path={img}
+                alt={`${alt} ${i + 1}`}
+                brand={brand}
+                label={label}
+                sizes="64px"
+              />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function OptionButton({
+  option,
+  selected,
+  onSelect,
+}: {
+  option: UnitOption;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      aria-pressed={selected}
+      className={cn(
+        "flex flex-col items-start gap-1 rounded-lg border p-2.5 text-left transition-colors",
+        selected
+          ? "border-gold bg-gold/5"
+          : "border-border hover:border-gold/40",
+      )}
+    >
+      <div className="flex w-full items-center justify-between">
+        <span className="font-display text-sm uppercase tracking-wide text-foreground">
+          {option.size}
+        </span>
+        <ConditionBadge grade={option.grade} size="sm" />
+      </div>
+      <span className="price text-sm font-semibold tabular-nums text-foreground">
+        ${option.price.toLocaleString()}
+      </span>
+    </button>
+  );
+}
+
+function ConditionReport({
+  grade,
+  notes,
+  hasPhotos,
+}: {
+  grade: UnitOption["grade"];
+  notes: string | null;
+  hasPhotos: boolean;
+}) {
+  const meta = CONDITION_META[grade];
+  return (
+    <div className="mt-8 rounded-xl border border-border/60 bg-card/40 p-5">
+      <div className="flex items-center gap-2">
+        <ShieldCheck className="size-4 text-gold" />
+        <h2 className="font-display text-sm uppercase tracking-widest text-foreground">
+          Condition Report
+        </h2>
+      </div>
+      <div className="mt-3 flex items-center gap-2">
+        <ConditionBadge grade={grade} />
+        <span className="text-sm text-muted-foreground">{meta.meaning}</span>
+      </div>
+      {notes && (
+        <p className="mt-3 text-sm leading-relaxed text-foreground/90">{notes}</p>
+      )}
+      <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
+        <Camera className="size-3.5" />
+        {hasPhotos
+          ? "Photos above are of the actual pair."
+          : "Photos of the actual pair are added before this listing goes live."}
+      </p>
+    </div>
+  );
+}
+
+function TrustRow() {
+  const items = [
+    { icon: ShieldCheck, label: "Inspected & graded" },
+    { icon: Box, label: "Original box included" },
+    { icon: Camera, label: "Real photos" },
+  ];
+  return (
+    <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
+      {items.map(({ icon: Icon, label }) => (
+        <li key={label} className="flex items-center gap-1.5">
+          <Icon className="size-3.5 text-gold/80" />
+          {label}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function BuyButton({
+  selected,
+  onBuy,
+}: {
+  selected?: UnitOption;
+  onBuy: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onBuy}
+      disabled={!selected}
+      className="w-full rounded-lg bg-metallic px-6 py-4 font-display text-base uppercase tracking-widest text-black transition-opacity hover:opacity-90 disabled:opacity-50"
+    >
+      {selected
+        ? `Buy Now — ${selected.size} · $${selected.price.toLocaleString()}`
+        : "Select a size"}
+    </button>
+  );
+}
