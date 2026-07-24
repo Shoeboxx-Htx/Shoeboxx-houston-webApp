@@ -104,3 +104,12 @@ insert into waitlist_entries (email, product_id, size) values
   ('sizerunner@example.com', (select id from products where slug='travis-scott-air-jordan-1-low-og-reverse-mocha'), 'M 10'),
   ('houstonheat@example.com', (select id from products where slug='air-jordan-1-retro-high-og-chicago-lost-and-found'), 'M 11'),
   ('anysize@example.com', (select id from products where slug='nike-kobe-6-protro-reverse-grinch'), null);
+
+-- DEMO images (generic open-license stand-ins; uploaded by scripts/seed-images.mjs).
+-- The owner replaces these with real product photos from the admin.
+update products set hero_images = '{seed/aj1-chicago.jpg,seed/aj1-chicago-2.jpg}' where slug='air-jordan-1-retro-high-og-chicago-lost-and-found';
+update products set hero_images = '{seed/dunk-panda.jpg}'   where slug='nike-dunk-low-panda';
+update products set hero_images = '{seed/travis-mocha.jpg}' where slug='travis-scott-air-jordan-1-low-og-reverse-mocha';
+update products set hero_images = '{seed/samba.jpg}'        where slug='adidas-samba-og-white-black';
+update products set hero_images = '{seed/af1-white.jpg}'    where slug='nike-air-force-1-07-triple-white';
+update products set hero_images = '{seed/aj11-cherry.jpg}'  where slug='air-jordan-11-retro-cherry';
