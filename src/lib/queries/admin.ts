@@ -98,6 +98,50 @@ export async function getAdminProduct(id: string) {
   return { product, units: (units ?? []) as AdminUnit[] };
 }
 
+export interface AdminOrder {
+  id: string;
+  created_at: string;
+  customer_email: string | null;
+  amount: number | null;
+  currency: string;
+  payment_status: string | null;
+  stripe_session_id: string | null;
+  shipping: unknown;
+  item: { brand: string; model: string; colorway: string | null; size: string; slug: string } | null;
+}
+
+/** Online orders, newest first, with the purchased item joined in. */
+export async function getAdminOrders(): Promise<AdminOrder[]> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("orders")
+    .select(
+      "id, created_at, customer_email, amount, currency, payment_status, stripe_session_id, shipping, units(size, products(brand, model, colorway, slug))",
+    )
+    .order("created_at", { ascending: false });
+  if (error) throw new Error(`admin orders: ${error.message}`);
+
+  return (data ?? []).map((o) => {
+    const unit = (o as { units?: unknown }).units as
+      | { size: string; products?: { brand: string; model: string; colorway: string | null; slug: string } }
+      | null;
+    const p = unit?.products;
+    return {
+      id: o.id,
+      created_at: o.created_at,
+      customer_email: o.customer_email,
+      amount: o.amount,
+      currency: o.currency,
+      payment_status: o.payment_status,
+      stripe_session_id: o.stripe_session_id,
+      shipping: o.shipping,
+      item: p
+        ? { brand: p.brand, model: p.model, colorway: p.colorway, size: unit!.size, slug: p.slug }
+        : null,
+    };
+  });
+}
+
 /** Distinct brands + models for autocomplete in the add-product flow. */
 export async function getBrandModelSuggestions(): Promise<{
   brands: string[];
