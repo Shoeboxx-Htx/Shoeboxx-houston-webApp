@@ -1,0 +1,134 @@
+/**
+ * Verify the security posture + race safety over the REST API, as the anon role
+ * (exactly what the storefront hits). Reads keys from .env.local.
+ *
+ *   node scripts/verify-db.mjs
+ *
+ * Checks: (1) drafts never appear publicly, (2) public unit view never leaks
+ * cost_basis/sold_price, (3) anon cannot read base units, (4) concurrent
+ * reserve_unit yields exactly one winner (no oversell), (5) re-reserve fails.
+ * Leaves the seed pristine (releases the test unit).
+ */
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const env = Object.fromEntries(
+  readFileSync(join(root, ".env.local"), "utf8")
+    .split("\n")
+    .filter((l) => l && !l.startsWith("#") && l.includes("="))
+    .map((l) => {
+      const i = l.indexOf("=");
+      return [l.slice(0, i).trim(), l.slice(i + 1).trim()];
+    }),
+);
+const URL = env.NEXT_PUBLIC_SUPABASE_URL;
+const ANON = env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const SERVICE = env.SUPABASE_SERVICE_ROLE_KEY;
+
+async function rest(path, { key = ANON, method = "GET", body, prefer } = {}) {
+  const res = await fetch(`${URL}/rest/v1/${path}`, {
+    method,
+    headers: {
+      apikey: key,
+      Authorization: `Bearer ${key}`,
+      "Content-Type": "application/json",
+      ...(prefer ? { Prefer: prefer } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  let json;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    json = text;
+  }
+  return { status: res.status, json };
+}
+
+let failures = 0;
+function check(name, ok, detail = "") {
+  console.log(`${ok ? "✓" : "✗"} ${name}${detail ? ` — ${detail}` : ""}`);
+  if (!ok) failures++;
+}
+
+// 1) Drafts never appear in the public products view.
+{
+  const { json } = await rest("products_public?select=slug,status");
+  const drafts = Array.isArray(json) ? json.filter((p) => p.status === "draft") : [];
+  check(
+    "public products exclude drafts",
+    Array.isArray(json) && drafts.length === 0,
+    `${Array.isArray(json) ? json.length : "?"} public products, ${drafts.length} drafts`,
+  );
+}
+
+// 2) Public unit view never projects cost_basis or sold_price.
+{
+  const { json } = await rest("units_public?select=*&limit=1");
+  const row = Array.isArray(json) ? json[0] : null;
+  const keys = row ? Object.keys(row) : [];
+  check(
+    "units_public hides cost_basis + sold_price",
+    row && !keys.includes("cost_basis") && !keys.includes("sold_price"),
+    `keys: ${keys.join(",")}`,
+  );
+}
+
+// 3) anon cannot read base units at all (RLS deny-by-default).
+{
+  const { status, json } = await rest("units?select=id,cost_basis&limit=1");
+  const leaked = Array.isArray(json) && json.length > 0;
+  check(
+    "anon cannot read base units.cost_basis",
+    !leaked,
+    `status ${status}, rows ${Array.isArray(json) ? json.length : "n/a"}`,
+  );
+}
+
+// 4 + 5) Reservation race: two concurrent reserves -> exactly one winner.
+let testUnitId = null;
+{
+  const { json } = await rest(
+    "units_public?select=id,product_id,status&status=eq.available&limit=1",
+  );
+  testUnitId = Array.isArray(json) && json[0] ? json[0].id : null;
+  if (!testUnitId) {
+    check("found an available unit to race", false);
+  } else {
+    const call = () =>
+      rest("rpc/reserve_unit", {
+        method: "POST",
+        body: { p_unit_id: testUnitId, p_minutes: 15 },
+      });
+    const [a, b] = await Promise.all([call(), call()]);
+    const wins = [a.json, b.json].filter((r) => r === true).length;
+    check(
+      "concurrent reserve_unit -> exactly one winner (no oversell)",
+      wins === 1,
+      `results: ${JSON.stringify([a.json, b.json])}`,
+    );
+
+    const { json: again } = await rest("rpc/reserve_unit", {
+      method: "POST",
+      body: { p_unit_id: testUnitId, p_minutes: 15 },
+    });
+    check("re-reserving an already-reserved unit fails", again === false, `got ${JSON.stringify(again)}`);
+  }
+}
+
+// Cleanup: release the test unit back to available (service role bypasses RLS).
+if (testUnitId) {
+  await rest(`units?id=eq.${testUnitId}`, {
+    key: SERVICE,
+    method: "PATCH",
+    body: { status: "available", reserved_until: null },
+    prefer: "return=minimal",
+  });
+  console.log("• test unit released back to available");
+}
+
+console.log(failures === 0 ? "\n✓ ALL CHECKS PASSED" : `\n✗ ${failures} CHECK(S) FAILED`);
+process.exit(failures === 0 ? 0 : 1);

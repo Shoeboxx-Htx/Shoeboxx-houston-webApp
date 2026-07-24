@@ -32,33 +32,49 @@ export function getPublicEnv() {
   return parsed.data;
 }
 
-const serverSchema = z.object({
-  SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
-  STRIPE_SECRET_KEY: z.string().min(1),
-  STRIPE_WEBHOOK_SECRET: z.string().min(1),
-  RESEND_API_KEY: z.string().min(1),
-  RESEND_FROM_EMAIL: z.string().email(),
-});
-
-type ServerEnv = z.infer<typeof serverSchema>;
-let cachedServer: ServerEnv | null = null;
-
 /**
- * Validates and returns server-only secrets. Never import this from a Client
- * Component. Throws a precise error naming any missing var.
+ * Server secrets are validated in small independent groups so that a code path
+ * needing (say) only the service-role key doesn't require Stripe/Resend keys to
+ * be present. Each getter throws a precise error naming any missing var. Never
+ * import these from a Client Component.
  */
-export function getServerEnv(): ServerEnv {
-  if (cachedServer) return cachedServer;
-  const parsed = serverSchema.safeParse(process.env);
+function requireServer<S extends z.ZodTypeAny>(schema: S, label: string): z.infer<S> {
+  const parsed = schema.safeParse(process.env);
   if (!parsed.success) {
     throw new Error(
-      `Missing/invalid server env vars: ${parsed.error.issues
+      `Missing/invalid ${label} env vars: ${parsed.error.issues
         .map((i) => i.path.join("."))
         .join(", ")}. See .env.example.`,
     );
   }
-  cachedServer = parsed.data;
-  return cachedServer;
+  return parsed.data;
+}
+
+export function getServiceRoleKey(): string {
+  return requireServer(
+    z.object({ SUPABASE_SERVICE_ROLE_KEY: z.string().min(1) }),
+    "Supabase service-role",
+  ).SUPABASE_SERVICE_ROLE_KEY;
+}
+
+export function getStripeEnv() {
+  return requireServer(
+    z.object({
+      STRIPE_SECRET_KEY: z.string().min(1),
+      STRIPE_WEBHOOK_SECRET: z.string().min(1),
+    }),
+    "Stripe",
+  );
+}
+
+export function getResendEnv() {
+  return requireServer(
+    z.object({
+      RESEND_API_KEY: z.string().min(1),
+      RESEND_FROM_EMAIL: z.string().min(1),
+    }),
+    "Resend",
+  );
 }
 
 export function getSiteUrl(): string {
