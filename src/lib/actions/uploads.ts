@@ -7,7 +7,9 @@ import { PRODUCT_IMAGES_BUCKET } from "@/lib/constants";
 
 const EXT = z.enum(["png", "jpg", "jpeg", "webp", "avif"]);
 
-export type SignedUpload =
+// NOTE: a "use server" file may only export async functions — keep this type
+// local (non-exported) so it doesn't become a disallowed module export.
+type SignedUpload =
   | { ok: true; path: string; token: string }
   | { ok: false; error: string };
 

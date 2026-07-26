@@ -43,7 +43,7 @@ export async function addUnit(
     cost_basis: parsed.data.cost_basis ?? null,
     condition_notes: parsed.data.condition_notes ?? null,
     unit_photos: parsed.data.unit_photos,
-    acquired_at: parsed.data.acquired_at || undefined,
+    acquired_at: parsed.data.acquired_at || new Date().toISOString().slice(0, 10),
   });
   if (error) return { ok: false, message: error.message };
 

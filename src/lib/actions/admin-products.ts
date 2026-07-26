@@ -58,7 +58,8 @@ export async function setProductFeatured(
 // ---------------------------------------------------------------------------
 // Create product (+ its units) in one shot
 // ---------------------------------------------------------------------------
-export const unitInputSchema = z
+// Must stay non-exported: a "use server" file may only export async functions.
+const unitInputSchema = z
   .object({
     size: z.string().trim().min(1, "Size is required"),
     condition_grade: z.enum(CONDITION_GRADES),
@@ -160,7 +161,9 @@ export async function createProduct(
       cost_basis: u.cost_basis ?? null,
       condition_notes: u.condition_notes ?? null,
       unit_photos: u.unit_photos,
-      acquired_at: u.acquired_at || undefined,
+      // acquired_at is NOT NULL with a default; pass today when unspecified
+      // (supabase-js serializes an undefined value as null, which violates it).
+      acquired_at: u.acquired_at || new Date().toISOString().slice(0, 10),
     })),
   );
 

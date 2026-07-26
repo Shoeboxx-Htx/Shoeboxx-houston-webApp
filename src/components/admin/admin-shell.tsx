@@ -48,7 +48,7 @@ export function AdminShell({
       <aside className="hidden w-56 shrink-0 flex-col border-r border-border bg-sidebar lg:flex">
         <div className="flex h-16 items-center border-b border-border px-5">
           <Link href="/admin" className="rounded bg-[#0a0a0a] px-3 py-2">
-            <Wordmark className="text-xl" houston={false} />
+            <Wordmark className="text-xl" houston={false} onDark />
           </Link>
         </div>
         <nav className="flex-1 space-y-1 p-3">
@@ -84,7 +84,7 @@ export function AdminShell({
         {/* Mobile top bar */}
         <header className="flex h-14 items-center justify-between border-b border-border px-4 lg:hidden">
           <Link href="/admin" className="rounded bg-[#0a0a0a] px-2.5 py-1.5">
-            <Wordmark className="text-lg" houston={false} />
+            <Wordmark className="text-lg" houston={false} onDark />
           </Link>
           <form action={signOutAction}>
             <button className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">

@@ -13,7 +13,7 @@ export default async function AdminLoginPage({
       <div className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center text-center">
           <div className="rounded-lg bg-[#0a0a0a] px-5 py-4">
-            <Wordmark className="text-3xl" />
+            <Wordmark className="text-3xl" onDark />
           </div>
           <h1 className="mt-6 font-display text-xl uppercase tracking-widest text-foreground">
             Admin

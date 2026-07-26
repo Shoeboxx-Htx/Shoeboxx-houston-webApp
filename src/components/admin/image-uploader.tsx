@@ -51,10 +51,23 @@ export function ImageUploader({
     const list = Array.from(files).filter((f) => f.type.startsWith("image/"));
     if (list.length === 0) return;
     setUploading((n) => n + list.length);
-    const results = await Promise.all(list.map(uploadOne));
-    setUploading((n) => Math.max(0, n - list.length));
-    const added = results.filter((p): p is string => !!p);
-    if (added.length) onChange([...value, ...added]);
+    try {
+      // Per-file catch so one failure can't reject the batch and strand the
+      // spinner; finally guarantees the count is always cleared.
+      const results = await Promise.all(
+        list.map((f) =>
+          uploadOne(f).catch((err) => {
+            console.error("[upload] failed", err);
+            toast.error(`Upload failed: ${f.name}`);
+            return null;
+          }),
+        ),
+      );
+      const added = results.filter((p): p is string => !!p);
+      if (added.length) onChange([...value, ...added]);
+    } finally {
+      setUploading((n) => Math.max(0, n - list.length));
+    }
   }
 
   const remove = (path: string) => onChange(value.filter((p) => p !== path));
@@ -98,6 +111,7 @@ export function ImageUploader({
               alt=""
               fill
               sizes="120px"
+              unoptimized
               className="object-cover"
             />
             {i === 0 && (
