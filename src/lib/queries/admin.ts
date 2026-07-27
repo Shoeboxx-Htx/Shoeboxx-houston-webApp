@@ -363,6 +363,93 @@ export async function getAdminOrders(): Promise<AdminOrder[]> {
   });
 }
 
+export interface AdminRelease {
+  id: string;
+  brand: string;
+  model: string;
+  colorway: string | null;
+  image_url: string | null;
+  price: number;
+  sizes: string[];
+  status: string;
+  release_date: string | null;
+  slug: string;
+  preorderCount: number;
+}
+
+export async function getAdminReleases(): Promise<AdminRelease[]> {
+  const supabase = await createSupabaseServerClient();
+  const [{ data: releases }, { data: pre }] = await Promise.all([
+    supabase.from("releases").select("*").order("created_at", { ascending: false }),
+    supabase.from("preorders").select("release_id"),
+  ]);
+  const counts = new Map<string, number>();
+  for (const p of pre ?? []) {
+    if (p.release_id) counts.set(p.release_id, (counts.get(p.release_id) ?? 0) + 1);
+  }
+  return (releases ?? []).map((r) => ({
+    id: r.id,
+    brand: r.brand,
+    model: r.model,
+    colorway: r.colorway,
+    image_url: r.image_url,
+    price: r.price,
+    sizes: r.sizes,
+    status: r.status,
+    release_date: r.release_date,
+    slug: r.slug,
+    preorderCount: counts.get(r.id) ?? 0,
+  }));
+}
+
+export interface ReleasePreorder {
+  id: string;
+  createdAt: string;
+  size: string | null;
+  amount: number | null;
+  status: string;
+  customerEmail: string | null;
+  phone: string | null;
+}
+
+export async function getReleasePreorders(releaseId: string): Promise<ReleasePreorder[]> {
+  const supabase = await createSupabaseServerClient();
+  const { data } = await supabase
+    .from("preorders")
+    .select("id, created_at, size, amount, status, customer_email, phone")
+    .eq("release_id", releaseId)
+    .order("created_at", { ascending: false });
+  return (data ?? []).map((p) => ({
+    id: p.id,
+    createdAt: p.created_at,
+    size: p.size,
+    amount: p.amount,
+    status: p.status,
+    customerEmail: p.customer_email,
+    phone: p.phone,
+  }));
+}
+
+export interface AdminDeal {
+  id: string;
+  title: string;
+  brand: string | null;
+  size: string | null;
+  price: number;
+  original_price: number | null;
+  image_url: string | null;
+  note: string | null;
+  active: boolean;
+  sold: boolean;
+  created_at: string;
+}
+
+export async function getAdminDeals(): Promise<AdminDeal[]> {
+  const supabase = await createSupabaseServerClient();
+  const { data } = await supabase.from("deals").select("*").order("created_at", { ascending: false });
+  return (data ?? []) as AdminDeal[];
+}
+
 export interface StaffMember {
   id: string;
   email: string | null;

@@ -1,0 +1,118 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Package, LogOut, CalendarClock } from "lucide-react";
+import { getMyProfile, isStaff } from "@/lib/auth/profile";
+import { getMyOrders, getMyPreorders } from "@/lib/queries/account";
+import { AccountAuthForm } from "@/components/account/account-auth-form";
+import { customerSignOut } from "@/lib/actions/account";
+import { formatUsd } from "@/components/product/price";
+
+export const metadata: Metadata = { title: "Account", robots: { index: false } };
+export const dynamic = "force-dynamic";
+
+export default async function AccountPage() {
+  const profile = await getMyProfile();
+
+  if (!profile) {
+    return (
+      <div className="mx-auto max-w-md px-4 py-20">
+        <h1 className="mb-2 text-center font-display text-3xl uppercase text-foreground">
+          Your account
+        </h1>
+        <p className="mb-8 text-center text-sm text-muted-foreground">
+          Sign in to track your orders and pre-orders.
+        </p>
+        <AccountAuthForm redirectTo="/account" />
+      </div>
+    );
+  }
+
+  const [orders, preorders] = await Promise.all([getMyOrders(), getMyPreorders()]);
+
+  return (
+    <div className="mx-auto max-w-2xl px-4 py-12 sm:px-6">
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <h1 className="font-display text-3xl uppercase text-foreground">Account</h1>
+          <p className="mt-1 text-sm text-muted-foreground">{profile.email}</p>
+        </div>
+        <form action={customerSignOut}>
+          <button className="inline-flex items-center gap-1.5 rounded-md border border-border px-4 py-2 text-sm text-foreground hover:border-gold/40">
+            <LogOut className="size-4" /> Sign out
+          </button>
+        </form>
+      </div>
+
+      {isStaff(profile) && (
+        <Link
+          href="/admin"
+          className="mt-4 inline-block rounded-md border border-gold/40 px-4 py-2 text-sm font-medium text-gold hover:bg-gold/10"
+        >
+          Go to admin dashboard →
+        </Link>
+      )}
+
+      <section className="mt-10">
+        <h2 className="mb-3 flex items-center gap-2 font-display text-lg uppercase text-foreground">
+          <Package className="size-4 text-gold" /> Orders
+        </h2>
+        {orders.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-border py-8 text-center text-sm text-muted-foreground">
+            No orders yet.{" "}
+            <Link href="/shop" className="text-gold hover:underline">Shop the rack</Link>
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {orders.map((o) => (
+              <li key={o.id} className="flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-card/40 px-4 py-3">
+                <div className="min-w-0">
+                  <p className="truncate text-sm text-foreground">
+                    {o.item ? `${o.item.brand} ${o.item.model}` : "Item"}
+                    {o.item && <span className="text-muted-foreground"> · {o.item.size}</span>}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {new Date(o.createdAt).toLocaleDateString()} · {o.paymentStatus ?? "—"}
+                  </p>
+                </div>
+                <span className="price shrink-0 font-semibold tabular-nums text-foreground">
+                  {o.amount != null ? formatUsd(Number(o.amount)) : "—"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="mt-10">
+        <h2 className="mb-3 flex items-center gap-2 font-display text-lg uppercase text-foreground">
+          <CalendarClock className="size-4 text-gold" /> Pre-orders
+        </h2>
+        {preorders.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-border py-8 text-center text-sm text-muted-foreground">
+            No pre-orders.{" "}
+            <Link href="/drops" className="text-gold hover:underline">See upcoming drops</Link>
+          </p>
+        ) : (
+          <ul className="space-y-2">
+            {preorders.map((p) => (
+              <li key={p.id} className="flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-card/40 px-4 py-3">
+                <div className="min-w-0">
+                  <p className="truncate text-sm text-foreground">
+                    {p.release ? `${p.release.brand} ${p.release.model}` : "Pre-order"}
+                    {p.size && <span className="text-muted-foreground"> · {p.size}</span>}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {new Date(p.createdAt).toLocaleDateString()} · {p.status} · pickup in store
+                  </p>
+                </div>
+                <span className="price shrink-0 font-semibold tabular-nums text-foreground">
+                  {p.amount != null ? formatUsd(Number(p.amount)) : "—"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}

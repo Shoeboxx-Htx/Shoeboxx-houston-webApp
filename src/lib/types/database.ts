@@ -66,7 +66,54 @@ type OrdersRow = {
   currency: string;
   payment_status: string | null;
   shipping: Json | null;
+  customer_id: string | null;
 }
+
+export type ReleaseStatus = "upcoming" | "open" | "closed";
+
+type ReleaseRow = {
+  id: string;
+  created_at: string;
+  updated_at: string;
+  brand: string;
+  model: string;
+  colorway: string | null;
+  description: string | null;
+  image_url: string | null;
+  release_date: string | null;
+  price: number;
+  sizes: string[];
+  status: ReleaseStatus;
+  slug: string;
+};
+
+type PreorderRow = {
+  id: string;
+  created_at: string;
+  release_id: string | null;
+  customer_id: string | null;
+  customer_email: string | null;
+  size: string | null;
+  amount: number | null;
+  phone: string | null;
+  stripe_session_id: string | null;
+  stripe_payment_intent: string | null;
+  status: string;
+};
+
+type DealRow = {
+  id: string;
+  created_at: string;
+  title: string;
+  brand: string | null;
+  size: string | null;
+  price: number;
+  original_price: number | null;
+  image_url: string | null;
+  note: string | null;
+  active: boolean;
+  sold: boolean;
+};
 
 type WaitlistRow = {
   id: string;
@@ -170,10 +217,31 @@ export type Database = {
         Update: Partial<ProfileRow>;
         Relationships: [];
       };
+      releases: {
+        Row: ReleaseRow;
+        Insert: Partial<ReleaseRow> &
+          Pick<ReleaseRow, "brand" | "model" | "price" | "slug">;
+        Update: Partial<ReleaseRow>;
+        Relationships: [];
+      };
+      preorders: {
+        Row: PreorderRow;
+        Insert: Partial<PreorderRow>;
+        Update: Partial<PreorderRow>;
+        Relationships: [];
+      };
+      deals: {
+        Row: DealRow;
+        Insert: Partial<DealRow> & Pick<DealRow, "title" | "price">;
+        Update: Partial<DealRow>;
+        Relationships: [];
+      };
     };
     Views: {
       products_public: { Row: ProductPublicRow; Relationships: [] };
       units_public: { Row: UnitPublicRow; Relationships: [] };
+      releases_public: { Row: Omit<ReleaseRow, "updated_at">; Relationships: [] };
+      deals_public: { Row: Omit<DealRow, "active">; Relationships: [] };
     };
     Functions: {
       reserve_unit: {
@@ -198,6 +266,7 @@ export type Database = {
     };
     Enums: {
       app_role: AppRole;
+      release_status: ReleaseStatus;
       inquiry_type: InquiryType;
       category: Category;
       product_status: ProductStatus;

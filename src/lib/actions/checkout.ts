@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { getStripe } from "@/lib/stripe";
 import { createSupabasePublicClient } from "@/lib/supabase/public";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSiteUrl } from "@/lib/env";
 import { RESERVATION_MINUTES } from "@/lib/constants";
@@ -65,6 +66,12 @@ export async function createCheckoutAction(input: {
     return { ok: false, error: "This item is no longer available." };
   }
 
+  // Link the buyer to their account if they're signed in.
+  const server = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await server.auth.getUser();
+
   const site = getSiteUrl();
   const heroUrl = resolveImageUrl(product.hero_images?.[0]);
   const title = product.colorway
@@ -102,10 +109,12 @@ export async function createCheckoutAction(input: {
         },
       },
       client_reference_id: unitId,
+      ...(user?.email ? { customer_email: user.email } : {}),
       metadata: {
         unit_id: unitId,
         product_id: unit.product_id,
         product_slug: product.slug,
+        customer_id: user?.id ?? "",
       },
       payment_intent_data: {
         metadata: { unit_id: unitId, product_id: unit.product_id },

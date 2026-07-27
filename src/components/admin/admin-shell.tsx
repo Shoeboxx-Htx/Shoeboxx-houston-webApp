@@ -10,6 +10,8 @@ import {
   ClipboardList,
   Upload,
   Users,
+  CalendarClock,
+  Tag,
   LogOut,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -30,6 +32,8 @@ const NAV: NavDef[] = [
   { label: "Catalog", href: "/admin", icon: LayoutGrid, exact: true },
   { label: "Add", href: "/admin/products/new", icon: Plus, perm: "manage_inventory" },
   { label: "Orders", href: "/admin/orders", icon: Receipt, perm: "manage_orders" },
+  { label: "Drops", href: "/admin/drops", icon: CalendarClock, perm: "manage_preorders" },
+  { label: "Deals", href: "/admin/deals", icon: Tag, perm: "manage_deals" },
   { label: "Analytics", href: "/admin/analytics", icon: BarChart3, perm: "view_financials" },
   { label: "Waitlist", href: "/admin/waitlist", icon: ClipboardList, perm: "manage_orders" },
   { label: "Import", href: "/admin/import", icon: Upload, perm: "manage_inventory" },

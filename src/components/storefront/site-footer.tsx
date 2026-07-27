@@ -25,7 +25,8 @@ export function SiteFooter() {
               { label: "All", href: "/shop" },
               { label: "Sneakers", href: "/shop?category=sneakers" },
               { label: "Apparel", href: "/shop?category=apparel" },
-              { label: "Fresh In", href: "/shop?sort=newest" },
+              { label: "Drops", href: "/drops" },
+              { label: "Deals", href: "/deals" },
             ]}
           />
           <FooterCol

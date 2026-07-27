@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { Menu } from "lucide-react";
+import { Menu, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Wordmark } from "@/components/brand/wordmark";
 import { LaceUnderline } from "@/components/brand/lace";
@@ -33,6 +33,8 @@ const NAV: NavItem[] = [
     href: "/shop?category=apparel",
     match: (p, c) => p === "/shop" && c === "apparel",
   },
+  { label: "Drops", href: "/drops", match: (p) => p.startsWith("/drops") },
+  { label: "Deals", href: "/deals", match: (p) => p.startsWith("/deals") },
   { label: "Sell", href: "/sell", match: (p) => p.startsWith("/sell") },
   { label: "About", href: "/about", match: (p) => p.startsWith("/about") },
   { label: "Contact", href: "/contact", match: (p) => p.startsWith("/contact") },
@@ -54,7 +56,7 @@ export function SiteHeader() {
           <Wordmark className="text-2xl sm:text-3xl" />
         </Link>
 
-        <nav className="hidden items-center gap-7 md:flex" aria-label="Primary">
+        <nav className="hidden items-center gap-5 lg:gap-6 md:flex" aria-label="Primary">
           {NAV.map((item) => {
             const active = item.match(pathname, category);
             return (
@@ -81,6 +83,14 @@ export function SiteHeader() {
             className="hidden text-xs font-medium uppercase tracking-wider text-muted-foreground transition-colors hover:text-gold sm:inline-flex"
           >
             {BRAND.instagramHandle}
+          </Link>
+
+          <Link
+            href="/account"
+            aria-label="Account"
+            className="inline-flex size-10 items-center justify-center rounded-md text-foreground transition-colors hover:text-gold"
+          >
+            <User className="size-5" />
           </Link>
 
           <Sheet open={open} onOpenChange={setOpen}>

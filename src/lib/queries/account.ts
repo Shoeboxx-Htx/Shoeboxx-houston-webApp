@@ -1,0 +1,80 @@
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+
+export interface MyOrder {
+  id: string;
+  createdAt: string;
+  amount: number | null;
+  paymentStatus: string | null;
+  item: { brand: string; model: string; colorway: string | null; size: string; slug: string } | null;
+}
+
+/** The signed-in customer's online orders (RLS restricts to their own). */
+export async function getMyOrders(): Promise<MyOrder[]> {
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return [];
+
+  const { data } = await supabase
+    .from("orders")
+    .select(
+      "id, created_at, amount, payment_status, units!orders_unit_fk(size, products(brand, model, colorway, slug))",
+    )
+    .eq("customer_id", user.id)
+    .order("created_at", { ascending: false });
+
+  return (data ?? []).map((o) => {
+    const unit = (o as { units?: unknown }).units as
+      | { size: string; products?: { brand: string; model: string; colorway: string | null; slug: string } }
+      | null;
+    const p = unit?.products;
+    return {
+      id: o.id,
+      createdAt: o.created_at,
+      amount: o.amount,
+      paymentStatus: o.payment_status,
+      item: p
+        ? { brand: p.brand, model: p.model, colorway: p.colorway, size: unit!.size, slug: p.slug }
+        : null,
+    };
+  });
+}
+
+export interface MyPreorder {
+  id: string;
+  createdAt: string;
+  size: string | null;
+  amount: number | null;
+  status: string;
+  release: { brand: string; model: string; colorway: string | null } | null;
+}
+
+/** The signed-in customer's pre-orders. */
+export async function getMyPreorders(): Promise<MyPreorder[]> {
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return [];
+
+  const { data } = await supabase
+    .from("preorders")
+    .select("id, created_at, size, amount, status, releases(brand, model, colorway)")
+    .eq("customer_id", user.id)
+    .order("created_at", { ascending: false });
+
+  return (data ?? []).map((p) => {
+    const r = (p as { releases?: unknown }).releases as
+      | { brand: string; model: string; colorway: string | null }
+      | null;
+    return {
+      id: p.id,
+      createdAt: p.created_at,
+      size: p.size,
+      amount: p.amount,
+      status: p.status,
+      release: r ?? null,
+    };
+  });
+}

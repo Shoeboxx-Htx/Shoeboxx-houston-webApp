@@ -57,6 +57,12 @@ export async function POST(req: NextRequest) {
 async function handleCompleted(session: Stripe.Checkout.Session) {
   if (session.payment_status !== "paid") return;
 
+  // Pre-orders take a different path (no one-of-one unit to reserve).
+  if (session.metadata?.type === "preorder") {
+    await handlePreorder(session);
+    return;
+  }
+
   const unitId = session.metadata?.unit_id;
   if (!unitId) {
     console.error("[webhook] completed session missing unit_id metadata");
@@ -87,6 +93,7 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
       stripe_session_id: session.id,
       stripe_payment_intent: paymentIntentId,
       unit_id: unitId,
+      customer_id: session.metadata?.customer_id || null,
       customer_email: session.customer_details?.email ?? null,
       amount,
       currency: session.currency ?? "usd",
@@ -159,7 +166,34 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
   }
 }
 
+async function handlePreorder(session: Stripe.Checkout.Session) {
+  const releaseId = session.metadata?.release_id;
+  if (!releaseId) return;
+  const admin = createSupabaseAdminClient();
+  const paymentIntentId =
+    typeof session.payment_intent === "string"
+      ? session.payment_intent
+      : (session.payment_intent?.id ?? null);
+
+  const { error } = await admin.from("preorders").insert({
+    release_id: releaseId,
+    customer_id: session.metadata?.customer_id || null,
+    customer_email: session.customer_details?.email ?? null,
+    size: session.metadata?.size ?? null,
+    amount: (session.amount_total ?? 0) / 100,
+    phone: session.customer_details?.phone ?? null,
+    stripe_session_id: session.id,
+    stripe_payment_intent: paymentIntentId,
+    status: "paid",
+  });
+  if (error && error.code !== "23505") {
+    throw new Error(`preorder insert: ${error.message}`);
+  }
+}
+
 async function handleExpired(session: Stripe.Checkout.Session) {
+  // Pre-order sessions have no held unit to release.
+  if (session.metadata?.type === "preorder") return;
   const unitId = session.metadata?.unit_id;
   if (!unitId) return;
   const admin = createSupabaseAdminClient();
