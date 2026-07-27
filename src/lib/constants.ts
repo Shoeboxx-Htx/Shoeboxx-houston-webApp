@@ -122,5 +122,5 @@ export const BRAND = {
   city: "Houston, TX",
   instagram: "https://instagram.com/shoeboxxhouston",
   instagramHandle: "@shoeboxxhouston",
-  email: "info@shoeboxxhouston.com",
+  email: "shoeboxxhouston@gmail.com",
 } as const;

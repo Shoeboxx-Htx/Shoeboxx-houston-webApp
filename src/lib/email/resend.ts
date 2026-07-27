@@ -35,6 +35,7 @@ export async function sendOrderConfirmation(o: OrderConfirmation): Promise<boole
   try {
     await cfg.resend.emails.send({
       from: cfg.from,
+      replyTo: BRAND.email,
       to: o.to,
       subject: `Order confirmed — ${o.productTitle}`,
       html: confirmationHtml(o),
@@ -58,6 +59,7 @@ export async function sendBackInStock(params: {
   try {
     await cfg.resend.emails.send({
       from: cfg.from,
+      replyTo: BRAND.email,
       to: params.to,
       subject: `It's back — ${params.productTitle}`,
       html: backInStockHtml(params),
@@ -117,6 +119,7 @@ export async function sendInquiryConfirmation(o: InquiryConfirmation): Promise<b
   try {
     await cfg.resend.emails.send({
       from: cfg.from,
+      replyTo: BRAND.email,
       to: o.to,
       subject,
       html: shell(`
