@@ -54,10 +54,14 @@ export function ProductView({ product }: { product: ProductWithUnits }) {
     <>
     <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
       <Gallery
+        // Remount when the selected pair changes so its own photos show from
+        // the first frame (the cover is only the fallback when a unit has none).
+        key={selectedUnit?.unit_photos?.length ? selected?.unitId : "cover"}
         images={galleryImages}
         brand={product.brand}
         label={product.model}
         alt={productTitle(product)}
+        isActualPair={!!selectedUnit?.unit_photos?.length}
       />
 
       <div className="lg:py-2">
@@ -177,11 +181,13 @@ function Gallery({
   brand,
   label,
   alt,
+  isActualPair = false,
 }: {
   images: string[];
   brand: string;
   label: string;
   alt: string;
+  isActualPair?: boolean;
 }) {
   const reduce = useReducedMotion();
   const [idx, setIdx] = useState(0);
@@ -190,6 +196,11 @@ function Gallery({
   return (
     <div>
       <div className="relative overflow-hidden rounded-xl border border-border/60">
+        {isActualPair && (
+          <span className="absolute left-3 top-3 z-10 rounded-full bg-black/70 px-2.5 py-1 font-display text-[10px] uppercase tracking-widest text-gold backdrop-blur-sm">
+            Photos of this pair
+          </span>
+        )}
         <AnimatePresence mode="wait">
           <motion.div
             key={idx}

@@ -17,25 +17,91 @@ Air Jordan 1 High Chicago\tJordan\tM 10\tDS\t480\t300
 Air Jordan 1 High Chicago\tJordan\tM 10.5\t9/10\t360\t240
 Dunk Low Panda\tNike\tM 9\tDS\t135\t95`;
 
+// Header aliases -> canonical field. Order-independent: we map by whichever
+// column each name lands in, so any spreadsheet layout works.
+const FIELD_ALIASES: Record<keyof ImportRow, string[]> = {
+  name: ["name", "title", "product", "model", "item", "shoe", "pair"],
+  brand: ["brand", "make", "designer", "label"],
+  size: ["size", "sz"],
+  condition: ["condition", "cond", "grade"],
+  price: ["price", "ask", "asking", "askingprice", "sell", "sellprice", "listprice", "amount"],
+  cost: ["cost", "costbasis", "paid", "buy", "buyprice", "purchase", "wholesale"],
+};
+
+/** Split one delimited line, honoring simple double-quoted fields. */
+function splitLine(line: string, delim: string): string[] {
+  if (delim === "\t") return line.split("\t").map((c) => c.trim());
+  const out: string[] = [];
+  let cur = "";
+  let inQ = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQ && line[i + 1] === '"') { cur += '"'; i++; }
+      else inQ = !inQ;
+    } else if (ch === "," && !inQ) {
+      out.push(cur.trim());
+      cur = "";
+    } else cur += ch;
+  }
+  out.push(cur.trim());
+  return out;
+}
+
+function norm(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+/** Build a field -> column-index map from a header row (null if no header). */
+function mapHeader(cells: string[]): Partial<Record<keyof ImportRow, number>> | null {
+  const map: Partial<Record<keyof ImportRow, number>> = {};
+  cells.forEach((cell, i) => {
+    const n = norm(cell);
+    for (const field of Object.keys(FIELD_ALIASES) as (keyof ImportRow)[]) {
+      if (map[field] === undefined && FIELD_ALIASES[field].includes(n)) {
+        map[field] = i;
+      }
+    }
+  });
+  // A real header must at least identify name + brand.
+  return map.name !== undefined && map.brand !== undefined ? map : null;
+}
+
 function parse(text: string): ParsedRow[] {
-  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   if (lines.length === 0) return [];
   const delim = lines[0].includes("\t") ? "\t" : ",";
-  const cells = (l: string) => l.split(delim).map((c) => c.trim());
 
-  const first = cells(lines[0]).map((c) => c.toLowerCase());
-  const hasHeader = first.includes("name") && first.includes("brand");
-  const body = hasHeader ? lines.slice(1) : lines;
+  const headerMap = mapHeader(splitLine(lines[0], delim));
+  const body = headerMap ? lines.slice(1) : lines;
+
+  // Positional fallback when there's no recognizable header.
+  const pos: Record<keyof ImportRow, number> = {
+    name: 0, brand: 1, size: 2, condition: 3, price: 4, cost: 5,
+  };
+  const col = (headerMap ?? pos) as Partial<Record<keyof ImportRow, number>>;
+  const at = (cells: string[], f: keyof ImportRow) => {
+    const i = col[f];
+    return i === undefined ? "" : (cells[i] ?? "").trim();
+  };
 
   return body.map((line) => {
-    const [name, brand, size, condition, price, cost] = cells(line);
-    const grade = (condition ?? "").toUpperCase() === "DS" ? "DS" : condition;
+    const cells = splitLine(line, delim);
+    const name = at(cells, "name");
+    const brand = at(cells, "brand");
+    const size = at(cells, "size");
+    const conditionRaw = at(cells, "condition");
+    const price = at(cells, "price").replace(/[$,]/g, "");
+    const cost = at(cells, "cost").replace(/[$,]/g, "");
+    const grade = conditionRaw.toUpperCase() === "DS" ? "DS" : conditionRaw;
+
     let error: string | undefined;
     if (!name || !brand || !size) error = "missing name/brand/size";
     else if (!CONDITION_GRADES.includes(grade as never))
-      error = `bad condition "${condition}"`;
+      error = `bad condition "${conditionRaw}"`;
     else if (!price || Number.isNaN(Number(price)) || Number(price) <= 0)
       error = "bad price";
+
     return {
       name,
       brand,
