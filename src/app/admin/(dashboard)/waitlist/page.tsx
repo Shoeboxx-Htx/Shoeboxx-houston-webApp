@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { getWaitlist } from "@/lib/queries/admin";
+import { requirePermission } from "@/lib/auth/profile";
 
 export const dynamic = "force-dynamic";
 
 export default async function WaitlistPage() {
+  await requirePermission("manage_orders");
   const groups = await getWaitlist();
   const totalOpen = groups.reduce((n, g) => n + g.open.length, 0);
 

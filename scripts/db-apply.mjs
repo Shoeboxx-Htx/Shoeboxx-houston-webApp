@@ -24,6 +24,13 @@ if (!DATABASE_URL) {
 const withSeed = !process.argv.includes("--no-seed");
 
 const teardown = `
+drop trigger if exists on_auth_user_created on auth.users;
+drop function if exists handle_new_user() cascade;
+drop function if exists is_staff() cascade;
+drop function if exists is_owner() cascade;
+drop function if exists has_perm(text) cascade;
+drop table if exists profiles cascade;
+drop type if exists app_role cascade;
 drop view if exists units_public cascade;
 drop view if exists products_public cascade;
 drop table if exists inquiries cascade;

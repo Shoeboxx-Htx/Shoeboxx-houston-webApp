@@ -8,6 +8,7 @@
 
 type Json = string | number | boolean | null | { [k: string]: Json } | Json[];
 
+export type AppRole = "owner" | "staff" | "customer";
 export type InquiryType = "sell" | "trade" | "contact";
 export type Category = "sneakers" | "apparel" | "accessories";
 export type ProductStatus = "draft" | "live" | "archived";
@@ -82,6 +83,15 @@ type DropSubscriberRow = {
   email: string;
 }
 
+type ProfileRow = {
+  id: string;
+  email: string | null;
+  full_name: string | null;
+  role: AppRole;
+  permissions: Record<string, boolean>;
+  created_at: string;
+};
+
 type InquiryRow = {
   id: string;
   created_at: string;
@@ -154,6 +164,12 @@ export type Database = {
         Update: Partial<InquiryRow>;
         Relationships: [];
       };
+      profiles: {
+        Row: ProfileRow;
+        Insert: Partial<ProfileRow> & Pick<ProfileRow, "id">;
+        Update: Partial<ProfileRow>;
+        Relationships: [];
+      };
     };
     Views: {
       products_public: { Row: ProductPublicRow; Relationships: [] };
@@ -176,8 +192,12 @@ export type Database = {
         Args: Record<string, never>;
         Returns: number;
       };
+      is_staff: { Args: Record<string, never>; Returns: boolean };
+      is_owner: { Args: Record<string, never>; Returns: boolean };
+      has_perm: { Args: { p: string }; Returns: boolean };
     };
     Enums: {
+      app_role: AppRole;
       inquiry_type: InquiryType;
       category: Category;
       product_status: ProductStatus;

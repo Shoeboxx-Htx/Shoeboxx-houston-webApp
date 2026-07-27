@@ -3,10 +3,12 @@ import { getAnalytics } from "@/lib/queries/admin";
 import { formatUsd } from "@/components/product/price";
 import { StatTile, RankedBars } from "@/components/admin/analytics/stat-tile";
 import { RevenueChart } from "@/components/admin/analytics/revenue-chart";
+import { requirePermission } from "@/lib/auth/profile";
 
 export const dynamic = "force-dynamic";
 
 export default async function AnalyticsPage() {
+  await requirePermission("view_financials");
   const a = await getAnalytics();
 
   return (

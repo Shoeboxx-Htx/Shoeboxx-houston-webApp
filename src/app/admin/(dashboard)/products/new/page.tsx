@@ -1,9 +1,11 @@
 import { getBrandModelSuggestions } from "@/lib/queries/admin";
 import { AddProductForm } from "@/components/admin/add-product-form";
+import { requirePermission } from "@/lib/auth/profile";
 
 export const dynamic = "force-dynamic";
 
 export default async function NewProductPage() {
+  await requirePermission("manage_inventory");
   const suggestions = await getBrandModelSuggestions();
   return (
     <div className="mx-auto max-w-2xl">

@@ -9,25 +9,32 @@ import {
   BarChart3,
   ClipboardList,
   Upload,
+  Users,
   LogOut,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Wordmark } from "@/components/brand/wordmark";
 import { signOutAction } from "@/lib/actions/auth";
+import type { AppRole, StaffPermission } from "@/lib/constants";
 
-const NAV = [
+interface NavDef {
+  label: string;
+  href: string;
+  icon: typeof LayoutGrid;
+  exact?: boolean;
+  perm?: StaffPermission;
+  ownerOnly?: boolean;
+}
+
+const NAV: NavDef[] = [
   { label: "Catalog", href: "/admin", icon: LayoutGrid, exact: true },
-  { label: "Add", href: "/admin/products/new", icon: Plus },
-  { label: "Orders", href: "/admin/orders", icon: Receipt },
-  { label: "Analytics", href: "/admin/analytics", icon: BarChart3 },
-  { label: "Waitlist", href: "/admin/waitlist", icon: ClipboardList },
-  { label: "Import", href: "/admin/import", icon: Upload },
+  { label: "Add", href: "/admin/products/new", icon: Plus, perm: "manage_inventory" },
+  { label: "Orders", href: "/admin/orders", icon: Receipt, perm: "manage_orders" },
+  { label: "Analytics", href: "/admin/analytics", icon: BarChart3, perm: "view_financials" },
+  { label: "Waitlist", href: "/admin/waitlist", icon: ClipboardList, perm: "manage_orders" },
+  { label: "Import", href: "/admin/import", icon: Upload, perm: "manage_inventory" },
+  { label: "Team", href: "/admin/team", icon: Users, ownerOnly: true },
 ];
-
-// Primary sections shown in the mobile bottom bar.
-const MOBILE_NAV = NAV.filter((n) =>
-  ["Catalog", "Add", "Orders", "Analytics"].includes(n.label),
-);
 
 function isActive(pathname: string, href: string, exact?: boolean) {
   return exact ? pathname === href : pathname.startsWith(href);
@@ -35,12 +42,26 @@ function isActive(pathname: string, href: string, exact?: boolean) {
 
 export function AdminShell({
   email,
+  role,
+  permissions,
   children,
 }: {
   email: string;
+  role: AppRole;
+  permissions: Record<string, boolean>;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+
+  const canSee = (n: NavDef) => {
+    if (n.ownerOnly) return role === "owner";
+    if (!n.perm) return true;
+    return role === "owner" || permissions[n.perm] === true;
+  };
+  const nav = NAV.filter(canSee);
+  const mobileNav = nav
+    .filter((n) => ["Catalog", "Add", "Orders", "Analytics", "Team"].includes(n.label))
+    .slice(0, 4);
 
   return (
     <div className="flex min-h-dvh">
@@ -52,7 +73,7 @@ export function AdminShell({
           </Link>
         </div>
         <nav className="flex-1 space-y-1 p-3">
-          {NAV.map(({ label, href, icon: Icon, exact }) => (
+          {nav.map(({ label, href, icon: Icon, exact }) => (
             <Link
               key={label}
               href={href}
@@ -101,7 +122,7 @@ export function AdminShell({
 
       {/* Mobile bottom tab bar */}
       <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-background lg:hidden">
-        {MOBILE_NAV.map(({ label, href, icon: Icon, exact }) => (
+        {mobileNav.map(({ label, href, icon: Icon, exact }) => (
           <Link
             key={label}
             href={href}

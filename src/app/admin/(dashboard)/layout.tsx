@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getMyProfile, isStaff } from "@/lib/auth/profile";
 import { AdminShell } from "@/components/admin/admin-shell";
 
 export default async function DashboardLayout({
@@ -7,13 +7,19 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const profile = await getMyProfile();
 
-  // Middleware already gates this, but never render the shell without a user.
-  if (!user) redirect("/admin/login");
+  // Must be signed in AND staff (owner/staff). Customers get bounced.
+  if (!profile) redirect("/admin/login");
+  if (!isStaff(profile)) redirect("/admin/login?denied=1");
 
-  return <AdminShell email={user.email ?? "admin"}>{children}</AdminShell>;
+  return (
+    <AdminShell
+      email={profile.email ?? "admin"}
+      role={profile.role}
+      permissions={profile.permissions}
+    >
+      {children}
+    </AdminShell>
+  );
 }

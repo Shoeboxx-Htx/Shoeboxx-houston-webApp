@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { getAdminOrders } from "@/lib/queries/admin";
 import { formatUsd } from "@/components/product/price";
+import { requirePermission } from "@/lib/auth/profile";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminOrdersPage() {
+  await requirePermission("manage_orders");
   const orders = await getAdminOrders();
 
   return (

@@ -91,6 +91,31 @@ export const RESERVATION_MINUTES = 30;
 /** Supabase Storage bucket for all product/unit imagery. */
 export const PRODUCT_IMAGES_BUCKET = "product-images";
 
+/** Staff roles + the per-person permission flags (owner implies all). */
+export const APP_ROLES = ["owner", "staff", "customer"] as const;
+export type AppRole = (typeof APP_ROLES)[number];
+
+export const STAFF_PERMISSIONS = [
+  "manage_inventory",
+  "mark_sold",
+  "view_financials",
+  "manage_orders",
+  "manage_preorders",
+  "manage_deals",
+  "manage_email",
+] as const;
+export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
+
+export const PERMISSION_LABELS: Record<StaffPermission, string> = {
+  manage_inventory: "Manage inventory (add/edit/delete products & units)",
+  mark_sold: "Mark items sold",
+  view_financials: "View cost basis, margin & analytics",
+  manage_orders: "View & manage orders",
+  manage_preorders: "Manage pre-orders & drops",
+  manage_deals: "Manage the deals page",
+  manage_email: "Send emails & manage lists",
+};
+
 export const BRAND = {
   name: "Shoeboxx Houston",
   shortName: "Shoeboxx",

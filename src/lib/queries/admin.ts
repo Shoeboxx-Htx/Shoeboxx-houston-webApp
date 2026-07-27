@@ -363,6 +363,34 @@ export async function getAdminOrders(): Promise<AdminOrder[]> {
   });
 }
 
+export interface StaffMember {
+  id: string;
+  email: string | null;
+  fullName: string | null;
+  role: "owner" | "staff" | "customer";
+  permissions: Record<string, boolean>;
+  createdAt: string;
+}
+
+/** All staff/owner accounts, for the owner's Team page. */
+export async function getStaff(): Promise<StaffMember[]> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("id, email, full_name, role, permissions, created_at")
+    .in("role", ["owner", "staff"])
+    .order("created_at", { ascending: true });
+  if (error) throw new Error(`staff: ${error.message}`);
+  return (data ?? []).map((p) => ({
+    id: p.id,
+    email: p.email,
+    fullName: p.full_name,
+    role: p.role,
+    permissions: (p.permissions ?? {}) as Record<string, boolean>,
+    createdAt: p.created_at,
+  }));
+}
+
 /** Distinct brands + models for autocomplete in the add-product flow. */
 export async function getBrandModelSuggestions(): Promise<{
   brands: string[];

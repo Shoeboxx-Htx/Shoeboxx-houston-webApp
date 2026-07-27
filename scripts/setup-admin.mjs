@@ -50,8 +50,9 @@ const password =
   console.log(`✓ storage bucket 'product-images' ready`);
 }
 
-// 2) Admin user
+// 2) Admin user (+ owner profile)
 {
+  let userId = null;
   const { data, error } = await supabase.auth.admin.createUser({
     email,
     password,
@@ -60,14 +61,28 @@ const password =
   if (error) {
     if (/already been registered|already exists/i.test(error.message)) {
       console.log(`• admin user ${email} already exists (password unchanged)`);
+      // Resolve the existing user's id.
+      const { data: list } = await supabase.auth.admin.listUsers({ perPage: 1000 });
+      userId = list?.users.find((u) => u.email === email)?.id ?? null;
     } else {
       console.error("✗ admin user:", error.message);
       process.exit(1);
     }
   } else {
+    userId = data.user.id;
     console.log(`✓ admin user created: ${email}`);
     console.log(`  password: ${password}`);
     console.log(`  (save this and change it after first login)`);
-    console.log(`  user id: ${data.user.id}`);
+  }
+
+  // Ensure this user is an OWNER (full permissions).
+  if (userId) {
+    const { error: pErr } = await supabase
+      .from("profiles")
+      .upsert({ id: userId, email, role: "owner", permissions: {} }, { onConflict: "id" });
+    if (pErr) console.error("✗ owner profile:", pErr.message);
+    else console.log(`✓ owner profile set for ${email}`);
+  } else {
+    console.error("✗ could not resolve user id to set owner profile");
   }
 }

@@ -1,6 +1,10 @@
 import { BulkImport } from "@/components/admin/bulk-import";
+import { requirePermission } from "@/lib/auth/profile";
 
-export default function ImportPage() {
+export const dynamic = "force-dynamic";
+
+export default async function ImportPage() {
+  await requirePermission("manage_inventory");
   return (
     <div className="mx-auto max-w-3xl">
       <h1 className="font-display text-2xl uppercase tracking-wide text-foreground">
