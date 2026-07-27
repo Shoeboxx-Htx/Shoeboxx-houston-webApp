@@ -71,6 +71,58 @@ export async function sendBackInStock(params: {
   }
 }
 
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/**
+ * Send a campaign to many recipients (batched, up to 100/call). Best-effort:
+ * returns how many were accepted vs failed. Delivery to non-owner addresses
+ * requires a verified sending domain.
+ */
+export async function sendCampaign(params: {
+  recipients: string[];
+  subject: string;
+  body: string;
+}): Promise<{ sent: number; failed: number }> {
+  const cfg = tryGetResend();
+  if (!cfg) return { sent: 0, failed: params.recipients.length };
+
+  const bodyHtml = escapeHtml(params.body)
+    .split(/\n{2,}/)
+    .map((p) => `<p style="color:#c9c9c9;line-height:1.6;">${p.replace(/\n/g, "<br>")}</p>`)
+    .join("");
+  const html = shell(
+    `<h1 style="font-size:20px;margin:0 0 12px;">${escapeHtml(params.subject)}</h1>${bodyHtml}`,
+  );
+
+  let sent = 0;
+  let failed = 0;
+  for (let i = 0; i < params.recipients.length; i += 100) {
+    const chunk = params.recipients.slice(i, i + 100);
+    try {
+      const { error } = await cfg.resend.batch.send(
+        chunk.map((to) => ({
+          from: cfg.from,
+          replyTo: BRAND.email,
+          to,
+          subject: params.subject,
+          html,
+        })),
+      );
+      if (error) failed += chunk.length;
+      else sent += chunk.length;
+    } catch {
+      failed += chunk.length;
+    }
+  }
+  return { sent, failed };
+}
+
 function shell(inner: string) {
   return `<!doctype html><html><body style="margin:0;background:#0a0a0a;color:#f5f3ef;font-family:Arial,Helvetica,sans-serif;">
   <div style="max-width:520px;margin:0 auto;padding:32px 24px;">

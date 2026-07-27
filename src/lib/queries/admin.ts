@@ -450,6 +450,60 @@ export async function getAdminDeals(): Promise<AdminDeal[]> {
   return (data ?? []) as AdminDeal[];
 }
 
+export interface EmailList {
+  id: string;
+  name: string;
+  members: { id: string; email: string }[];
+}
+export interface EmailCampaignRow {
+  id: string;
+  subject: string;
+  audience: string;
+  recipientCount: number;
+  sentCount: number;
+  status: string;
+  sentAt: string | null;
+}
+export interface EmailAdminData {
+  lists: EmailList[];
+  campaigns: EmailCampaignRow[];
+  subscriberCount: number;
+  customerCount: number;
+}
+
+export async function getEmailAdminData(): Promise<EmailAdminData> {
+  const supabase = await createSupabaseServerClient();
+  const [lists, members, campaigns, subs, customers] = await Promise.all([
+    supabase.from("email_lists").select("id, name").order("created_at", { ascending: true }),
+    supabase.from("email_list_members").select("id, list_id, email"),
+    supabase.from("email_campaigns").select("*").order("created_at", { ascending: false }).limit(50),
+    supabase.from("drop_subscribers").select("id", { count: "exact", head: true }),
+    supabase.from("profiles").select("id", { count: "exact", head: true }).eq("role", "customer"),
+  ]);
+
+  const byList = new Map<string, { id: string; email: string }[]>();
+  for (const m of members.data ?? []) {
+    const arr = byList.get(m.list_id) ?? [];
+    arr.push({ id: m.id, email: m.email });
+    byList.set(m.list_id, arr);
+  }
+
+  return {
+    lists: (lists.data ?? []).map((l) => ({ id: l.id, name: l.name, members: byList.get(l.id) ?? [] })),
+    campaigns: (campaigns.data ?? []).map((c) => ({
+      id: c.id,
+      subject: c.subject,
+      audience: c.audience,
+      recipientCount: c.recipient_count,
+      sentCount: c.sent_count,
+      status: c.status,
+      sentAt: c.sent_at,
+    })),
+    subscriberCount: subs.count ?? 0,
+    customerCount: customers.count ?? 0,
+  };
+}
+
 export interface StaffMember {
   id: string;
   email: string | null;

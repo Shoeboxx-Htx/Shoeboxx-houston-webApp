@@ -101,6 +101,25 @@ type PreorderRow = {
   status: string;
 };
 
+type EmailListRow = { id: string; created_at: string; name: string };
+type EmailListMemberRow = {
+  id: string;
+  created_at: string;
+  list_id: string;
+  email: string;
+};
+type EmailCampaignRow = {
+  id: string;
+  created_at: string;
+  subject: string;
+  body: string;
+  audience: string;
+  recipient_count: number;
+  sent_count: number;
+  status: string;
+  sent_at: string | null;
+};
+
 type DealRow = {
   id: string;
   created_at: string;
@@ -234,6 +253,24 @@ export type Database = {
         Row: DealRow;
         Insert: Partial<DealRow> & Pick<DealRow, "title" | "price">;
         Update: Partial<DealRow>;
+        Relationships: [];
+      };
+      email_lists: {
+        Row: EmailListRow;
+        Insert: Partial<EmailListRow> & Pick<EmailListRow, "name">;
+        Update: Partial<EmailListRow>;
+        Relationships: [];
+      };
+      email_list_members: {
+        Row: EmailListMemberRow;
+        Insert: Partial<EmailListMemberRow> & Pick<EmailListMemberRow, "list_id" | "email">;
+        Update: Partial<EmailListMemberRow>;
+        Relationships: [];
+      };
+      email_campaigns: {
+        Row: EmailCampaignRow;
+        Insert: Partial<EmailCampaignRow> & Pick<EmailCampaignRow, "subject" | "body" | "audience">;
+        Update: Partial<EmailCampaignRow>;
         Relationships: [];
       };
     };
