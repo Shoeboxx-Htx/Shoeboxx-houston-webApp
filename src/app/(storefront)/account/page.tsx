@@ -6,11 +6,34 @@ import { getMyOrders, getMyPreorders } from "@/lib/queries/account";
 import { AccountAuthForm } from "@/components/account/account-auth-form";
 import { customerSignOut } from "@/lib/actions/account";
 import { formatUsd } from "@/components/product/price";
+import { carrierLabel, trackingUrl } from "@/lib/shipping";
+import type { MyOrder } from "@/lib/queries/account";
+
+/** Customer-facing order status: refunds first, then shipping progress. */
+function orderStatusText(o: MyOrder): string {
+  if (o.paymentStatus?.includes("refunded")) return "Refunded";
+  if (o.paymentStatus !== "paid") return "Processing";
+  switch (o.fulfillmentStatus) {
+    case "shipped":
+      return o.shippedAt
+        ? `Shipped ${new Date(o.shippedAt).toLocaleDateString()}`
+        : "Shipped";
+    case "delivered":
+      return "Delivered";
+    default:
+      return "Paid · preparing to ship";
+  }
+}
 
 export const metadata: Metadata = { title: "Account", robots: { index: false } };
 export const dynamic = "force-dynamic";
 
-export default async function AccountPage() {
+export default async function AccountPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ password?: string }>;
+}) {
+  const { password } = await searchParams;
   const profile = await getMyProfile();
 
   if (!profile) {
@@ -43,6 +66,19 @@ export default async function AccountPage() {
         </form>
       </div>
 
+      {password === "updated" && (
+        <p role="status" className="mt-4 rounded-md border border-gold/30 bg-gold/10 px-3 py-2 text-sm text-foreground">
+          Password updated. You&rsquo;re signed in, and any other devices were signed out.
+        </p>
+      )}
+
+      <Link
+        href="/reset-password"
+        className="mt-4 inline-block text-sm text-muted-foreground hover:text-gold hover:underline"
+      >
+        Change password
+      </Link>
+
       {isStaff(profile) && (
         <Link
           href="/admin"
@@ -71,8 +107,25 @@ export default async function AccountPage() {
                     {o.item && <span className="text-muted-foreground"> · {o.item.size}</span>}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {new Date(o.createdAt).toLocaleDateString()} · {o.paymentStatus ?? "—"}
+                    {new Date(o.createdAt).toLocaleDateString()} · {orderStatusText(o)}
                   </p>
+                  {o.trackingNumber && o.fulfillmentStatus !== "unfulfilled" && (
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {carrierLabel(o.carrier)}{" "}
+                      {trackingUrl(o.carrier, o.trackingNumber) ? (
+                        <a
+                          href={trackingUrl(o.carrier, o.trackingNumber)!}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-mono text-gold hover:underline"
+                        >
+                          {o.trackingNumber} ↗
+                        </a>
+                      ) : (
+                        <span className="font-mono">{o.trackingNumber}</span>
+                      )}
+                    </p>
+                  )}
                 </div>
                 <span className="price shrink-0 font-semibold tabular-nums text-foreground">
                   {o.amount != null ? formatUsd(Number(o.amount)) : "—"}

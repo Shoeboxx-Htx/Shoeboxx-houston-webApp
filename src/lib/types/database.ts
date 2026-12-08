@@ -15,6 +15,8 @@ export type ProductStatus = "draft" | "live" | "archived";
 export type UnitStatus = "available" | "reserved" | "sold" | "removed";
 export type SaleChannel = "online" | "in_store";
 export type ConditionGrade = "DS" | "VNDS" | "9/10" | "8/10";
+/** text + CHECK constraint in 0008 (not a Postgres enum). */
+export type FulfillmentStatus = "unfulfilled" | "shipped" | "delivered";
 
 type ProductsRow = {
   id: string;
@@ -67,6 +69,13 @@ type OrdersRow = {
   payment_status: string | null;
   shipping: Json | null;
   customer_id: string | null;
+  fulfillment_status: FulfillmentStatus;
+  carrier: string | null;
+  tracking_number: string | null;
+  shipped_at: string | null;
+  delivered_at: string | null;
+  customer_name: string | null;
+  customer_phone: string | null;
 }
 
 export type ReleaseStatus = "upcoming" | "open" | "closed";
@@ -221,6 +230,18 @@ export type Database = {
         Row: DropSubscriberRow;
         Insert: Partial<DropSubscriberRow> & Pick<DropSubscriberRow, "email">;
         Update: Partial<DropSubscriberRow>;
+        Relationships: [];
+      };
+      email_suppressions: {
+        Row: { email: string; created_at: string; source: string };
+        Insert: { email: string; source?: string; created_at?: string };
+        Update: Partial<{ email: string; created_at: string; source: string }>;
+        Relationships: [];
+      };
+      auth_email_throttle: {
+        Row: { id: string; created_at: string; email: string; kind: string };
+        Insert: { email: string; kind?: string; id?: string; created_at?: string };
+        Update: Partial<{ id: string; created_at: string; email: string; kind: string }>;
         Relationships: [];
       };
       inquiries: {

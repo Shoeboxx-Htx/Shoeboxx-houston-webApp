@@ -84,9 +84,18 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
     }
   ).collected_information;
   const shipping = collected?.shipping_details ?? session.customer_details ?? null;
+  const shippingName =
+    shipping && typeof shipping === "object" && "name" in shipping
+      ? (shipping as { name?: unknown }).name
+      : null;
+  const customerName =
+    (typeof shippingName === "string" && shippingName) ||
+    session.customer_details?.name ||
+    null;
 
-  // Idempotency: stripe_session_id is unique. If the order already exists,
-  // this is a retry — acknowledge and stop.
+  // Idempotency: stripe_session_id is unique. If the order already exists this
+  // is a Stripe retry — but a previous attempt may have crashed between the
+  // insert and confirming the sale, so resume instead of assuming it finished.
   const { data: order, error: insertErr } = await admin
     .from("orders")
     .insert({
@@ -95,6 +104,8 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
       unit_id: unitId,
       customer_id: session.metadata?.customer_id || null,
       customer_email: session.customer_details?.email ?? null,
+      customer_name: customerName,
+      customer_phone: session.customer_details?.phone ?? null,
       amount,
       currency: session.currency ?? "usd",
       payment_status: session.payment_status,
@@ -103,11 +114,35 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
     .select("id")
     .maybeSingle();
 
+  let orderId: string;
   if (insertErr) {
-    if (insertErr.code === "23505") return; // already processed
-    throw new Error(`order insert: ${insertErr.message}`);
+    if (insertErr.code !== "23505") throw new Error(`order insert: ${insertErr.message}`);
+
+    // Retry of a session we've seen. Finished already, or resume?
+    const { data: existing, error: readErr } = await admin
+      .from("orders")
+      .select("id, payment_status")
+      .eq("stripe_session_id", session.id)
+      .maybeSingle();
+    if (readErr || !existing) {
+      throw new Error(`order lookup after duplicate: ${readErr?.message ?? "not found"}`);
+    }
+    // Oversell refund already completed on an earlier attempt.
+    if (existing.payment_status !== "paid") return;
+
+    const { data: unitNow, error: unitErr } = await admin
+      .from("units")
+      .select("status, order_id")
+      .eq("id", unitId)
+      .maybeSingle();
+    if (unitErr) throw new Error(`unit lookup on retry: ${unitErr.message}`);
+    // Sale was confirmed on an earlier attempt — fully processed.
+    if (unitNow?.status === "sold" && unitNow.order_id === existing.id) return;
+
+    orderId = existing.id; // earlier attempt died mid-way: finish it below
+  } else {
+    orderId = order!.id;
   }
-  const orderId = order!.id;
 
   // Atomic reserved -> sold. Only succeeds if still reserved for us.
   const { data: confirmed, error: confirmErr } = await admin.rpc("confirm_unit_sale", {
@@ -119,18 +154,31 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
 
   if (!confirmed) {
     // The unit couldn't be claimed (e.g. a lapsed hold was taken by someone
-    // else). Never oversell: refund and flag the order.
+    // else). Never oversell: refund and flag the order. If the refund call
+    // fails, throw (500) so Stripe retries — the order stays "paid" so the
+    // retry path above resumes here. The idempotency key makes a repeat call
+    // return the same refund instead of creating a second one.
     if (paymentIntentId) {
       try {
-        await getStripe().refunds.create({ payment_intent: paymentIntentId });
+        await getStripe().refunds.create(
+          { payment_intent: paymentIntentId },
+          { idempotencyKey: `oversell-refund-${paymentIntentId}` },
+        );
       } catch (err) {
-        console.error("[webhook] refund failed:", err);
+        // Idempotency keys last 24h but Stripe retries for days: a late retry
+        // finding the charge already refunded is success, not a failure.
+        const code = (err as { code?: string }).code;
+        if (code !== "charge_already_refunded") throw err;
       }
+    } else {
+      console.error(`[webhook] oversell on order ${orderId} has no payment intent — refund manually in Stripe`);
     }
-    await admin
+    const { error: flagErr } = await admin
       .from("orders")
       .update({ payment_status: "refunded_oversell" })
       .eq("id", orderId);
+    // Retry so the admin Orders page doesn't show a refunded order as "To ship".
+    if (flagErr) throw new Error(`flag refunded order ${orderId}: ${flagErr.message}`);
     console.error(`[webhook] oversell averted, refunded order ${orderId} unit ${unitId}`);
     return;
   }

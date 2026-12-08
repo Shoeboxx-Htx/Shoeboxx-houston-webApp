@@ -12,8 +12,15 @@ const credsSchema = z.object({
   redirectTo: z.string().optional(),
 });
 
+/** Same-site path only: "//host" and "/\host" are protocol-relative (off-site). */
 function safeDest(dest?: string): string {
-  return dest && dest.startsWith("/") && !dest.startsWith("/admin") ? dest : "/account";
+  return dest &&
+    dest.startsWith("/") &&
+    !dest.startsWith("//") &&
+    !dest.startsWith("/\\") &&
+    !dest.startsWith("/admin")
+    ? dest
+    : "/account";
 }
 
 /**

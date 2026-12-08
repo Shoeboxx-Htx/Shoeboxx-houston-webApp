@@ -64,8 +64,7 @@ export async function createPreorderCheckoutAction(input: {
       ...(user?.email ? { customer_email: user.email } : {}),
       custom_text: {
         submit: {
-          message:
-            "Pre-order — pay in full now, pick up in store when it drops. All sales final.",
+          message: `Pre-order — pay in full now, pick up in store when it drops. All sales final. By paying you agree to our Terms of Sale: ${site}/terms`,
         },
       },
       metadata: {

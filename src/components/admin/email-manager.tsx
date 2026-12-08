@@ -13,12 +13,29 @@ import type { EmailAdminData } from "@/lib/queries/admin";
 const field =
   "w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:border-ring focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
 
-export function EmailManager({ data }: { data: EmailAdminData }) {
+export function EmailManager({
+  data,
+  hasPostalAddress,
+}: {
+  data: EmailAdminData;
+  hasPostalAddress: boolean;
+}) {
   const router = useRouter();
   const refresh = () => router.refresh();
 
   return (
     <div className="space-y-8">
+      {!hasPostalAddress && (
+        <div role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-900">
+          <p className="font-medium">Add the shop&rsquo;s mailing address before sending</p>
+          <p className="mt-1">
+            US law (CAN-SPAM) requires a physical postal address in every marketing email. Set{" "}
+            <code className="rounded bg-amber-500/15 px-1">SHOP_POSTAL_ADDRESS</code> in Vercel → Settings →
+            Environment Variables (e.g. &ldquo;123 Main St, Houston, TX 77002&rdquo; or a PO box), then redeploy.
+            Sending is blocked until then.
+          </p>
+        </div>
+      )}
       <Compose data={data} onDone={refresh} />
       <History data={data} />
       <Lists data={data} onDone={refresh} />
@@ -80,6 +97,12 @@ function Compose({ data, onDone }: { data: EmailAdminData; onDone: () => void })
             Until your domain is verified, delivery only works to your own inbox.
           </p>
         </div>
+        <p className="text-xs text-muted-foreground">
+          Every email includes an unsubscribe link.{" "}
+          {data.suppressionCount > 0
+            ? `${data.suppressionCount} ${data.suppressionCount === 1 ? "person has" : "people have"} unsubscribed and will be skipped automatically.`
+            : "Anyone who unsubscribes is skipped automatically."}
+        </p>
       </div>
     </section>
   );

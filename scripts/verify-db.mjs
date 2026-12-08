@@ -5,8 +5,9 @@
  *   node scripts/verify-db.mjs
  *
  * Checks: (1) drafts never appear publicly, (2) public unit view never leaks
- * cost_basis/sold_price, (3) anon cannot read base units, (4) concurrent
- * reserve_unit yields exactly one winner (no oversell), (5) re-reserve fails.
+ * cost_basis/sold_price, (3) anon cannot read base units, (4) anon cannot call
+ * reserve_unit / mark_unit_sold_instore, (5) concurrent reserve_unit (as the
+ * server does it) yields exactly one winner, (6) re-reserve fails.
  * Leaves the seed pristine (releases the test unit).
  */
 import { readFileSync } from "node:fs";
@@ -31,8 +32,10 @@ async function rest(path, { key = ANON, method = "GET", body, prefer } = {}) {
   const res = await fetch(`${URL}/rest/v1/${path}`, {
     method,
     headers: {
+      // Keys go on `apikey` only: the new sb_publishable_/sb_secret_ keys
+      // aren't JWTs and must not be sent as a Bearer token (legacy keys work
+      // this way too).
       apikey: key,
-      Authorization: `Bearer ${key}`,
       "Content-Type": "application/json",
       ...(prefer ? { Prefer: prefer } : {}),
     },
@@ -98,8 +101,31 @@ let testUnitId = null;
   if (!testUnitId) {
     check("found an available unit to race", false);
   } else {
+    // The public must NOT be able to hold units directly (0007).
+    const anonTry = await rest("rpc/reserve_unit", {
+      method: "POST",
+      body: { p_unit_id: testUnitId, p_minutes: 15 },
+    });
+    check(
+      "anon cannot call reserve_unit",
+      anonTry.json !== true,
+      `status ${anonTry.status}`,
+    );
+    // Same for marking units sold (anon has no grant at all).
+    const anonSold = await rest("rpc/mark_unit_sold_instore", {
+      method: "POST",
+      body: { p_unit_id: testUnitId },
+    });
+    check(
+      "anon cannot call mark_unit_sold_instore",
+      anonSold.json !== true,
+      `status ${anonSold.status}`,
+    );
+
+    // The checkout action reserves via service_role; race it that way.
     const call = () =>
       rest("rpc/reserve_unit", {
+        key: SERVICE,
         method: "POST",
         body: { p_unit_id: testUnitId, p_minutes: 15 },
       });
@@ -112,6 +138,7 @@ let testUnitId = null;
     );
 
     const { json: again } = await rest("rpc/reserve_unit", {
+      key: SERVICE,
       method: "POST",
       body: { p_unit_id: testUnitId, p_minutes: 15 },
     });

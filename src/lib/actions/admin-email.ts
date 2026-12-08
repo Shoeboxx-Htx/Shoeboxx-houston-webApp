@@ -2,7 +2,11 @@
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
-import { requireAdmin } from "@/lib/admin-guard";
+import { requireStaffPermission } from "@/lib/admin-guard";
+import { getPostalAddress } from "@/lib/email/unsubscribe";
+
+/** Every action here needs the manage_email permission (owner implied). */
+const requireAdmin = () => requireStaffPermission("manage_email");
 import { sendCampaign as sendCampaignEmail } from "@/lib/email/resend";
 
 type Result = { ok: boolean; message?: string };
@@ -112,6 +116,16 @@ export async function sendCampaign(input: unknown): Promise<Result> {
   const { subject, body, audience } = parsed.data;
   const supabase = await requireAdmin();
 
+  // CAN-SPAM: every marketing email must carry a physical postal address.
+  const postalAddress = getPostalAddress();
+  if (!postalAddress) {
+    return {
+      ok: false,
+      message:
+        "Add the shop's mailing address first (SHOP_POSTAL_ADDRESS in Vercel → Settings → Environment Variables). The law requires it in every marketing email.",
+    };
+  }
+
   // Resolve recipients.
   let recipients: string[] = [];
   if (audience === "subscribers") {
@@ -132,9 +146,27 @@ export async function sendCampaign(input: unknown): Promise<Result> {
   }
 
   recipients = [...new Set(recipients.map((e) => e.toLowerCase()))];
-  if (recipients.length === 0) return { ok: false, message: "That audience has no recipients." };
 
-  const { sent, failed } = await sendCampaignEmail({ recipients, subject, body });
+  // Never email anyone who unsubscribed, whatever list they're on. If the
+  // suppression list can't be read, don't send at all.
+  const { data: suppressed, error: supErr } = await supabase
+    .from("email_suppressions")
+    .select("email");
+  if (supErr) return { ok: false, message: "Couldn't check the unsubscribe list — nothing was sent." };
+  const optedOut = new Set((suppressed ?? []).map((r) => r.email.toLowerCase()));
+  const skipped = recipients.filter((e) => optedOut.has(e)).length;
+  recipients = recipients.filter((e) => !optedOut.has(e));
+
+  if (recipients.length === 0) {
+    return {
+      ok: false,
+      message: skipped
+        ? "Everyone in that audience has unsubscribed."
+        : "That audience has no recipients.",
+    };
+  }
+
+  const { sent, failed } = await sendCampaignEmail({ recipients, subject, body, postalAddress });
 
   await supabase.from("email_campaigns").insert({
     subject,
@@ -153,5 +185,8 @@ export async function sendCampaign(input: unknown): Promise<Result> {
       message: `0 of ${recipients.length} sent. On the default sender, delivery only works to your own inbox until a domain is verified.`,
     };
   }
-  return { ok: true, message: `Sent to ${sent} of ${recipients.length}.` };
+  return {
+    ok: true,
+    message: `Sent to ${sent} of ${recipients.length}.${skipped ? ` Skipped ${skipped} unsubscribed.` : ""}`,
+  };
 }

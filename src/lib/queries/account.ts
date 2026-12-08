@@ -1,10 +1,15 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import type { FulfillmentStatus } from "@/lib/constants";
 
 export interface MyOrder {
   id: string;
   createdAt: string;
   amount: number | null;
   paymentStatus: string | null;
+  fulfillmentStatus: FulfillmentStatus;
+  carrier: string | null;
+  trackingNumber: string | null;
+  shippedAt: string | null;
   item: { brand: string; model: string; colorway: string | null; size: string; slug: string } | null;
 }
 
@@ -19,7 +24,7 @@ export async function getMyOrders(): Promise<MyOrder[]> {
   const { data } = await supabase
     .from("orders")
     .select(
-      "id, created_at, amount, payment_status, units!orders_unit_fk(size, products(brand, model, colorway, slug))",
+      "id, created_at, amount, payment_status, fulfillment_status, carrier, tracking_number, shipped_at, units!orders_unit_fk(size, products(brand, model, colorway, slug))",
     )
     .eq("customer_id", user.id)
     .order("created_at", { ascending: false });
@@ -34,6 +39,10 @@ export async function getMyOrders(): Promise<MyOrder[]> {
       createdAt: o.created_at,
       amount: o.amount,
       paymentStatus: o.payment_status,
+      fulfillmentStatus: o.fulfillment_status,
+      carrier: o.carrier,
+      trackingNumber: o.tracking_number,
+      shippedAt: o.shipped_at,
       item: p
         ? { brand: p.brand, model: p.model, colorway: p.colorway, size: unit!.size, slug: p.slug }
         : null,

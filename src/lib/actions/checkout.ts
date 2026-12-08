@@ -2,7 +2,6 @@
 
 import { z } from "zod";
 import { getStripe } from "@/lib/stripe";
-import { createSupabasePublicClient } from "@/lib/supabase/public";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSiteUrl } from "@/lib/env";
@@ -29,10 +28,12 @@ export async function createCheckoutAction(input: {
   if (!parsed.success) return { ok: false, error: "Invalid request." };
   const { unitId } = parsed.data;
 
-  const supabase = createSupabasePublicClient();
+  // reserve_unit is service_role-only (0007), so the public can't hold units
+  // directly through the REST API — only via this action.
+  const admin = createSupabaseAdminClient();
 
   // 1) Race-safe reservation.
-  const { data: reserved, error: reserveErr } = await supabase.rpc("reserve_unit", {
+  const { data: reserved, error: reserveErr } = await admin.rpc("reserve_unit", {
     p_unit_id: unitId,
     p_minutes: RESERVATION_MINUTES,
   });
@@ -46,7 +47,6 @@ export async function createCheckoutAction(input: {
   }
 
   // 2) Read the (now reserved) unit + product server-side for the line item.
-  const admin = createSupabaseAdminClient();
   const { data: unit } = await admin
     .from("units")
     .select("id, size, condition_grade, asking_price, product_id")
@@ -104,8 +104,7 @@ export async function createCheckoutAction(input: {
       phone_number_collection: { enabled: true },
       custom_text: {
         submit: {
-          message:
-            "All sales are final — no refunds or returns. This is a one-of-one item.",
+          message: `All sales are final — no refunds or returns. This is a one-of-one item. By paying you agree to our Terms of Sale: ${site}/terms`,
         },
       },
       client_reference_id: unitId,

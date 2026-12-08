@@ -7,10 +7,21 @@ import { z } from "zod";
  * needs a secret fails loudly with a precise message.
  */
 
+/**
+ * Copy-paste tolerance: values are trimmed, and URLs are reduced to their
+ * origin, so "https://x.supabase.co/rest/v1/ " or a trailing slash still works.
+ * (A pasted path made every Supabase call fail with "Invalid path specified".)
+ */
+const originUrl = z
+  .string()
+  .trim()
+  .url()
+  .transform((u) => new URL(u).origin);
+
 const publicSchema = z.object({
-  NEXT_PUBLIC_SUPABASE_URL: z.string().url(),
-  NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().min(1),
-  NEXT_PUBLIC_SITE_URL: z.string().url().optional(),
+  NEXT_PUBLIC_SUPABASE_URL: originUrl,
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: z.string().trim().min(1),
+  NEXT_PUBLIC_SITE_URL: originUrl.optional(),
 });
 
 // Referenced statically so Next inlines them into the client bundle.
@@ -52,21 +63,21 @@ function requireServer<S extends z.ZodTypeAny>(schema: S, label: string): z.infe
 
 export function getServiceRoleKey(): string {
   return requireServer(
-    z.object({ SUPABASE_SERVICE_ROLE_KEY: z.string().min(1) }),
+    z.object({ SUPABASE_SERVICE_ROLE_KEY: z.string().trim().min(1) }),
     "Supabase service-role",
   ).SUPABASE_SERVICE_ROLE_KEY;
 }
 
 export function getStripeEnv() {
   return requireServer(
-    z.object({ STRIPE_SECRET_KEY: z.string().min(1) }),
+    z.object({ STRIPE_SECRET_KEY: z.string().trim().min(1) }),
     "Stripe secret",
   );
 }
 
 export function getStripeWebhookSecret(): string {
   return requireServer(
-    z.object({ STRIPE_WEBHOOK_SECRET: z.string().min(1) }),
+    z.object({ STRIPE_WEBHOOK_SECRET: z.string().trim().min(1) }),
     "Stripe webhook",
   ).STRIPE_WEBHOOK_SECRET;
 }
@@ -74,16 +85,21 @@ export function getStripeWebhookSecret(): string {
 export function getResendEnv() {
   return requireServer(
     z.object({
-      RESEND_API_KEY: z.string().min(1),
-      RESEND_FROM_EMAIL: z.string().min(1),
+      RESEND_API_KEY: z.string().trim().min(1),
+      RESEND_FROM_EMAIL: z.string().trim().min(1),
     }),
     "Resend",
   );
 }
 
+/** Canonical site origin (no trailing slash), e.g. "https://shop.example". */
 export function getSiteUrl(): string {
-  return (
-    process.env.NEXT_PUBLIC_SITE_URL ??
-    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000")
-  );
+  const raw =
+    process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
+    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000");
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return raw.replace(/\/+$/, "");
+  }
 }

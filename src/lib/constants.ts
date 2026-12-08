@@ -103,6 +103,7 @@ export const STAFF_PERMISSIONS = [
   "manage_preorders",
   "manage_deals",
   "manage_email",
+  "manage_inquiries",
 ] as const;
 export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
 
@@ -114,7 +115,47 @@ export const PERMISSION_LABELS: Record<StaffPermission, string> = {
   manage_preorders: "Manage pre-orders & drops",
   manage_deals: "Manage the deals page",
   manage_email: "Send emails & manage lists",
+  manage_inquiries: "View & answer sell/trade offers and contact messages",
 };
+
+/**
+ * Business promises shown on /terms and /privacy. ⚠️ OWNER TO CONFIRM each
+ * value before launch — these are commitments to customers, not code details.
+ * Bump lastUpdated whenever either page's wording changes.
+ */
+export const LEGAL = {
+  lastUpdated: "December 4, 2026",
+  /** Business days to ship a paid online order (FTC Mail Order Rule). */
+  shipWithinBusinessDays: 3,
+  /** Days a pre-order is held for pickup after we announce it's ready. */
+  preorderPickupHoldDays: 14,
+  /** Days after delivery to report a wrong item / damage / loss. */
+  reportProblemDays: 3,
+  /**
+   * Days after delivery to raise an authenticity concern (refund if a
+   * reputable third-party authenticator confirms it isn't authentic).
+   * Set to null to remove the authenticity guarantee from the Terms.
+   */
+  authenticityGuaranteeDays: 7 as number | null,
+  governingState: "Texas",
+  governingCounty: "Harris County",
+} as const;
+
+/** MUST match the CHECK constraint on orders.fulfillment_status (0008). */
+export const FULFILLMENT_STATUSES = ["unfulfilled", "shipped", "delivered"] as const;
+export type FulfillmentStatus = (typeof FULFILLMENT_STATUSES)[number];
+
+export const FULFILLMENT_LABELS: Record<FulfillmentStatus, string> = {
+  unfulfilled: "To ship",
+  shipped: "Shipped",
+  delivered: "Delivered",
+};
+
+export const INQUIRY_TYPE_LABELS = {
+  sell: "Sell offer",
+  trade: "Trade offer",
+  contact: "Message",
+} as const;
 
 export const BRAND = {
   name: "Shoeboxx Houston",

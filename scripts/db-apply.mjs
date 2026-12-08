@@ -24,6 +24,8 @@ if (!DATABASE_URL) {
 const withSeed = !process.argv.includes("--no-seed");
 
 const teardown = `
+drop table if exists auth_email_throttle cascade;
+drop table if exists email_suppressions cascade;
 drop table if exists email_campaigns cascade;
 drop table if exists email_list_members cascade;
 drop table if exists email_lists cascade;

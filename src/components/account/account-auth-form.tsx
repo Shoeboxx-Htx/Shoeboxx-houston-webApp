@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { customerSignIn, customerSignUp } from "@/lib/actions/account";
@@ -65,6 +66,20 @@ export function AccountAuthForm({ redirectTo }: { redirectTo?: string }) {
           </p>
         )}
         <Submit label={mode === "signin" ? "Sign in" : "Create account"} />
+        {mode === "signup" && (
+          <p className="text-center text-xs text-muted-foreground">
+            By creating an account you agree to our{" "}
+            <Link href="/terms" className="text-gold hover:underline">Terms of Sale</Link> and{" "}
+            <Link href="/privacy" className="text-gold hover:underline">Privacy Policy</Link>.
+          </p>
+        )}
+        {mode === "signin" && (
+          <p className="text-center text-xs">
+            <Link href="/forgot-password" className="text-muted-foreground hover:text-gold hover:underline">
+              Forgot password?
+            </Link>
+          </p>
+        )}
       </form>
 
       <p className="mt-4 text-center text-xs text-muted-foreground">
