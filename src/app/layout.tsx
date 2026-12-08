@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Anton, Hanken_Grotesk, Geist_Mono } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
+import { getSiteUrl } from "@/lib/env";
 import "./globals.css";
 
 // Heavy condensed display — echoes the blocky "BOXX" logotype
@@ -25,9 +26,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000",
-  ),
+  metadataBase: new URL(getSiteUrl()),
   title: {
     default: "Shoeboxx Houston — Sneakers & Designer, Curated",
     template: "%s · Shoeboxx Houston",
