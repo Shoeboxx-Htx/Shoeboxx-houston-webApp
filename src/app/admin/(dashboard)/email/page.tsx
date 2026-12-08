@@ -1,6 +1,7 @@
 import { getEmailAdminData } from "@/lib/queries/admin";
 import { requirePermission } from "@/lib/auth/profile";
 import { EmailManager } from "@/components/admin/email-manager";
+import { getPostalAddress } from "@/lib/email/unsubscribe";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,7 @@ export default async function AdminEmailPage() {
           Blast new releases, drops, and deals to your lists.
         </p>
       </div>
-      <EmailManager data={data} />
+      <EmailManager data={data} hasPostalAddress={!!getPostalAddress()} />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
 import { signInAction } from "@/lib/actions/auth";
@@ -62,6 +63,11 @@ export function LoginForm({ redirectTo }: { redirectTo?: string }) {
       )}
 
       <Submit />
+      <p className="text-center text-sm">
+        <Link href="/forgot-password?from=admin" className="text-muted-foreground hover:text-foreground hover:underline">
+          Forgot password?
+        </Link>
+      </p>
     </form>
   );
 }

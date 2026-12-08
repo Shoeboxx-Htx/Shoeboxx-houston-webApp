@@ -84,6 +84,14 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
     }
   ).collected_information;
   const shipping = collected?.shipping_details ?? session.customer_details ?? null;
+  const shippingName =
+    shipping && typeof shipping === "object" && "name" in shipping
+      ? (shipping as { name?: unknown }).name
+      : null;
+  const customerName =
+    (typeof shippingName === "string" && shippingName) ||
+    session.customer_details?.name ||
+    null;
 
   // Idempotency: stripe_session_id is unique. If the order already exists,
   // this is a retry — acknowledge and stop.
@@ -95,6 +103,8 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
       unit_id: unitId,
       customer_id: session.metadata?.customer_id || null,
       customer_email: session.customer_details?.email ?? null,
+      customer_name: customerName,
+      customer_phone: session.customer_details?.phone ?? null,
       amount,
       currency: session.currency ?? "usd",
       payment_status: session.payment_status,

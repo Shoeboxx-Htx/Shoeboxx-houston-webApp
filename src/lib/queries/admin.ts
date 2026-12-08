@@ -1,5 +1,5 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import type { ProductStatus, UnitStatus } from "@/lib/constants";
+import type { FulfillmentStatus, ProductStatus, UnitStatus } from "@/lib/constants";
 
 /** A unit row as the admin sees it (includes private fields). */
 export interface AdminUnit {
@@ -326,6 +326,13 @@ export interface AdminOrder {
   payment_status: string | null;
   stripe_session_id: string | null;
   shipping: unknown;
+  customer_name: string | null;
+  customer_phone: string | null;
+  fulfillment_status: FulfillmentStatus;
+  carrier: string | null;
+  tracking_number: string | null;
+  shipped_at: string | null;
+  delivered_at: string | null;
   item: { brand: string; model: string; colorway: string | null; size: string; slug: string } | null;
 }
 
@@ -337,7 +344,7 @@ export async function getAdminOrders(): Promise<AdminOrder[]> {
     // Disambiguate: orders<->units has two FKs (orders.unit_id and
     // units.order_id). Hint the one we want (orders.unit_id -> units.id).
     .select(
-      "id, created_at, customer_email, amount, currency, payment_status, stripe_session_id, shipping, units!orders_unit_fk(size, products(brand, model, colorway, slug))",
+      "id, created_at, customer_email, amount, currency, payment_status, stripe_session_id, shipping, customer_name, customer_phone, fulfillment_status, carrier, tracking_number, shipped_at, delivered_at, units!orders_unit_fk(size, products(brand, model, colorway, slug))",
     )
     .order("created_at", { ascending: false });
   if (error) throw new Error(`admin orders: ${error.message}`);
@@ -356,6 +363,13 @@ export async function getAdminOrders(): Promise<AdminOrder[]> {
       payment_status: o.payment_status,
       stripe_session_id: o.stripe_session_id,
       shipping: o.shipping,
+      customer_name: o.customer_name,
+      customer_phone: o.customer_phone,
+      fulfillment_status: o.fulfillment_status,
+      carrier: o.carrier,
+      tracking_number: o.tracking_number,
+      shipped_at: o.shipped_at,
+      delivered_at: o.delivered_at,
       item: p
         ? { brand: p.brand, model: p.model, colorway: p.colorway, size: unit!.size, slug: p.slug }
         : null,
@@ -469,16 +483,19 @@ export interface EmailAdminData {
   campaigns: EmailCampaignRow[];
   subscriberCount: number;
   customerCount: number;
+  /** Addresses that opted out — skipped by every campaign. */
+  suppressionCount: number;
 }
 
 export async function getEmailAdminData(): Promise<EmailAdminData> {
   const supabase = await createSupabaseServerClient();
-  const [lists, members, campaigns, subs, customers] = await Promise.all([
+  const [lists, members, campaigns, subs, customers, suppressions] = await Promise.all([
     supabase.from("email_lists").select("id, name").order("created_at", { ascending: true }),
     supabase.from("email_list_members").select("id, list_id, email"),
     supabase.from("email_campaigns").select("*").order("created_at", { ascending: false }).limit(50),
     supabase.from("drop_subscribers").select("id", { count: "exact", head: true }),
     supabase.from("profiles").select("id", { count: "exact", head: true }).eq("role", "customer"),
+    supabase.from("email_suppressions").select("email", { count: "exact", head: true }),
   ]);
 
   const byList = new Map<string, { id: string; email: string }[]>();
@@ -501,6 +518,7 @@ export async function getEmailAdminData(): Promise<EmailAdminData> {
     })),
     subscriberCount: subs.count ?? 0,
     customerCount: customers.count ?? 0,
+    suppressionCount: suppressions.count ?? 0,
   };
 }
 
@@ -549,4 +567,52 @@ export async function getBrandModelSuggestions(): Promise<{
     brands: [...brands].sort(),
     models: [...models].sort(),
   };
+}
+
+// ---------------------------------------------------------------------------
+// Inquiries inbox (sell/trade offers + contact messages)
+// ---------------------------------------------------------------------------
+export interface AdminInquiry {
+  id: string;
+  created_at: string;
+  type: "sell" | "trade" | "contact";
+  name: string;
+  email: string;
+  phone: string | null;
+  item: string | null;
+  asking_price: number | null;
+  message: string | null;
+  handled: boolean;
+}
+
+/** Newest first. Capped so a spam burst can't make the page unusable. */
+export async function getAdminInquiries(): Promise<AdminInquiry[]> {
+  const supabase = await createSupabaseServerClient();
+  const { data } = await supabase
+    .from("inquiries")
+    .select("id, created_at, type, name, email, phone, item, asking_price, message, handled")
+    .order("created_at", { ascending: false })
+    .limit(500);
+  return (data ?? []) as AdminInquiry[];
+}
+
+/** Open (unhandled) inquiry count, for the nav badge. 0 on any error. */
+export async function getOpenInquiryCount(): Promise<number> {
+  const supabase = await createSupabaseServerClient();
+  const { count } = await supabase
+    .from("inquiries")
+    .select("id", { count: "exact", head: true })
+    .eq("handled", false);
+  return count ?? 0;
+}
+
+/** Paid online orders still waiting to ship, for the nav badge. 0 on error. */
+export async function getToShipCount(): Promise<number> {
+  const supabase = await createSupabaseServerClient();
+  const { count } = await supabase
+    .from("orders")
+    .select("id", { count: "exact", head: true })
+    .eq("payment_status", "paid")
+    .eq("fulfillment_status", "unfulfilled");
+  return count ?? 0;
 }

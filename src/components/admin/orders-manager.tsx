@@ -1,0 +1,341 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useMemo, useState, useTransition } from "react";
+import { Copy, ExternalLink, Mail, Phone, PackageCheck, RotateCcw, Truck } from "lucide-react";
+import { toast } from "sonner";
+import { cn } from "@/lib/utils";
+import { FULFILLMENT_LABELS } from "@/lib/constants";
+import {
+  CARRIERS,
+  CARRIER_LABELS,
+  addressText,
+  carrierLabel,
+  formatPhone,
+  parseShipping,
+  trackingUrl,
+  type Carrier,
+} from "@/lib/shipping";
+import { markOrderShipped, setOrderFulfillment } from "@/lib/actions/admin-orders";
+import type { AdminOrder } from "@/lib/queries/admin";
+
+type View = "to_ship" | "shipped" | "all";
+
+const field =
+  "rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:border-ring focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
+
+function usd(n: number) {
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n);
+}
+
+function day(iso: string) {
+  return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+}
+
+const isPaid = (o: AdminOrder) => o.payment_status === "paid";
+const needsShipping = (o: AdminOrder) => isPaid(o) && o.fulfillment_status === "unfulfilled";
+
+export function OrdersManager({ orders }: { orders: AdminOrder[] }) {
+  const [view, setView] = useState<View>("to_ship");
+
+  const counts = useMemo(
+    () => ({
+      to_ship: orders.filter(needsShipping).length,
+      shipped: orders.filter((o) => o.fulfillment_status !== "unfulfilled").length,
+      all: orders.length,
+    }),
+    [orders],
+  );
+
+  const shown = orders.filter((o) =>
+    view === "all" ? true : view === "to_ship" ? needsShipping(o) : o.fulfillment_status !== "unfulfilled",
+  );
+
+  const views: { id: View; label: string }[] = [
+    { id: "to_ship", label: "To ship" },
+    { id: "shipped", label: "Shipped" },
+    { id: "all", label: "All" },
+  ];
+
+  return (
+    <div className="space-y-4">
+      <div className="inline-flex rounded-lg border border-border p-0.5">
+        {views.map((v) => (
+          <button
+            key={v.id}
+            onClick={() => setView(v.id)}
+            className={cn(
+              "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+              view === v.id ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {v.label}
+            <span className="ml-1.5 text-xs tabular-nums text-muted-foreground">{counts[v.id]}</span>
+          </button>
+        ))}
+      </div>
+
+      {shown.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-border py-20 text-center text-sm text-muted-foreground">
+          {orders.length === 0
+            ? "No online orders yet."
+            : view === "to_ship"
+              ? "Nothing to ship — you're all caught up."
+              : "Nothing here."}
+        </div>
+      ) : (
+        <ul className="space-y-3">
+          {shown.map((o) => (
+            <OrderCard key={o.id} order={o} />
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function OrderCard({ order: o }: { order: AdminOrder }) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [carrier, setCarrier] = useState<Carrier>((o.carrier as Carrier) ?? "usps");
+  const [tracking, setTracking] = useState(o.tracking_number ?? "");
+  const [notify, setNotify] = useState(true);
+  const [editing, setEditing] = useState(false);
+
+  const addr = parseShipping(o.shipping);
+  const name = o.customer_name ?? addr?.name ?? null;
+  const track = trackingUrl(o.carrier, o.tracking_number);
+  const refunded = o.payment_status?.includes("refunded");
+
+  const run = (fn: () => Promise<{ ok: boolean; message?: string }>, fallback?: string) =>
+    startTransition(async () => {
+      try {
+        const res = await fn();
+        if (res.ok) {
+          toast.success(res.message ?? fallback ?? "Saved.");
+          setEditing(false);
+          router.refresh();
+        } else toast.error(res.message ?? "Failed.");
+      } catch (err) {
+        toast.error(err instanceof Error ? err.message : "Failed.");
+      }
+    });
+
+  const ship = () =>
+    run(() =>
+      markOrderShipped({
+        orderId: o.id,
+        carrier,
+        trackingNumber: tracking.trim() || undefined,
+        notify,
+      }),
+    );
+
+  const copyAddress = async () => {
+    if (!addr) return;
+    try {
+      await navigator.clipboard.writeText(addressText({ ...addr, name }));
+      toast.success("Address copied.");
+    } catch {
+      toast.error("Couldn't copy — select it manually.");
+    }
+  };
+
+  const showForm = isPaid(o) && (o.fulfillment_status === "unfulfilled" || editing);
+
+  return (
+    <li className={cn("rounded-xl border border-border bg-card p-4", refunded && "opacity-70")}>
+      {/* Header: item + amount + status */}
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          {o.item ? (
+            <Link href={`/product/${o.item.slug}`} target="_blank" className="font-medium text-foreground hover:underline">
+              {o.item.brand} {o.item.model}
+              {o.item.colorway && <span className="text-muted-foreground"> &ldquo;{o.item.colorway}&rdquo;</span>}
+            </Link>
+          ) : (
+            <span className="font-medium text-muted-foreground">Item unavailable</span>
+          )}
+          <p className="text-sm text-muted-foreground">
+            {o.item && <>Size {o.item.size} · </>}
+            {day(o.created_at)} · #{o.id.slice(0, 8).toUpperCase()}
+          </p>
+        </div>
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          <span className="font-semibold tabular-nums text-foreground">
+            {o.amount != null ? usd(Number(o.amount)) : "—"}
+          </span>
+          <StatusChip order={o} />
+        </div>
+      </div>
+
+      {refunded && (
+        <p className="mt-3 rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-800">
+          Refunded automatically — the pair sold to someone else first. Do not ship.
+        </p>
+      )}
+
+      {/* Ship to */}
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <div className="rounded-lg bg-secondary/50 px-3 py-2 text-sm">
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Ship to</span>
+            {addr && addr.lines.length > 0 && (
+              <button onClick={copyAddress} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+                <Copy className="size-3" /> Copy
+              </button>
+            )}
+          </div>
+          {addr && addr.lines.length > 0 ? (
+            <address className="not-italic leading-relaxed text-foreground">
+              {name && <div className="font-medium">{name}</div>}
+              {addr.lines.map((l) => (
+                <div key={l}>{l}</div>
+              ))}
+            </address>
+          ) : (
+            <p className="text-muted-foreground">No address on file — check the payment in Stripe.</p>
+          )}
+        </div>
+        <div className="rounded-lg bg-secondary/50 px-3 py-2 text-sm">
+          <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-muted-foreground">Customer</span>
+          {o.customer_email ? (
+            <a href={`mailto:${encodeURIComponent(o.customer_email)}`} className="flex items-center gap-1.5 break-all text-foreground hover:underline">
+              <Mail className="size-3.5 shrink-0 text-muted-foreground" /> {o.customer_email}
+            </a>
+          ) : (
+            <p className="text-muted-foreground">No email</p>
+          )}
+          {o.customer_phone && (
+            <a href={`tel:${o.customer_phone.replace(/[^\d+]/g, "")}`} className="mt-1 flex items-center gap-1.5 text-foreground hover:underline">
+              <Phone className="size-3.5 shrink-0 text-muted-foreground" /> {formatPhone(o.customer_phone)}
+            </a>
+          )}
+        </div>
+      </div>
+
+      {/* Shipped info */}
+      {o.fulfillment_status !== "unfulfilled" && !editing && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3">
+          <p className="text-sm text-foreground">
+            <Truck className="mr-1.5 inline size-4 text-muted-foreground" />
+            {carrierLabel(o.carrier) || "Shipped"}
+            {o.tracking_number && (
+              <>
+                {" · "}
+                {track ? (
+                  <a href={track} target="_blank" rel="noopener noreferrer" className="font-mono hover:underline">
+                    {o.tracking_number} <ExternalLink className="inline size-3" />
+                  </a>
+                ) : (
+                  <span className="font-mono">{o.tracking_number}</span>
+                )}
+              </>
+            )}
+            {o.shipped_at && <span className="text-muted-foreground"> · shipped {day(o.shipped_at)}</span>}
+            {o.delivered_at && <span className="text-muted-foreground"> · delivered {day(o.delivered_at)}</span>}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {o.fulfillment_status === "shipped" && (
+              <button
+                disabled={isPending}
+                onClick={() => run(() => setOrderFulfillment(o.id, "delivered"), "Marked delivered.")}
+                className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-secondary disabled:opacity-60"
+              >
+                <PackageCheck className="size-4" /> Mark delivered
+              </button>
+            )}
+            <button
+              disabled={isPending}
+              onClick={() => setEditing(true)}
+              className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-secondary disabled:opacity-60"
+            >
+              Edit tracking
+            </button>
+            <button
+              disabled={isPending}
+              onClick={() => {
+                if (confirm("Move this order back to “To ship”? Carrier and tracking will be cleared.")) {
+                  run(() => setOrderFulfillment(o.id, "unfulfilled"), "Moved back to To ship.");
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground hover:bg-secondary disabled:opacity-60"
+            >
+              <RotateCcw className="size-4" /> Undo
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Ship form */}
+      {showForm && (
+        <div className="mt-3 border-t border-border/60 pt-3">
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="flex flex-col gap-1 text-xs text-muted-foreground">
+              Carrier
+              <select value={carrier} onChange={(e) => setCarrier(e.target.value as Carrier)} className={field}>
+                {CARRIERS.map((c) => (
+                  <option key={c} value={c}>
+                    {CARRIER_LABELS[c]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex min-w-[12rem] flex-1 flex-col gap-1 text-xs text-muted-foreground">
+              Tracking number (optional)
+              <input
+                value={tracking}
+                onChange={(e) => setTracking(e.target.value)}
+                placeholder="9400 1000 0000 0000 0000 00"
+                className={cn(field, "font-mono")}
+                inputMode="text"
+                autoCapitalize="characters"
+              />
+            </label>
+            <button
+              disabled={isPending}
+              onClick={ship}
+              className="inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-60"
+            >
+              <Truck className="size-4" />
+              {isPending ? "Saving…" : editing ? "Save" : "Mark shipped"}
+            </button>
+            {editing && (
+              <button onClick={() => setEditing(false)} className="rounded-md px-3 py-2 text-sm text-muted-foreground hover:text-foreground">
+                Cancel
+              </button>
+            )}
+          </div>
+          <label className="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
+            <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} className="size-4" />
+            Email the customer {editing ? "the updated tracking" : "that it shipped"}
+          </label>
+        </div>
+      )}
+    </li>
+  );
+}
+
+function StatusChip({ order: o }: { order: AdminOrder }) {
+  if (o.payment_status !== "paid") {
+    return (
+      <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium capitalize text-amber-700">
+        {(o.payment_status ?? "unknown").replace(/_/g, " ")}
+      </span>
+    );
+  }
+  const s = o.fulfillment_status;
+  return (
+    <span
+      className={cn(
+        "rounded-full px-2 py-0.5 text-[11px] font-medium",
+        s === "unfulfilled" && "bg-blue-600/15 text-blue-700",
+        s === "shipped" && "bg-violet-600/15 text-violet-700",
+        s === "delivered" && "bg-green-600/15 text-green-700",
+      )}
+    >
+      {FULFILLMENT_LABELS[s]}
+    </span>
+  );
+}

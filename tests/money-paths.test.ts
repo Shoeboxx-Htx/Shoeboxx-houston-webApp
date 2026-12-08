@@ -164,3 +164,57 @@ describe("in-store sale", () => {
     expect(row.sold_price_estimated).toBe(false);
   });
 });
+
+/**
+ * Run `sql` as an API caller: the given Postgres role with a Supabase-style JWT
+ * claim set (sub = random uuid with no profile row, i.e. a plain customer).
+ * Rolled back, so it never changes data even if the call succeeded.
+ */
+async function asApiRole(role: "anon" | "authenticated", sql: string, params: unknown[]) {
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    await client.query(
+      "select set_config('request.jwt.claims', $1, true), set_config('request.jwt.claim.role', $2, true)",
+      [JSON.stringify({ role, sub: crypto.randomUUID() }), role],
+    );
+    await client.query(`set local role ${role}`);
+    return await client.query(sql, params);
+  } finally {
+    await client.query("rollback");
+    client.release();
+  }
+}
+
+describe("API callers cannot abuse inventory functions (0007)", () => {
+  it("a signed-in customer cannot mark a unit sold", async () => {
+    const unit = await newUnit();
+    await expect(
+      asApiRole("authenticated", "select mark_unit_sold_instore($1, null)", [unit]),
+    ).rejects.toThrow(/not allowed/i);
+    expect((await unitRow(unit)).status).toBe("available");
+  });
+
+  it("anon cannot reserve a unit directly", async () => {
+    const unit = await newUnit();
+    await expect(
+      asApiRole("anon", "select reserve_unit($1, 15)", [unit]),
+    ).rejects.toThrow(/permission denied/i);
+    expect((await unitRow(unit)).status).toBe("available");
+  });
+
+  it("a signed-in customer cannot reserve a unit directly", async () => {
+    const unit = await newUnit();
+    await expect(
+      asApiRole("authenticated", "select reserve_unit($1, 15)", [unit]),
+    ).rejects.toThrow(/permission denied/i);
+  });
+
+  it("reserve_unit caps the hold at 60 minutes", async () => {
+    const unit = await newUnit();
+    await pool.query("select reserve_unit($1, 525600)", [unit]);
+    const row = await unitRow(unit);
+    const mins = (new Date(row.reserved_until).getTime() - Date.now()) / 60000;
+    expect(mins).toBeLessThanOrEqual(60.5);
+  });
+});

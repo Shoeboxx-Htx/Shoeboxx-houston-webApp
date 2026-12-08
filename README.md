@@ -32,9 +32,12 @@ sold price).
 RLS **denies by default**. The `anon` role has *no* select policy on base
 tables, so `cost_basis` and `sold_price` are physically unreachable by the
 public — the storefront reads only the `products_public` / `units_public` views,
-which never project those columns. `authenticated` == admin (auth is admin-only)
-and has full access. `service_role` (bypasses RLS) is used **only** in the Stripe
-webhook and privileged admin writes.
+which never project those columns. Customers can sign up, so being signed in is
+not admin: staff access requires `profiles.role` = `owner`/`staff` (enforced by
+`is_staff()` in RLS and `requireAdmin()` in server actions). `service_role`
+(bypasses RLS) is used **only** server-side: the Stripe webhook, checkout
+reservations, and privileged admin writes. The inventory functions are locked to
+the server or check the caller's permission (`0007_security_hardening.sql`).
 
 ### Race safety (never oversell)
 
@@ -122,35 +125,55 @@ Use test card `4242 4242 4242 4242`, any future expiry / CVC.
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint |
 | `npm test` | Vitest money-path tests (needs `DATABASE_URL`) |
-| `npm run db:apply` | Apply migrations + seed to `DATABASE_URL` |
+| `npm run db:apply` | **Dev only — drops all tables first.** Re-applies migrations + seed to `DATABASE_URL` |
 | `npm run verify:db` | Prove RLS + reservation race over the REST API |
 | `npm run test:webhook` | End-to-end webhook test against a running dev server |
 | `npm run gen:types` | Regenerate DB types (needs Docker + Supabase CLI) |
 
 ---
 
-## Deployment (all free tiers)
+## Deployment (production)
+
+> Plans: a store that takes payments needs **Vercel Pro** (Hobby is
+> non-commercial only). **Supabase Pro** is strongly recommended — free
+> projects pause after a week idle and have no automatic backups.
+> Create every account in the **business owner's** name (Stripe payouts go to
+> whoever owns the Stripe account).
 
 ### Supabase
-1. Create a project. Apply migrations (`npm run db:push` or the SQL editor).
-2. Run `setup-admin.mjs` against it to create the `product-images` bucket + admin.
+1. Create a project in a US East region (match your Vercel function region).
+2. Apply migrations **0001 → 0011 in order**: `supabase link --project-ref <ref>`
+   then `npm run db:push` (or paste each file into the SQL editor). `0011` makes
+   table privileges explicit — required on new projects.
+3. **Don't** run `supabase/seed.sql` (demo products) and **never** run
+   `npm run db:apply` against production (it drops every table first).
+4. Run `setup-admin.mjs` once against it (point `.env.local` at production for
+   that run) to create the `product-images` bucket + the owner login.
+5. Auth → URL Configuration: Site URL = `https://<your-domain>`. Auth → Email:
+   minimum password length 8.
 
-### Vercel (Hobby)
-1. Import the repo. Framework preset: Next.js.
-2. Add all env vars from the table above (use your **production** Supabase +
-   Stripe **live** keys when you go live; `NEXT_PUBLIC_SITE_URL` = your domain).
+### Vercel
+1. Import the repo. Framework preset: Next.js. Set the function region to
+   match Supabase.
+2. Add all env vars from the table above plus `SHOP_POSTAL_ADDRESS`,
+   `INQUIRY_NOTIFY_EMAIL`, and `CRON_SECRET` (see `.env.example`). Use Stripe
+   **test** keys first, **live** keys at launch. `NEXT_PUBLIC_SITE_URL` must be
+   your exact domain (`https://…`, no trailing slash) — it's used in emails.
 3. Deploy. Image uploads go **client → Supabase Storage** via signed URLs, so
    nothing hits Vercel's 4.5MB function-body limit.
 
 ### Stripe
 1. Add a webhook endpoint: `https://<your-domain>/api/webhooks/stripe`, events
-   `checkout.session.completed` and `checkout.session.expired`.
+   `checkout.session.completed` and `checkout.session.expired`. Test and live
+   mode have **different** signing secrets.
 2. Put that endpoint's signing secret in `STRIPE_WEBHOOK_SECRET` on Vercel.
+3. Only enable **instant** payment methods (cards, Apple/Google Pay, Link).
+   Delayed methods (ACH etc.) don't fit the 30-minute hold.
 
 ### Resend
-Verify a sending domain, set `RESEND_API_KEY` + `RESEND_FROM_EMAIL`. Until then,
-order confirmations and waitlist alerts are logged and skipped (checkout still
-succeeds).
+Verify a sending domain (SPF/DKIM + DMARC), set `RESEND_API_KEY` +
+`RESEND_FROM_EMAIL`. Until then, emails only reach the Resend account owner —
+customers get no confirmations, shipping notices, or password resets.
 
 ---
 

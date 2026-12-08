@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { getMyProfile, isStaff } from "@/lib/auth/profile";
+import { can, getMyProfile, isStaff } from "@/lib/auth/profile";
+import { getOpenInquiryCount, getToShipCount } from "@/lib/queries/admin";
 import { AdminShell } from "@/components/admin/admin-shell";
 
 export default async function DashboardLayout({
@@ -13,11 +14,17 @@ export default async function DashboardLayout({
   if (!profile) redirect("/admin/login");
   if (!isStaff(profile)) redirect("/admin/login?denied=1");
 
+  const [openInquiries, toShip] = await Promise.all([
+    can(profile, "manage_inquiries") ? getOpenInquiryCount() : 0,
+    can(profile, "manage_orders") ? getToShipCount() : 0,
+  ]);
+
   return (
     <AdminShell
       email={profile.email ?? "admin"}
       role={profile.role}
       permissions={profile.permissions}
+      badges={{ Inbox: openInquiries, Orders: toShip }}
     >
       {children}
     </AdminShell>

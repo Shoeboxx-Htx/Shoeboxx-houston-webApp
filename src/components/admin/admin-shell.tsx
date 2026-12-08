@@ -13,6 +13,7 @@ import {
   CalendarClock,
   Tag,
   Mail,
+  Inbox,
   LogOut,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -32,6 +33,7 @@ interface NavDef {
 const NAV: NavDef[] = [
   { label: "Catalog", href: "/admin", icon: LayoutGrid, exact: true },
   { label: "Add", href: "/admin/products/new", icon: Plus, perm: "manage_inventory" },
+  { label: "Inbox", href: "/admin/inquiries", icon: Inbox, perm: "manage_inquiries" },
   { label: "Orders", href: "/admin/orders", icon: Receipt, perm: "manage_orders" },
   { label: "Drops", href: "/admin/drops", icon: CalendarClock, perm: "manage_preorders" },
   { label: "Deals", href: "/admin/deals", icon: Tag, perm: "manage_deals" },
@@ -50,11 +52,14 @@ export function AdminShell({
   email,
   role,
   permissions,
+  badges = {},
   children,
 }: {
   email: string;
   role: AppRole;
   permissions: Record<string, boolean>;
+  /** Count shown next to a nav item, keyed by its label (e.g. open inquiries). */
+  badges?: Record<string, number>;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -66,7 +71,7 @@ export function AdminShell({
   };
   const nav = NAV.filter(canSee);
   const mobileNav = nav
-    .filter((n) => ["Catalog", "Add", "Orders", "Analytics", "Team"].includes(n.label))
+    .filter((n) => ["Catalog", "Add", "Inbox", "Orders", "Analytics", "Team"].includes(n.label))
     .slice(0, 4);
 
   return (
@@ -92,6 +97,11 @@ export function AdminShell({
             >
               <Icon className="size-4" />
               {label}
+              {(badges[label] ?? 0) > 0 && (
+                <span className="ml-auto rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold leading-none tabular-nums text-primary-foreground">
+                  {badges[label]}
+                </span>
+              )}
             </Link>
           ))}
         </nav>
@@ -137,7 +147,14 @@ export function AdminShell({
               isActive(pathname, href, exact) ? "text-foreground" : "text-muted-foreground",
             )}
           >
-            <Icon className="size-5" />
+            <span className="relative">
+              <Icon className="size-5" />
+              {(badges[label] ?? 0) > 0 && (
+                <span className="absolute -right-2 -top-1.5 rounded-full bg-primary px-1 text-[9px] font-semibold leading-tight tabular-nums text-primary-foreground">
+                  {badges[label]}
+                </span>
+              )}
+            </span>
             {label}
           </Link>
         ))}

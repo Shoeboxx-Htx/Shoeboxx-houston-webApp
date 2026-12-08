@@ -2,6 +2,7 @@ import "server-only";
 import { Resend } from "resend";
 import { getResendEnv } from "@/lib/env";
 import { BRAND } from "@/lib/constants";
+import { unsubscribeOneClickUrl, unsubscribePageUrl } from "@/lib/email/unsubscribe";
 
 function tryGetResend(): { resend: Resend; from: string } | null {
   try {
@@ -88,6 +89,8 @@ export async function sendCampaign(params: {
   recipients: string[];
   subject: string;
   body: string;
+  /** CAN-SPAM: physical postal address shown in every campaign footer. */
+  postalAddress: string;
 }): Promise<{ sent: number; failed: number }> {
   const cfg = tryGetResend();
   if (!cfg) return { sent: 0, failed: params.recipients.length };
@@ -96,24 +99,38 @@ export async function sendCampaign(params: {
     .split(/\n{2,}/)
     .map((p) => `<p style="color:#c9c9c9;line-height:1.6;">${p.replace(/\n/g, "<br>")}</p>`)
     .join("");
-  const html = shell(
-    `<h1 style="font-size:20px;margin:0 0 12px;">${escapeHtml(params.subject)}</h1>${bodyHtml}`,
-  );
+  const content = `<h1 style="font-size:20px;margin:0 0 12px;">${escapeHtml(params.subject)}</h1>${bodyHtml}`;
+  const address = escapeHtml(params.postalAddress);
+
+  // Per recipient: their own signed unsubscribe link + one-click headers.
+  const build = (to: string) => {
+    const pageUrl = unsubscribePageUrl(to);
+    const footer = `
+      <p style="font-size:12px;color:#8a8a8a;line-height:1.6;margin-top:16px;">
+        You're getting this because you signed up for ${escapeHtml(BRAND.name)} updates or shopped with us.
+        <a href="${escapeHtml(pageUrl)}" style="color:#c9a24b;">Unsubscribe</a><br>
+        ${escapeHtml(BRAND.name)} · ${address}
+      </p>`;
+    return {
+      from: cfg.from,
+      replyTo: BRAND.email,
+      to,
+      subject: params.subject,
+      html: shell(content, footer),
+      text: `${params.subject}\n\n${params.body}\n\n—\nUnsubscribe: ${pageUrl}\n${BRAND.name} · ${params.postalAddress}`,
+      headers: {
+        "List-Unsubscribe": `<${unsubscribeOneClickUrl(to)}>, <mailto:${BRAND.email}?subject=Unsubscribe>`,
+        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+      },
+    };
+  };
 
   let sent = 0;
   let failed = 0;
   for (let i = 0; i < params.recipients.length; i += 100) {
     const chunk = params.recipients.slice(i, i + 100);
     try {
-      const { error } = await cfg.resend.batch.send(
-        chunk.map((to) => ({
-          from: cfg.from,
-          replyTo: BRAND.email,
-          to,
-          subject: params.subject,
-          html,
-        })),
-      );
+      const { error } = await cfg.resend.batch.send(chunk.map(build));
       if (error) failed += chunk.length;
       else sent += chunk.length;
     } catch {
@@ -123,7 +140,7 @@ export async function sendCampaign(params: {
   return { sent, failed };
 }
 
-function shell(inner: string) {
+function shell(inner: string, footerExtra = "") {
   return `<!doctype html><html><body style="margin:0;background:#0a0a0a;color:#f5f3ef;font-family:Arial,Helvetica,sans-serif;">
   <div style="max-width:520px;margin:0 auto;padding:32px 24px;">
     <div style="font-size:26px;font-weight:800;letter-spacing:1px;text-transform:uppercase;">
@@ -134,6 +151,7 @@ function shell(inner: string) {
     ${inner}
     <div style="height:1px;background:#2a2a2a;margin:24px 0;"></div>
     <p style="font-size:12px;color:#8a8a8a;">${BRAND.name} · ${BRAND.city} · ${BRAND.instagramHandle}</p>
+    ${footerExtra}
   </div></body></html>`;
 }
 
@@ -176,13 +194,156 @@ export async function sendInquiryConfirmation(o: InquiryConfirmation): Promise<b
       subject,
       html: shell(`
         <h1 style="font-size:20px;margin:0 0 8px;">${subject}. ✅</h1>
-        <p style="color:#c9c9c9;line-height:1.6;">Hey ${o.name}, ${lead}</p>
+        <p style="color:#c9c9c9;line-height:1.6;">Hey ${escapeHtml(o.name)}, ${lead}</p>
         <p style="color:#c9c9c9;line-height:1.6;margin-top:12px;">In the meantime, the fastest way to reach us is a DM on Instagram.</p>
       `),
     });
     return true;
   } catch (err) {
     console.error("[email] failed to send inquiry confirmation:", err);
+    return false;
+  }
+}
+
+/** Password reset link. Never throws — returns whether it sent. */
+export async function sendPasswordResetEmail(p: { to: string; url: string }): Promise<boolean> {
+  const cfg = tryGetResend();
+  if (!cfg) {
+    console.warn("[email] Resend not configured — skipping password reset email");
+    return false;
+  }
+  try {
+    const { error } = await cfg.resend.emails.send({
+      from: cfg.from,
+      replyTo: BRAND.email,
+      to: p.to,
+      subject: `Reset your ${BRAND.shortName} password`,
+      html: shell(`
+        <h1 style="font-size:20px;margin:0 0 8px;">Reset your password</h1>
+        <p style="color:#c9c9c9;line-height:1.6;">Someone (hopefully you) asked to reset the password for this email. Tap below to choose a new one.</p>
+        <a href="${escapeHtml(p.url)}" style="display:inline-block;margin-top:12px;background:#c9a24b;color:#0a0a0a;text-decoration:none;font-weight:700;text-transform:uppercase;letter-spacing:1px;padding:12px 22px;border-radius:6px;">Choose a new password</a>
+        <p style="color:#8a8a8a;font-size:13px;line-height:1.6;margin-top:20px;">This link works once and expires in 1 hour. If you didn't ask for this, ignore this email — your password won't change.</p>
+      `),
+    });
+    if (error) throw new Error(error.message);
+    return true;
+  } catch (err) {
+    console.error("[email] failed to send password reset email:", err);
+    return false;
+  }
+}
+
+export interface ShippingNotification {
+  to: string;
+  name: string | null;
+  productTitle: string;
+  size: string | null;
+  carrier: string;
+  trackingNumber: string | null;
+  trackingUrl: string | null;
+  orderId: string;
+}
+
+/** "Your order shipped" with tracking. Never throws — returns whether it sent. */
+export async function sendShippingNotification(s: ShippingNotification): Promise<boolean> {
+  const cfg = tryGetResend();
+  if (!cfg) {
+    console.warn(`[email] Resend not configured — skipping shipping email for order ${s.orderId}`);
+    return false;
+  }
+  const first = s.name?.trim().split(/\s+/)[0];
+  const tracking = s.trackingNumber
+    ? `<p style="color:#c9c9c9;line-height:1.6;">${escapeHtml(s.carrier)} tracking: <b style="color:#f5f3ef;">${escapeHtml(s.trackingNumber)}</b></p>`
+    : `<p style="color:#c9c9c9;line-height:1.6;">Shipped via ${escapeHtml(s.carrier)}.</p>`;
+  const button = s.trackingUrl
+    ? `<a href="${escapeHtml(s.trackingUrl)}" style="display:inline-block;margin-top:12px;background:#c9a24b;color:#0a0a0a;text-decoration:none;font-weight:700;text-transform:uppercase;letter-spacing:1px;padding:12px 22px;border-radius:6px;">Track package</a>`
+    : "";
+  try {
+    const { error } = await cfg.resend.emails.send({
+      from: cfg.from,
+      replyTo: BRAND.email,
+      to: s.to,
+      subject: `It's on the way — ${s.productTitle}`.replace(/\s+/g, " ").slice(0, 180),
+      html: shell(`
+        <h1 style="font-size:20px;margin:0 0 8px;">Your pair shipped. 📦</h1>
+        <p style="color:#c9c9c9;line-height:1.6;">${first ? `Hey ${escapeHtml(first)}, your` : "Your"} order is on the way:</p>
+        <p style="font-size:18px;font-weight:700;margin:12px 0 4px;">${escapeHtml(s.productTitle)}</p>
+        ${s.size ? `<p style="color:#9a9a9a;margin:0 0 12px;">Size ${escapeHtml(s.size)}</p>` : ""}
+        ${tracking}
+        ${button}
+        <p style="color:#8a8a8a;font-size:12px;margin-top:20px;">Order ${escapeHtml(s.orderId.slice(0, 8).toUpperCase())} · Questions? Just reply to this email.</p>
+      `),
+    });
+    if (error) throw new Error(error.message);
+    return true;
+  } catch (err) {
+    console.error(`[email] failed to send shipping email for order ${s.orderId}:`, err);
+    return false;
+  }
+}
+
+export interface InquiryAlert {
+  type: "sell" | "trade" | "contact";
+  name: string;
+  email: string;
+  phone: string | null;
+  item: string | null;
+  askingPrice: number | null;
+  message: string | null;
+  adminUrl: string;
+}
+
+/**
+ * Tell the shop a new offer/message came in. Reply-To is the customer, so the
+ * owner can answer straight from their mail app. Goes to INQUIRY_NOTIFY_EMAIL
+ * (comma-separated allowed), falling back to the shop's public email. Never
+ * throws — returns whether it sent.
+ */
+export async function sendInquiryAlert(a: InquiryAlert): Promise<boolean> {
+  const cfg = tryGetResend();
+  if (!cfg) return false;
+  const to = (process.env.INQUIRY_NOTIFY_EMAIL || BRAND.email)
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const label = a.type === "sell" ? "Sell offer" : a.type === "trade" ? "Trade offer" : "Message";
+  const subject = `New ${label.toLowerCase()} from ${a.name}${a.item ? ` — ${a.item}` : ""}`
+    .replace(/\s+/g, " ")
+    .slice(0, 180);
+  const row = (k: string, v: string) =>
+    `<tr><td style="color:#8a8a8a;padding:4px 12px 4px 0;vertical-align:top;white-space:nowrap;">${k}</td><td style="color:#f5f3ef;padding:4px 0;">${v}</td></tr>`;
+
+  const html = shell(`
+    <h1 style="font-size:20px;margin:0 0 12px;">New ${label.toLowerCase()} 📥</h1>
+    <table style="font-size:14px;border-collapse:collapse;">
+      ${row("Name", escapeHtml(a.name))}
+      ${row("Email", escapeHtml(a.email))}
+      ${a.phone ? row("Phone", escapeHtml(a.phone)) : ""}
+      ${a.item ? row("Item", escapeHtml(a.item)) : ""}
+      ${a.askingPrice != null ? row("Asking", usd(a.askingPrice)) : ""}
+    </table>
+    ${
+      a.message
+        ? `<p style="color:#c9c9c9;line-height:1.6;white-space:pre-wrap;margin-top:16px;">${escapeHtml(a.message)}</p>`
+        : ""
+    }
+    <p style="color:#8a8a8a;font-size:13px;margin-top:16px;">Hit reply to answer ${escapeHtml(a.name)} directly.</p>
+    <a href="${a.adminUrl}" style="display:inline-block;margin-top:8px;background:#c9a24b;color:#0a0a0a;text-decoration:none;font-weight:700;text-transform:uppercase;letter-spacing:1px;padding:12px 22px;border-radius:6px;">Open inbox</a>
+  `);
+
+  try {
+    const { error } = await cfg.resend.emails.send({
+      from: cfg.from,
+      replyTo: a.email,
+      to,
+      subject,
+      html,
+    });
+    if (error) throw new Error(error.message);
+    return true;
+  } catch (err) {
+    console.error("[email] failed to send inquiry alert:", err);
     return false;
   }
 }

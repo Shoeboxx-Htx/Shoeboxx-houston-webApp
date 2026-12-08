@@ -27,9 +27,19 @@ Sold prices are NEVER shown publicly.
 - RLS denies by default. `anon` has NO select policy on base tables.
 - Public reads go through views `products_public` / `units_public`, which never
   project `cost_basis` or `sold_price`.
-- `authenticated` == admin → full access. `service_role` (bypasses RLS) is used
-  ONLY in the Stripe webhook and privileged admin writes, via
-  `src/lib/supabase/admin.ts` (`server-only`). Never send cost_basis to a client.
+- `authenticated` is NOT admin — customers sign up publicly. Staff access is
+  `profiles.role` owner/staff (`is_staff()` in RLS, `requireAdmin()` in actions).
+  `service_role` (bypasses RLS) is used ONLY in the Stripe webhook, checkout
+  reservation, and privileged admin writes, via `src/lib/supabase/admin.ts`
+  (`server-only`). Never send cost_basis to a client.
+- Table privileges are explicit (0011) — Supabase no longer auto-grants. Every
+  migration that creates a table must `enable row level security`, add
+  policies, and `grant` exactly what anon/authenticated need (new tables
+  default to service_role only). anon only ever gets INSERT on public forms and
+  SELECT on `*_public` views.
+- SECURITY DEFINER functions bypass RLS: every one must either be granted to
+  `service_role` only or check the caller's role inside (see 0007). Never grant
+  one to `anon`/`authenticated` without a check.
 
 ## Race safety (see supabase/migrations/0001_init.sql)
 DB enforces it, not JS. `reserve_unit` = SECURITY DEFINER conditional UPDATE

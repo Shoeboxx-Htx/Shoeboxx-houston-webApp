@@ -65,13 +65,23 @@ export function SiteFooter() {
         </div>
 
         <p className="mt-12 border-t border-border/40 pt-6 text-center text-xs font-medium uppercase tracking-widest text-gold/80">
-          All sales final · No refunds or returns
+          <Link href="/terms#final" className="hover:underline">
+            All sales final · No refunds or returns
+          </Link>
         </p>
         <div className="mt-4 flex flex-col items-start justify-between gap-2 text-xs text-muted-foreground sm:flex-row sm:items-center">
           <p>
             &copy; {year} {BRAND.name}. All rights reserved.
           </p>
-          <p className="tracking-wide">{BRAND.city}</p>
+          <nav aria-label="Legal" className="flex items-center gap-4 tracking-wide">
+            <Link href="/terms" className="transition-colors hover:text-gold">
+              Terms of Sale
+            </Link>
+            <Link href="/privacy" className="transition-colors hover:text-gold">
+              Privacy
+            </Link>
+            <span>{BRAND.city}</span>
+          </nav>
         </div>
       </div>
     </footer>

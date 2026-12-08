@@ -2,7 +2,8 @@
 
 import { z } from "zod";
 import { createSupabasePublicClient } from "@/lib/supabase/public";
-import { sendInquiryConfirmation } from "@/lib/email/resend";
+import { sendInquiryAlert, sendInquiryConfirmation } from "@/lib/email/resend";
+import { getSiteUrl } from "@/lib/env";
 import type { ActionState } from "@/lib/actions/subscribe";
 
 const schema = z.object({
@@ -50,8 +51,21 @@ export async function submitInquiryAction(
     return { ok: false, message: "Something went wrong. Try again." };
   }
 
-  // Confirmation email to the customer (best-effort; no-op until Resend is set).
-  await sendInquiryConfirmation({ to: email, name, kind: type });
+  // Alert the shop + confirm to the customer (best-effort; no-ops until Resend
+  // is configured — the inquiry is already saved and shows in the admin Inbox).
+  await Promise.all([
+    sendInquiryAlert({
+      type,
+      name,
+      email,
+      phone: phone ?? null,
+      item: item ?? null,
+      askingPrice: askingPrice ?? null,
+      message: message ?? null,
+      adminUrl: `${getSiteUrl()}/admin/inquiries`,
+    }),
+    sendInquiryConfirmation({ to: email, name, kind: type }),
+  ]);
 
   return {
     ok: true,
