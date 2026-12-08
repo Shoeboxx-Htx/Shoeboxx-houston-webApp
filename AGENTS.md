@@ -57,5 +57,11 @@ so expiry is enforced inline in `reserve_unit`, not by a timed job).
   (`.price`/`.tnum`). Gold is precious — CTAs/prices/badges/active states only.
   Storefront dark by default; admin uses `.admin-theme`.
 - Regenerate DB types after schema changes: `npm run gen:types`.
+- Hosting/repo: GitHub `Shoeboxx-Htx/Shoeboxx-houston-webApp`, deployed by the
+  shop's Vercel account. While that account is on Hobby, Vercel only builds
+  commits **authored** by the account owner — commit as `Shoeboxx-Htx
+  <shoeboxxhouston@gmail.com>` (set repo-locally via `git config`), or the
+  deployment is blocked. Upgrading the team to Pro (required for a store)
+  lifts this.
 - Setup: `.env.example` → `.env.local`; `supabase link --project-ref <ref>`;
   `npm run db:push`; apply `supabase/seed.sql`.
