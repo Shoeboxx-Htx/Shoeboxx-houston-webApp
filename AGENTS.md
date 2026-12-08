@@ -8,8 +8,9 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 Production e-commerce for a sneaker/designer reseller. Real business going live.
 Stack: Next.js 16 App Router · TS strict · Tailwind v4 + shadcn · Motion ·
-Supabase · Stripe Checkout + webhooks · Resend · Zod · recharts. Free on Vercel
-Hobby + Supabase free tier.
+Supabase · Stripe Checkout + webhooks · Resend · Zod · recharts. Production
+runs on Vercel Pro + Supabase Pro (Vercel Hobby is non-commercial only).
+Auth/session refresh lives in `src/proxy.ts` (Next 16 renamed middleware).
 
 ## Data model (the important part)
 Inventory is **individual physical items**, not `product -> quantity`:

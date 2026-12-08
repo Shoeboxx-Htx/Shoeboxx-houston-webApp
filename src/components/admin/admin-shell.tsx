@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useState } from "react";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import {
   LayoutGrid,
   Plus,
@@ -15,6 +17,7 @@ import {
   Mail,
   Inbox,
   LogOut,
+  MoreHorizontal,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Wordmark } from "@/components/brand/wordmark";
@@ -63,6 +66,7 @@ export function AdminShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const canSee = (n: NavDef) => {
     if (n.ownerOnly) return role === "owner";
@@ -70,9 +74,13 @@ export function AdminShell({
     return role === "owner" || permissions[n.perm] === true;
   };
   const nav = NAV.filter(canSee);
+  // Phone bottom bar: up to 4 everyday tabs + "More" for everything else.
   const mobileNav = nav
     .filter((n) => ["Catalog", "Add", "Inbox", "Orders", "Analytics", "Team"].includes(n.label))
     .slice(0, 4);
+  const moreNav = nav.filter((n) => !mobileNav.includes(n));
+  const moreActive = moreNav.some((n) => isActive(pathname, n.href, n.exact));
+  const moreBadge = moreNav.reduce((sum, n) => sum + (badges[n.label] ?? 0), 0);
 
   return (
     <div className="flex min-h-dvh">
@@ -158,6 +166,59 @@ export function AdminShell({
             {label}
           </Link>
         ))}
+
+        {moreNav.length > 0 && (
+          <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
+            <SheetTrigger
+              className={cn(
+                "flex flex-1 flex-col items-center gap-1 py-2.5 text-[11px] font-medium",
+                moreActive ? "text-foreground" : "text-muted-foreground",
+              )}
+              aria-label="More pages"
+            >
+              <span className="relative">
+                <MoreHorizontal className="size-5" />
+                {moreBadge > 0 && (
+                  <span className="absolute -right-2 -top-1.5 rounded-full bg-primary px-1 text-[9px] font-semibold leading-tight tabular-nums text-primary-foreground">
+                    {moreBadge}
+                  </span>
+                )}
+              </span>
+              More
+            </SheetTrigger>
+            {/* Portaled outside the admin wrapper, so re-apply the admin theme. */}
+            <SheetContent side="bottom" className="admin-theme rounded-t-2xl border-border bg-background pb-[max(1rem,env(safe-area-inset-bottom))]">
+              <SheetTitle className="px-4 pt-4 font-display text-sm uppercase tracking-widest text-foreground">
+                More
+              </SheetTitle>
+              <ul className="grid grid-cols-3 gap-2 px-4">
+                {moreNav.map(({ label, href, icon: Icon, exact }) => (
+                  <li key={label}>
+                    <Link
+                      href={href}
+                      onClick={() => setMoreOpen(false)}
+                      className={cn(
+                        "relative flex flex-col items-center gap-1.5 rounded-xl border border-border px-2 py-3 text-xs font-medium",
+                        isActive(pathname, href, exact)
+                          ? "bg-secondary text-foreground"
+                          : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground",
+                      )}
+                    >
+                      <Icon className="size-5" />
+                      {label}
+                      {(badges[label] ?? 0) > 0 && (
+                        <span className="absolute right-2 top-2 rounded-full bg-primary px-1.5 text-[10px] font-semibold tabular-nums text-primary-foreground">
+                          {badges[label]}
+                        </span>
+                      )}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              <p className="truncate px-4 text-xs text-muted-foreground">{email}</p>
+            </SheetContent>
+          </Sheet>
+        )}
       </nav>
     </div>
   );
