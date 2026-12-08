@@ -45,8 +45,11 @@ function newUnit(from?: Partial<UnitDraft>): UnitDraft {
 
 export function AddProductForm({
   suggestions,
+  seeCost = true,
 }: {
   suggestions: { brands: string[]; models: string[] };
+  /** Show the private Cost field (view_financials). Server enforces too. */
+  seeCost?: boolean;
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -253,6 +256,7 @@ export function AddProductForm({
             unit={u}
             index={i}
             canRemove={units.length > 1}
+            seeCost={seeCost}
             onChange={(patch) => updateUnit(u.key, patch)}
             onDuplicate={() => duplicateUnit(u.key)}
             onRemove={() => removeUnit(u.key)}
@@ -289,6 +293,7 @@ function UnitRow({
   unit,
   index,
   canRemove,
+  seeCost,
   onChange,
   onDuplicate,
   onRemove,
@@ -296,6 +301,7 @@ function UnitRow({
   unit: UnitDraft;
   index: number;
   canRemove: boolean;
+  seeCost: boolean;
   onChange: (patch: Partial<UnitDraft>) => void;
   onDuplicate: () => void;
   onRemove: () => void;
@@ -365,16 +371,18 @@ function UnitRow({
             placeholder="450"
           />
         </div>
-        <div>
-          <label className={labelCls}>Cost (private)</label>
-          <input
-            type="number"
-            value={unit.cost_basis}
-            onChange={(e) => onChange({ cost_basis: e.target.value })}
-            className={cn(field, "tabular-nums")}
-            placeholder="300"
-          />
-        </div>
+        {seeCost && (
+          <div>
+            <label className={labelCls}>Cost (private)</label>
+            <input
+              type="number"
+              value={unit.cost_basis}
+              onChange={(e) => onChange({ cost_basis: e.target.value })}
+              className={cn(field, "tabular-nums")}
+              placeholder="300"
+            />
+          </div>
+        )}
       </div>
 
       {used && (

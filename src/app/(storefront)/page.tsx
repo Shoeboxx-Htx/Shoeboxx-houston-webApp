@@ -87,6 +87,35 @@ export default async function HomePage() {
         </Section>
       )}
 
+      {/* ----------------------------------------------------- We buy anything */}
+      <section className="mx-auto max-w-7xl px-4 pt-16 sm:px-6 lg:px-8">
+        <Reveal className="relative overflow-hidden rounded-2xl border border-gold/30 bg-card/40 p-8 sm:p-12">
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(70%_80%_at_100%_0%,rgba(201,162,75,0.14),transparent_60%)]" />
+          <div className="relative flex flex-col items-start justify-between gap-8 lg:flex-row lg:items-center">
+            <div className="max-w-xl">
+              <p className="font-display text-xs uppercase tracking-[0.35em] text-gold">
+                Sell or trade
+              </p>
+              <h2 className="mt-3 font-display text-4xl uppercase leading-none text-foreground sm:text-5xl">
+                We buy <span className="text-metallic">anything</span>
+              </h2>
+              <p className="mt-3 text-muted-foreground">
+                Sneakers, designer, streetwear, bags, accessories — new or worn,
+                one piece or a whole closet. Snap a few photos and get a real
+                offer, cash or trade. Not sure? Send it anyway.
+              </p>
+            </div>
+            <Link
+              href="/sell"
+              className="group inline-flex shrink-0 items-center gap-2 rounded-md bg-metallic px-6 py-3 font-display text-sm uppercase tracking-widest text-black transition-opacity hover:opacity-90"
+            >
+              Get an offer
+              <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
+            </Link>
+          </div>
+        </Reveal>
+      </section>
+
       {/* --------------------------------------------------------- Drop alerts */}
       <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
         <Reveal className="overflow-hidden rounded-2xl border border-border/60 bg-card/40 p-8 sm:p-12">

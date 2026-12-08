@@ -2,7 +2,9 @@
 
 import { z } from "zod";
 import type { createSupabaseServerClient } from "@/lib/supabase/server";
-import { requireAdmin, refreshCaches } from "@/lib/admin-guard";
+import { requireStaffPermission, refreshCaches, canSeeFinancials } from "@/lib/admin-guard";
+
+const requireAdmin = () => requireStaffPermission("manage_inventory");
 import {
   PRODUCT_STATUSES,
   CATEGORIES,
@@ -152,13 +154,14 @@ export async function createProduct(
     return { ok: false, message: error?.message ?? "Could not create product." };
   }
 
+  const seeCost = await canSeeFinancials();
   const { error: unitErr } = await supabase.from("units").insert(
     p.units.map((u) => ({
       product_id: product.id,
       size: u.size,
       condition_grade: u.condition_grade,
       asking_price: u.asking_price,
-      cost_basis: u.cost_basis ?? null,
+      cost_basis: seeCost ? (u.cost_basis ?? null) : null,
       condition_notes: u.condition_notes ?? null,
       unit_photos: u.unit_photos,
       // acquired_at is NOT NULL with a default; pass today when unspecified

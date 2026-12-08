@@ -2,7 +2,9 @@
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
-import { requireAdmin } from "@/lib/admin-guard";
+import { requireStaffPermission } from "@/lib/admin-guard";
+
+const requireAdmin = () => requireStaffPermission("manage_deals");
 
 type Result = { ok: boolean; message?: string };
 

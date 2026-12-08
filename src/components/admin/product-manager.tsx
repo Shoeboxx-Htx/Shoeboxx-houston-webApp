@@ -25,6 +25,13 @@ import {
 
 type Product = Database["public"]["Tables"]["products"]["Row"];
 
+/** What the signed-in staff member may do here (resolved server-side). */
+export interface ProductPerms {
+  edit: boolean;
+  markSold: boolean;
+  seeCost: boolean;
+}
+
 const field =
   "w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:border-ring focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
 const labelCls = "mb-1 block text-xs font-medium text-foreground";
@@ -32,9 +39,11 @@ const labelCls = "mb-1 block text-xs font-medium text-foreground";
 export function ProductManager({
   product,
   units,
+  perms,
 }: {
   product: Product;
   units: AdminUnit[];
+  perms: ProductPerms;
 }) {
   const router = useRouter();
   const available = units.filter((u) => u.status === "available");
@@ -61,7 +70,12 @@ export function ProductManager({
         )}
       </div>
 
-      <ProductDetails product={product} />
+      {!perms.edit && (
+        <p className="rounded-lg border border-border bg-secondary/50 px-3 py-2 text-sm text-muted-foreground">
+          View only — ask the owner for &ldquo;Manage inventory&rdquo; to edit this product.
+        </p>
+      )}
+      <ProductDetails product={product} readOnly={!perms.edit} />
 
       <section className="space-y-3">
         <div className="flex items-center justify-between">
@@ -71,24 +85,26 @@ export function ProductManager({
               ({available.length} available · {sold.length} sold)
             </span>
           </h2>
-          <AddUnitButton productId={product.id} onDone={() => router.refresh()} />
+          {perms.edit && (
+            <AddUnitButton productId={product.id} seeCost={perms.seeCost} onDone={() => router.refresh()} />
+          )}
         </div>
 
         {available.map((u) => (
-          <UnitCard key={u.id} unit={u} onDone={() => router.refresh()} />
+          <UnitCard key={u.id} unit={u} perms={perms} onDone={() => router.refresh()} />
         ))}
         {sold.map((u) => (
-          <UnitCard key={u.id} unit={u} onDone={() => router.refresh()} />
+          <UnitCard key={u.id} unit={u} perms={perms} onDone={() => router.refresh()} />
         ))}
         {other.map((u) => (
-          <UnitCard key={u.id} unit={u} onDone={() => router.refresh()} />
+          <UnitCard key={u.id} unit={u} perms={perms} onDone={() => router.refresh()} />
         ))}
       </section>
     </div>
   );
 }
 
-function ProductDetails({ product }: { product: Product }) {
+function ProductDetails({ product, readOnly }: { product: Product; readOnly: boolean }) {
   const [isPending, startTransition] = useTransition();
   const [brand, setBrand] = useState(product.brand);
   const [model, setModel] = useState(product.model);
@@ -120,8 +136,9 @@ function ProductDetails({ product }: { product: Product }) {
     });
 
   return (
-    <section className="space-y-4 rounded-xl border border-border bg-card p-4">
-      <ImageUploader value={heroImages} onChange={setHeroImages} folder="products" label="Photos" hint="First is the cover" />
+    <section className="rounded-xl border border-border bg-card p-4">
+     <fieldset disabled={readOnly} className="space-y-4">
+      <ImageUploader value={heroImages} onChange={setHeroImages} folder="products" label="Photos" hint="First is the cover" disabled={readOnly} />
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
           <label className={labelCls}>Brand</label>
@@ -160,14 +177,25 @@ function ProductDetails({ product }: { product: Product }) {
         <label className={labelCls}>Tags</label>
         <input value={tags} onChange={(e) => setTags(e.target.value)} className={field} />
       </div>
+      {!readOnly && (
       <button onClick={save} disabled={isPending} className="rounded-md bg-primary px-5 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-60">
         {isPending ? "Saving…" : "Save details"}
       </button>
+      )}
+     </fieldset>
     </section>
   );
 }
 
-function UnitCard({ unit, onDone }: { unit: AdminUnit; onDone: () => void }) {
+function UnitCard({
+  unit,
+  perms,
+  onDone,
+}: {
+  unit: AdminUnit;
+  perms: ProductPerms;
+  onDone: () => void;
+}) {
   const [isPending, startTransition] = useTransition();
   const [editing, setEditing] = useState(false);
   const [askingPrice, setAskingPrice] = useState(String(unit.asking_price));
@@ -182,7 +210,8 @@ function UnitCard({ unit, onDone }: { unit: AdminUnit; onDone: () => void }) {
     startTransition(async () => {
       const res = await updateUnit(unit.id, {
         asking_price: askingPrice,
-        cost_basis: costBasis || null,
+        // Only people who can see cost send it (the server enforces this too).
+        ...(perms.seeCost ? { cost_basis: costBasis || null } : {}),
         condition_notes: notes || null,
         unit_photos: photos,
       });
@@ -203,20 +232,26 @@ function UnitCard({ unit, onDone }: { unit: AdminUnit; onDone: () => void }) {
         <span className="font-display text-sm uppercase text-foreground">{unit.size}</span>
         <ConditionBadge grade={unit.condition_grade as ConditionGrade} size="sm" />
         <span className="price text-sm font-semibold tabular-nums">${Number(unit.asking_price).toLocaleString()}</span>
-        {unit.cost_basis != null && (
+        {perms.seeCost && unit.cost_basis != null && (
           <span className="text-xs text-muted-foreground tabular-nums">cost ${Number(unit.cost_basis).toLocaleString()}</span>
         )}
         <StatusPill status={unit.status} />
         <div className="ml-auto flex items-center gap-1">
           {!sold && !removed && (
             <>
-              <MarkSoldDialog unitId={unit.id} size={unit.size} askingPrice={Number(unit.asking_price)} onDone={onDone} />
-              <button onClick={() => setEditing((e) => !e)} className="rounded p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground" title="Edit">
-                <Tag className="size-4" />
-              </button>
-              <button onClick={doRemove} disabled={isPending} className="rounded p-1.5 text-muted-foreground hover:bg-secondary hover:text-red-500" title="Remove">
-                <Trash2 className="size-4" />
-              </button>
+              {perms.markSold && (
+                <MarkSoldDialog unitId={unit.id} size={unit.size} askingPrice={Number(unit.asking_price)} onDone={onDone} />
+              )}
+              {perms.edit && (
+                <>
+                  <button onClick={() => setEditing((e) => !e)} className="rounded p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground" title="Edit" aria-label="Edit unit">
+                    <Tag className="size-4" />
+                  </button>
+                  <button onClick={doRemove} disabled={isPending} className="rounded p-1.5 text-muted-foreground hover:bg-secondary hover:text-red-500" title="Remove" aria-label="Remove unit">
+                    <Trash2 className="size-4" />
+                  </button>
+                </>
+              )}
             </>
           )}
         </div>
@@ -225,23 +260,25 @@ function UnitCard({ unit, onDone }: { unit: AdminUnit; onDone: () => void }) {
       {sold && (
         <p className="mt-2 text-xs text-muted-foreground">
           Sold {unit.sale_channel === "in_store" ? "in store" : "online"}
-          {unit.sold_price != null && ` · $${Number(unit.sold_price).toLocaleString()}`}
+          {perms.seeCost && unit.sold_price != null && ` · $${Number(unit.sold_price).toLocaleString()}`}
           {unit.sold_price_estimated && " (estimated)"}
           {unit.sold_at && ` · ${new Date(unit.sold_at).toLocaleDateString()}`}
         </p>
       )}
 
-      {editing && !sold && (
+      {editing && !sold && perms.edit && (
         <div className="mt-3 space-y-3 border-t border-border pt-3">
-          <div className="grid grid-cols-2 gap-2">
+          <div className={cn("grid gap-2", perms.seeCost ? "grid-cols-2" : "grid-cols-1")}>
             <div>
               <label className={labelCls}>Price</label>
               <input type="number" value={askingPrice} onChange={(e) => setAskingPrice(e.target.value)} className={cn(field, "tabular-nums")} />
             </div>
-            <div>
-              <label className={labelCls}>Cost (private)</label>
-              <input type="number" value={costBasis} onChange={(e) => setCostBasis(e.target.value)} className={cn(field, "tabular-nums")} />
-            </div>
+            {perms.seeCost && (
+              <div>
+                <label className={labelCls}>Cost (private)</label>
+                <input type="number" value={costBasis} onChange={(e) => setCostBasis(e.target.value)} className={cn(field, "tabular-nums")} />
+              </div>
+            )}
           </div>
           {isUsedGrade(unit.condition_grade as ConditionGrade) && (
             <div>
@@ -273,7 +310,15 @@ function StatusPill({ status }: { status: string }) {
   );
 }
 
-function AddUnitButton({ productId, onDone }: { productId: string; onDone: () => void }) {
+function AddUnitButton({
+  productId,
+  seeCost,
+  onDone,
+}: {
+  productId: string;
+  seeCost: boolean;
+  onDone: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const [isPending, startTransition] = useTransition();
   const [size, setSize] = useState("");
@@ -289,7 +334,7 @@ function AddUnitButton({ productId, onDone }: { productId: string; onDone: () =>
         size,
         condition_grade: grade,
         asking_price: price,
-        cost_basis: cost || undefined,
+        cost_basis: seeCost ? cost || undefined : undefined,
         condition_notes: notes || undefined,
         unit_photos: photos,
       });
@@ -326,10 +371,12 @@ function AddUnitButton({ productId, onDone }: { productId: string; onDone: () =>
           <label className={labelCls}>Price</label>
           <input type="number" value={price} onChange={(e) => setPrice(e.target.value)} className={cn(field, "tabular-nums")} />
         </div>
-        <div>
-          <label className={labelCls}>Cost</label>
-          <input type="number" value={cost} onChange={(e) => setCost(e.target.value)} className={cn(field, "tabular-nums")} />
-        </div>
+        {seeCost && (
+          <div>
+            <label className={labelCls}>Cost</label>
+            <input type="number" value={cost} onChange={(e) => setCost(e.target.value)} className={cn(field, "tabular-nums")} />
+          </div>
+        )}
       </div>
       {isUsedGrade(grade) && (
         <div className="mt-2">

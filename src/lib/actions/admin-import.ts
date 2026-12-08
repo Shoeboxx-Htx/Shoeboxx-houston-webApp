@@ -1,7 +1,9 @@
 "use server";
 
 import { z } from "zod";
-import { requireAdmin, refreshCaches } from "@/lib/admin-guard";
+import { requireStaffPermission, refreshCaches, canSeeFinancials } from "@/lib/admin-guard";
+
+const requireAdmin = () => requireStaffPermission("manage_inventory");
 import { CONDITION_GRADES, isUsedGrade } from "@/lib/constants";
 import { slugify } from "@/lib/utils";
 
@@ -55,6 +57,7 @@ export async function bulkImportAction(rows: unknown): Promise<ImportResult> {
     groups.set(key, g);
   }
 
+  const seeCost = await canSeeFinancials();
   let productCount = 0;
   let unitCount = 0;
 
@@ -76,7 +79,7 @@ export async function bulkImportAction(rows: unknown): Promise<ImportResult> {
         size: r.size,
         condition_grade: r.condition,
         asking_price: r.price,
-        cost_basis: r.cost ?? null,
+        cost_basis: seeCost ? (r.cost ?? null) : null,
         condition_notes: isUsedGrade(r.condition)
           ? "Condition details and photos to be added."
           : null,

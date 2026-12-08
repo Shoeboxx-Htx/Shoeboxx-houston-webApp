@@ -1,7 +1,9 @@
 "use server";
 
 import { z } from "zod";
-import { requireAdmin, refreshCaches } from "@/lib/admin-guard";
+import { requireStaffPermission, refreshCaches, canSeeFinancials } from "@/lib/admin-guard";
+
+const requireAdmin = () => requireStaffPermission("manage_inventory");
 import { notifyWaitlistForNewUnit } from "@/lib/waitlist-notify";
 import { CONDITION_GRADES } from "@/lib/constants";
 
@@ -40,7 +42,8 @@ export async function addUnit(
     size: parsed.data.size,
     condition_grade: parsed.data.condition_grade,
     asking_price: parsed.data.asking_price,
-    cost_basis: parsed.data.cost_basis ?? null,
+    // Staff without view_financials can't set private cost.
+    cost_basis: (await canSeeFinancials()) ? (parsed.data.cost_basis ?? null) : null,
     condition_notes: parsed.data.condition_notes ?? null,
     unit_photos: parsed.data.unit_photos,
     acquired_at: parsed.data.acquired_at || new Date().toISOString().slice(0, 10),
@@ -82,9 +85,13 @@ export async function updateUnit(
     return { ok: false, message: "Invalid unit data." };
   }
   const supabase = await requireAdmin();
+  // Staff without view_financials never see cost, so never let their edit
+  // overwrite (or clear) it.
+  const changes = { ...parsed.data };
+  if (!(await canSeeFinancials())) delete changes.cost_basis;
   const { error } = await supabase
     .from("units")
-    .update(parsed.data)
+    .update(changes)
     .eq("id", uid.data);
   if (error) return { ok: false, message: error.message };
   refreshCaches();
@@ -119,7 +126,7 @@ export async function markUnitSoldInStore(
     .safeParse({ unitId, price });
   if (!parsed.success) return { ok: false, message: "Invalid input." };
 
-  const supabase = await requireAdmin();
+  const supabase = await requireStaffPermission("mark_sold");
   const { data, error } = await supabase.rpc("mark_unit_sold_instore", {
     p_unit_id: parsed.data.unitId,
     p_sold_price: parsed.data.price ?? undefined,

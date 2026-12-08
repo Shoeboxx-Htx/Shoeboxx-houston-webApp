@@ -4,16 +4,29 @@ import { InquiryForm } from "@/components/storefront/inquiry-form";
 import { LaceDivider } from "@/components/brand/lace";
 
 export const metadata: Metadata = {
-  title: "Sell or Trade",
+  title: "Sell to Us — We Buy Anything",
   description:
-    "Shoeboxx Houston buys and trades sneakers and designer apparel. Send us what you've got for a fair, fast offer.",
+    "Shoeboxx Houston buys anything: sneakers, designer, streetwear, bags, accessories and more. Send a few photos and get a fair, fast offer — cash or trade.",
 };
+
+/** What sellers bring in — shown as chips so "anything" feels concrete. */
+const WE_BUY = [
+  "Sneakers",
+  "Designer clothing",
+  "Streetwear",
+  "Bags & purses",
+  "Hats & accessories",
+  "Jewelry & watches",
+  "Vintage",
+  "Collectibles",
+  "Whole collections",
+];
 
 const STEPS = [
   {
     icon: Search,
     title: "Send the details",
-    body: "Tell us what you have — brand, size, condition, and a few photos. The more detail, the faster the number.",
+    body: "Tell us what you have and add a few photos — anything goes. The more detail, the faster the number.",
   },
   {
     icon: Banknote,
@@ -32,16 +45,30 @@ export default function SellPage() {
     <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8">
       <header className="max-w-2xl">
         <p className="font-display text-xs uppercase tracking-[0.3em] text-gold">
-          We buy &amp; trade
+          Sell or trade
         </p>
         <h1 className="mt-3 font-display text-4xl uppercase leading-none text-foreground sm:text-5xl">
-          Sell your heat
+          We buy <span className="text-metallic">anything</span>
         </h1>
         <p className="mt-4 text-muted-foreground">
-          Sitting on pairs you&rsquo;re done with? Shoeboxx buys and trades
-          sneakers and designer apparel. Deadstock or worn — if it&rsquo;s clean
-          and it&rsquo;s real, we&rsquo;re interested.
+          Sneakers, designer, streetwear, bags, accessories — new or worn, one
+          piece or a whole closet. If you&rsquo;re not sure whether we&rsquo;d want
+          it, <span className="text-foreground">send it anyway</span>. We look at
+          everything and come back with a real offer, cash or trade.
         </p>
+        <ul className="mt-5 flex flex-wrap gap-2" aria-label="Things we buy">
+          {WE_BUY.map((item) => (
+            <li
+              key={item}
+              className="rounded-full border border-border/70 px-3 py-1 text-xs text-muted-foreground"
+            >
+              {item}
+            </li>
+          ))}
+          <li className="rounded-full border border-gold/40 px-3 py-1 text-xs text-gold">
+            …and more
+          </li>
+        </ul>
       </header>
 
       <div className="mt-10 grid gap-5 sm:grid-cols-3">
@@ -65,8 +92,12 @@ export default function SellPage() {
 
       <div className="rounded-2xl border border-border/60 bg-card/30 p-6 sm:p-8">
         <h2 className="mb-6 font-display text-2xl uppercase text-foreground">
-          Make an offer
+          Get an offer
         </h2>
+        <p className="-mt-4 mb-6 text-sm text-muted-foreground">
+          Takes two minutes. Add a few photos and we&rsquo;ll reply fast — no
+          obligation.
+        </p>
         <InquiryForm variant="sell" />
       </div>
     </div>

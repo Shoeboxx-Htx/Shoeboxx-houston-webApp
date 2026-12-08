@@ -41,6 +41,11 @@ export async function requireStaffPermission(perm: StaffPermission) {
   return supabase;
 }
 
+/** Whether the caller may see/set private cost & sold prices. */
+export async function canSeeFinancials(): Promise<boolean> {
+  return can(await getMyProfile(), "view_financials");
+}
+
 /** Invalidate the public catalog + admin views after a mutation. */
 export function refreshCaches() {
   revalidateTag(CATALOG_TAG, "max");

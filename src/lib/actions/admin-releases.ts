@@ -2,7 +2,9 @@
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
-import { requireAdmin, refreshCaches } from "@/lib/admin-guard";
+import { requireStaffPermission, refreshCaches } from "@/lib/admin-guard";
+
+const requireAdmin = () => requireStaffPermission("manage_preorders");
 import { slugify } from "@/lib/utils";
 
 type Result = { ok: boolean; message?: string; releaseId?: string };

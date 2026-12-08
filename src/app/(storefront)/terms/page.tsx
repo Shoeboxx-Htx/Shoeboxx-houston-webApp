@@ -223,7 +223,7 @@ function buildSections(): LegalSection[] {
       title: "Selling or trading with us",
       body: (
         <p>
-          Sending us a sell or trade offer through the <Link href="/sell">Sell or Trade</Link> page
+          Sending us a sell or trade offer through the <Link href="/sell">Sell to Us</Link> page
           doesn&rsquo;t commit you or us to anything. Any deal is final only once we&rsquo;ve
           inspected the item in person and we both agree on terms. You confirm that anything you
           offer us is authentic and yours to sell.

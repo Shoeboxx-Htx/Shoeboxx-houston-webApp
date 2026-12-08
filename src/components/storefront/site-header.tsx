@@ -19,6 +19,10 @@ interface NavItem {
   label: string;
   href: string;
   match: (path: string, category: string | null) => boolean;
+  /** Gold call-to-action styling (Sell: "we buy anything"). */
+  highlight?: boolean;
+  /** Longer label in the mobile menu, where there's room. */
+  mobileLabel?: string;
 }
 
 const NAV: NavItem[] = [
@@ -35,7 +39,13 @@ const NAV: NavItem[] = [
   },
   { label: "Drops", href: "/drops", match: (p) => p.startsWith("/drops") },
   { label: "Deals", href: "/deals", match: (p) => p.startsWith("/deals") },
-  { label: "Sell", href: "/sell", match: (p) => p.startsWith("/sell") },
+  {
+    label: "Sell",
+    mobileLabel: "Sell to us — we buy anything",
+    href: "/sell",
+    match: (p) => p.startsWith("/sell"),
+    highlight: true,
+  },
   { label: "About", href: "/about", match: (p) => p.startsWith("/about") },
   { label: "Contact", href: "/contact", match: (p) => p.startsWith("/contact") },
 ];
@@ -65,7 +75,11 @@ export function SiteHeader() {
                 href={item.href}
                 className={cn(
                   "relative py-1 font-display text-sm uppercase tracking-widest transition-colors",
-                  active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+                  active
+                    ? "text-foreground"
+                    : item.highlight
+                      ? "text-gold hover:text-gold-light"
+                      : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 {item.label}
@@ -114,10 +128,12 @@ export function SiteHeader() {
                         "rounded-md px-3 py-3 font-display text-lg uppercase tracking-wide transition-colors",
                         active
                           ? "bg-secondary text-gold"
-                          : "text-foreground hover:bg-secondary",
+                          : item.highlight
+                            ? "text-gold hover:bg-secondary"
+                            : "text-foreground hover:bg-secondary",
                       )}
                     >
-                      {item.label}
+                      {item.mobileLabel ?? item.label}
                     </Link>
                   );
                 })}

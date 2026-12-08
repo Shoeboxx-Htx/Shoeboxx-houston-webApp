@@ -15,7 +15,10 @@ export function SiteFooter() {
             <Wordmark className="text-3xl" />
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted-foreground">
               Houston&rsquo;s home for premium sneakers and designer apparel.
-              New and certified pre-owned — one pair at a time.
+              New and certified pre-owned — one pair at a time.{" "}
+              <Link href="/sell" className="text-gold hover:underline">
+                And we buy anything.
+              </Link>
             </p>
           </div>
 
@@ -33,7 +36,7 @@ export function SiteFooter() {
             title="Info"
             links={[
               { label: "About", href: "/about" },
-              { label: "Sell or Trade", href: "/sell" },
+              { label: "Sell to Us — We Buy Anything", href: "/sell" },
               { label: "Contact", href: "/contact" },
             ]}
           />

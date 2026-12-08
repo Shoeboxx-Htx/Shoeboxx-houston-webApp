@@ -34,6 +34,7 @@ export function ImageUploader({
   label,
   hint,
   max,
+  disabled = false,
 }: {
   value: string[];
   onChange: (paths: string[]) => void;
@@ -42,6 +43,8 @@ export function ImageUploader({
   hint?: string;
   /** Maximum number of photos (e.g. 1 for deals/drops). Unlimited if omitted. */
   max?: number;
+  /** View-only: show photos, hide every add/remove/reorder control. */
+  disabled?: boolean;
 }) {
   const pickRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -59,7 +62,7 @@ export function ImageUploader({
 
 
   const remaining = max == null ? Infinity : Math.max(0, max - value.length - uploading);
-  const canAdd = remaining > 0;
+  const canAdd = !disabled && remaining > 0;
 
   async function uploadOne(file: File): Promise<string | null> {
     const blob = await prepareImage(file); // throws a friendly error if unsupported
@@ -153,7 +156,9 @@ export function ImageUploader({
           dropActive ? "border-primary bg-primary/5" : "border-border",
         )}
       >
-        {value.length === 0 && uploading === 0 ? (
+        {disabled && value.length === 0 ? (
+          <p className="px-4 py-6 text-center text-sm text-muted-foreground">No photos yet.</p>
+        ) : value.length === 0 && uploading === 0 ? (
           <button
             type="button"
             onClick={() => pickRef.current?.click()}
@@ -173,7 +178,7 @@ export function ImageUploader({
             {value.map((path, i) => (
               <li
                 key={path}
-                draggable={!isTouch}
+                draggable={!isTouch && !disabled}
                 onDragStart={(e) => {
                   setDragIndex(i);
                   e.dataTransfer.effectAllowed = "move";
@@ -209,16 +214,18 @@ export function ImageUploader({
                     Cover
                   </span>
                 )}
-                <button
-                  type="button"
-                  onClick={() => remove(i)}
-                  aria-label={`Remove photo ${i + 1}`}
-                  className="absolute right-1 top-1 flex size-7 items-center justify-center rounded-full bg-black/70 text-white hover:bg-red-600"
-                >
-                  <X className="size-4" />
-                </button>
+                {!disabled && (
+                  <button
+                    type="button"
+                    onClick={() => remove(i)}
+                    aria-label={`Remove photo ${i + 1}`}
+                    className="absolute right-1 top-1 flex size-7 items-center justify-center rounded-full bg-black/70 text-white hover:bg-red-600"
+                  >
+                    <X className="size-4" />
+                  </button>
+                )}
                 {/* Always-visible controls (no hover on phones). */}
-                {value.length > 1 && (
+                {!disabled && value.length > 1 && (
                   <div className="absolute inset-x-1 bottom-1 flex items-center justify-between gap-1">
                     <button
                       type="button"
@@ -288,7 +295,7 @@ export function ImageUploader({
           )}
         </div>
       )}
-      {value.length > 1 && (
+      {!disabled && value.length > 1 && (
         <p className="mt-1.5 text-xs text-muted-foreground">
           {isTouch ? "Use the arrows to reorder." : "Drag to reorder."} The first photo is the cover.
         </p>
