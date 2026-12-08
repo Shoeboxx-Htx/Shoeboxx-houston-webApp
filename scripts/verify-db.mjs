@@ -32,8 +32,10 @@ async function rest(path, { key = ANON, method = "GET", body, prefer } = {}) {
   const res = await fetch(`${URL}/rest/v1/${path}`, {
     method,
     headers: {
+      // Keys go on `apikey` only: the new sb_publishable_/sb_secret_ keys
+      // aren't JWTs and must not be sent as a Bearer token (legacy keys work
+      // this way too).
       apikey: key,
-      Authorization: `Bearer ${key}`,
       "Content-Type": "application/json",
       ...(prefer ? { Prefer: prefer } : {}),
     },

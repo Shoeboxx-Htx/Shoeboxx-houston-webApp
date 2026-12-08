@@ -75,8 +75,8 @@ Environment variables (`.env.local`):
 | Var | Where | Notes |
 |---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase → Settings → API | |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase → Settings → API | public |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Settings → API | **server-only secret** |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase → Settings → API Keys → **Publishable key** (`sb_publishable_…`) | public |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase → Settings → API Keys → **Secret key** (`sb_secret_…`) | **server-only secret** |
 | `NEXT_PUBLIC_SITE_URL` | your URL | `http://localhost:3000` locally |
 | `STRIPE_SECRET_KEY` | Stripe → Developers → API keys | `sk_test_…` |
 | `STRIPE_WEBHOOK_SECRET` | `stripe listen` / dashboard | `whsec_…` |
