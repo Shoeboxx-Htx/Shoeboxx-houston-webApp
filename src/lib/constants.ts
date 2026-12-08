@@ -91,6 +91,11 @@ export const RESERVATION_MINUTES = 30;
 /** Supabase Storage bucket for all product/unit imagery. */
 export const PRODUCT_IMAGES_BUCKET = "product-images";
 
+/** PRIVATE bucket for seller photos on Sell/Trade offers (0012). */
+export const INQUIRY_PHOTOS_BUCKET = "inquiry-photos";
+/** Max photos per offer — MUST match the inquiries_photos_max constraint. */
+export const MAX_INQUIRY_PHOTOS = 6;
+
 /** Staff roles + the per-person permission flags (owner implies all). */
 export const APP_ROLES = ["owner", "staff", "customer"] as const;
 export type AppRole = (typeof APP_ROLES)[number];

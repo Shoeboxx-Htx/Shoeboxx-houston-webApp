@@ -50,7 +50,7 @@ export function DealManager({ deals }: { deals: AdminDeal[] }) {
       {/* Quick post */}
       <div className="rounded-xl border border-border bg-card p-4">
         <h2 className="mb-3 font-display text-sm uppercase tracking-widest text-foreground">Post a deal</h2>
-        <ImageUploader value={images} onChange={setImages} folder="products" label="Photo" hint="One photo" />
+        <ImageUploader value={images} onChange={setImages} folder="products" label="Photo" hint="One photo" max={1} />
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <input className={field} placeholder="Title (e.g. Jordan 1 Mocha, worn once)" value={title} onChange={(e) => setTitle(e.target.value)} />
           <input className={field} placeholder="Brand (optional)" value={brand} onChange={(e) => setBrand(e.target.value)} />

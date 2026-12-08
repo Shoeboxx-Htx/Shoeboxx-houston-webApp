@@ -174,6 +174,37 @@ export function InquiryInbox({ inquiries }: { inquiries: AdminInquiry[] }) {
                 </div>
               )}
 
+              {i.photos.length > 0 && (
+                <ul className="mt-3 flex flex-wrap gap-2">
+                  {i.photos.map((p, n) => (
+                    <li key={p.path}>
+                      {p.url ? (
+                        <a
+                          href={p.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Open full size"
+                          className="block size-20 overflow-hidden rounded-lg border border-border bg-muted hover:opacity-90 sm:size-24"
+                        >
+                          {/* Signed URL from a private bucket; expires in an hour. */}
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={p.url}
+                            alt={`Photo ${n + 1} from ${i.name}`}
+                            loading="lazy"
+                            className="size-full object-cover"
+                          />
+                        </a>
+                      ) : (
+                        <span className="flex size-20 items-center justify-center rounded-lg border border-dashed border-border text-[10px] text-muted-foreground sm:size-24">
+                          Unavailable
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+
               {i.message && (
                 <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground">
                   {i.message}

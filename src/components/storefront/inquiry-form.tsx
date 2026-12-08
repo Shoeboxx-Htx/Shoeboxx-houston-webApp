@@ -6,20 +6,21 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { submitInquiryAction } from "@/lib/actions/inquiry";
 import type { ActionState } from "@/lib/actions/subscribe";
+import { SellerPhotoPicker } from "@/components/storefront/seller-photo-picker";
 
 const field =
   "w-full rounded-md border border-input bg-background px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus-visible:border-gold focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-gold";
 const labelCls = "mb-1.5 block font-display text-xs uppercase tracking-widest text-foreground";
 
-function Submit({ label }: { label: string }) {
+function Submit({ label, busy }: { label: string; busy?: boolean }) {
   const { pending } = useFormStatus();
   return (
     <button
       type="submit"
-      disabled={pending}
+      disabled={pending || busy}
       className="rounded-md bg-metallic px-6 py-3 font-display text-sm uppercase tracking-widest text-black transition-opacity hover:opacity-90 disabled:opacity-60"
     >
-      {pending ? "Sending…" : label}
+      {pending ? "Sending…" : busy ? "Uploading photos…" : label}
     </button>
   );
 }
@@ -31,8 +32,16 @@ export function InquiryForm({
   variant: "sell" | "contact";
   submitLabel?: string;
 }) {
+  // Bumped after a successful send to remount (clear) the photo picker.
+  const [photoKey, setPhotoKey] = useState(0);
+  const [photosBusy, setPhotosBusy] = useState(false);
   const [state, formAction] = useActionState<ActionState | null, FormData>(
-    submitInquiryAction,
+    async (prev, formData) => {
+      const result = await submitInquiryAction(prev, formData);
+      // Clear the photo picker after a successful send (remount via key).
+      if (result.ok) setPhotoKey((k) => k + 1);
+      return result;
+    },
     null,
   );
   const formRef = useRef<HTMLFormElement>(null);
@@ -133,6 +142,18 @@ export function InquiryForm({
         </div>
       )}
 
+      {isSell && (
+        <div>
+          <span className={labelCls}>
+            Photos <span className="text-muted-foreground">(recommended)</span>
+          </span>
+          <SellerPhotoPicker key={photoKey} onBusyChange={setPhotosBusy} />
+          <p className="mt-1.5 text-xs text-muted-foreground">
+            Clear photos get you a faster, better offer. Only our team can see them.
+          </p>
+        </div>
+      )}
+
       <div>
         <label className={labelCls} htmlFor="message">
           {isSell ? "Anything else? (optional)" : "Message"}
@@ -155,7 +176,10 @@ export function InquiryForm({
         Prefer DMs? Reach us on Instagram — we reply fast.
       </p>
 
-      <Submit label={submitLabel ?? (isSell ? "Send offer" : "Send message")} />
+      <Submit
+        label={submitLabel ?? (isSell ? "Send offer" : "Send message")}
+        busy={photosBusy}
+      />
     </form>
   );
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { PasswordInput } from "@/components/ui/password-input";
+
 import Link from "next/link";
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
@@ -96,10 +98,9 @@ export function ResetPasswordForm({ tokenHash }: { tokenHash?: string }) {
             <label htmlFor="currentPassword" className="sr-only">
               Current password
             </label>
-            <input
+            <PasswordInput
               id="currentPassword"
               name="currentPassword"
-              type="password"
               required
               autoComplete="current-password"
               placeholder="Current password"
@@ -110,10 +111,9 @@ export function ResetPasswordForm({ tokenHash }: { tokenHash?: string }) {
         <label htmlFor="password" className="sr-only">
           New password
         </label>
-        <input
+        <PasswordInput
           id="password"
           name="password"
-          type="password"
           required
           minLength={8}
           maxLength={72}
@@ -125,10 +125,9 @@ export function ResetPasswordForm({ tokenHash }: { tokenHash?: string }) {
         <label htmlFor="confirm" className="sr-only">
           Confirm new password
         </label>
-        <input
+        <PasswordInput
           id="confirm"
           name="confirm"
-          type="password"
           required
           minLength={8}
           maxLength={72}

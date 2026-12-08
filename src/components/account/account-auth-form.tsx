@@ -1,5 +1,7 @@
 "use client";
 
+import { PasswordInput } from "@/components/ui/password-input";
+
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { useFormStatus } from "react-dom";
@@ -52,9 +54,8 @@ export function AccountAuthForm({ redirectTo }: { redirectTo?: string }) {
       <form action={formAction} className="space-y-3">
         {redirectTo && <input type="hidden" name="redirectTo" value={redirectTo} />}
         <input name="email" type="email" required autoComplete="email" placeholder="you@email.com" className={field} />
-        <input
+        <PasswordInput
           name="password"
-          type="password"
           required
           autoComplete={mode === "signin" ? "current-password" : "new-password"}
           placeholder={mode === "signin" ? "Password" : "Choose a password (8+ chars)"}

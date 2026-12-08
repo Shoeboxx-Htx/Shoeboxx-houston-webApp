@@ -5,6 +5,8 @@ import { createSupabasePublicClient } from "@/lib/supabase/public";
 import { sendInquiryAlert, sendInquiryConfirmation } from "@/lib/email/resend";
 import { getSiteUrl } from "@/lib/env";
 import type { ActionState } from "@/lib/actions/subscribe";
+import { MAX_INQUIRY_PHOTOS } from "@/lib/constants";
+import { isInquiryPhotoPath } from "@/lib/inquiry-photos";
 
 const schema = z.object({
   type: z.enum(["sell", "trade", "contact"]),
@@ -14,6 +16,11 @@ const schema = z.object({
   item: z.string().trim().max(500).optional(),
   askingPrice: z.coerce.number().positive().optional(),
   message: z.string().trim().max(2000).optional(),
+  // Only server-issued `inquiries/<uuid>.jpg` paths (see inquiry-uploads.ts).
+  photos: z
+    .array(z.string().refine(isInquiryPhotoPath, "Invalid photo."))
+    .max(MAX_INQUIRY_PHOTOS, `Up to ${MAX_INQUIRY_PHOTOS} photos.`)
+    .transform((a) => [...new Set(a)]),
 });
 
 /** Persist a sell/trade offer or a contact message. Public-submittable. */
@@ -29,13 +36,14 @@ export async function submitInquiryAction(
     item: formData.get("item") || undefined,
     askingPrice: formData.get("askingPrice") || undefined,
     message: formData.get("message") || undefined,
+    photos: formData.getAll("photos"),
   });
 
   if (!parsed.success) {
     return { ok: false, message: parsed.error.issues[0]?.message ?? "Please check the form." };
   }
 
-  const { type, name, email, phone, item, askingPrice, message } = parsed.data;
+  const { type, name, email, phone, item, askingPrice, message, photos } = parsed.data;
   const supabase = createSupabasePublicClient();
   const { error } = await supabase.from("inquiries").insert({
     type,
@@ -45,6 +53,8 @@ export async function submitInquiryAction(
     item: item ?? null,
     asking_price: askingPrice ?? null,
     message: message ?? null,
+    // Photos only make sense on sell/trade offers.
+    photos: type === "contact" ? [] : photos,
   });
 
   if (error) {
@@ -62,6 +72,7 @@ export async function submitInquiryAction(
       item: item ?? null,
       askingPrice: askingPrice ?? null,
       message: message ?? null,
+      photoCount: type === "contact" ? 0 : photos.length,
       adminUrl: `${getSiteUrl()}/admin/inquiries`,
     }),
     sendInquiryConfirmation({ to: email, name, kind: type }),

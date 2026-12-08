@@ -290,6 +290,8 @@ export interface InquiryAlert {
   item: string | null;
   askingPrice: number | null;
   message: string | null;
+  /** Seller photos attached (viewable in the admin Inbox only). */
+  photoCount?: number;
   adminUrl: string;
 }
 
@@ -326,6 +328,11 @@ export async function sendInquiryAlert(a: InquiryAlert): Promise<boolean> {
     ${
       a.message
         ? `<p style="color:#c9c9c9;line-height:1.6;white-space:pre-wrap;margin-top:16px;">${escapeHtml(a.message)}</p>`
+        : ""
+    }
+    ${
+      a.photoCount
+        ? `<p style="color:#c9a24b;font-size:14px;margin-top:16px;">📷 ${a.photoCount} photo${a.photoCount === 1 ? "" : "s"} attached — view them in the admin Inbox.</p>`
         : ""
     }
     <p style="color:#8a8a8a;font-size:13px;margin-top:16px;">Hit reply to answer ${escapeHtml(a.name)} directly.</p>

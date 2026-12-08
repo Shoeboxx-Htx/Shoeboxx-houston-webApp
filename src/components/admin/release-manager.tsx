@@ -66,7 +66,7 @@ function NewReleaseForm({ onClose, onDone }: { onClose: () => void; onDone: () =
   return (
     <div className="rounded-xl border border-border bg-card p-4">
       <h2 className="mb-3 font-display text-sm uppercase tracking-widest text-foreground">New drop</h2>
-      <ImageUploader value={images} onChange={setImages} folder="products" label="Drop image" hint="One image" />
+      <ImageUploader value={images} onChange={setImages} folder="products" label="Drop image" hint="One image" max={1} />
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <div><label className={label}>Brand</label><input className={field} value={brand} onChange={(e) => setBrand(e.target.value)} placeholder="Jordan" /></div>
         <div><label className={label}>Model</label><input className={field} value={model} onChange={(e) => setModel(e.target.value)} placeholder="Air Jordan 4" /></div>

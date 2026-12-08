@@ -1,5 +1,6 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import type { FulfillmentStatus, ProductStatus, UnitStatus } from "@/lib/constants";
+import { INQUIRY_PHOTOS_BUCKET, type FulfillmentStatus, type ProductStatus, type UnitStatus } from "@/lib/constants";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 /** A unit row as the admin sees it (includes private fields). */
 export interface AdminUnit {
@@ -583,17 +584,39 @@ export interface AdminInquiry {
   asking_price: number | null;
   message: string | null;
   handled: boolean;
+  /** Seller photos with short-lived signed URLs (private bucket). */
+  photos: { path: string; url: string | null }[];
 }
 
-/** Newest first. Capped so a spam burst can't make the page unusable. */
+/**
+ * Newest first. Capped so a spam burst can't make the page unusable. Seller
+ * photos live in a PRIVATE bucket, so each gets a 1-hour signed URL here
+ * (service role; the Inbox page is gated by manage_inquiries).
+ */
 export async function getAdminInquiries(): Promise<AdminInquiry[]> {
   const supabase = await createSupabaseServerClient();
   const { data } = await supabase
     .from("inquiries")
-    .select("id, created_at, type, name, email, phone, item, asking_price, message, handled")
+    .select("id, created_at, type, name, email, phone, item, asking_price, message, handled, photos")
     .order("created_at", { ascending: false })
     .limit(500);
-  return (data ?? []) as AdminInquiry[];
+  const rows = data ?? [];
+
+  const allPaths = rows.flatMap((r) => r.photos ?? []);
+  const urlByPath = new Map<string, string>();
+  if (allPaths.length) {
+    const { data: signed } = await createSupabaseAdminClient()
+      .storage.from(INQUIRY_PHOTOS_BUCKET)
+      .createSignedUrls(allPaths, 3600);
+    for (const s of signed ?? []) {
+      if (s.path && s.signedUrl) urlByPath.set(s.path, s.signedUrl);
+    }
+  }
+
+  return rows.map((r) => ({
+    ...r,
+    photos: (r.photos ?? []).map((path) => ({ path, url: urlByPath.get(path) ?? null })),
+  })) as AdminInquiry[];
 }
 
 /** Open (unhandled) inquiry count, for the nav badge. 0 on any error. */

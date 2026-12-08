@@ -178,6 +178,7 @@ type InquiryRow = {
   asking_price: number | null;
   message: string | null;
   handled: boolean;
+  photos: string[];
 }
 
 /** Public projection of products (live/archived only, no private fields). */
@@ -236,6 +237,12 @@ export type Database = {
         Row: { email: string; created_at: string; source: string };
         Insert: { email: string; source?: string; created_at?: string };
         Update: Partial<{ email: string; created_at: string; source: string }>;
+        Relationships: [];
+      };
+      rate_limit_events: {
+        Row: { id: string; created_at: string; kind: string; key: string };
+        Insert: { kind: string; key: string; id?: string; created_at?: string };
+        Update: Partial<{ id: string; created_at: string; kind: string; key: string }>;
         Relationships: [];
       };
       auth_email_throttle: {
