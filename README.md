@@ -179,11 +179,24 @@ Use test card `4242 4242 4242 4242`, any future expiry / CVC.
 ### Stripe
 1. Add a webhook endpoint: `https://<your-domain>/api/webhooks/stripe`, events
    `checkout.session.completed`, `checkout.session.expired`,
-   `checkout.session.async_payment_succeeded` and
-   `checkout.session.async_payment_failed`. Test and live mode have
-   **different** signing secrets.
+   `checkout.session.async_payment_succeeded`,
+   `checkout.session.async_payment_failed`, `charge.dispute.created`,
+   `charge.dispute.updated` and `charge.dispute.closed`. Test and live mode
+   have **different** signing secrets.
 2. Put that endpoint's signing secret in `STRIPE_WEBHOOK_SECRET` on Vercel.
-3. Checkout asks for **card** only (Apple Pay / Google Pay ride on card).
+3. Before the first live sale, in the Stripe Dashboard (owner's account):
+   - **Settings → Public details**: add the Terms URL (`https://<domain>/terms`).
+     Checkout requires a Terms checkbox and fails without it (set
+     `STRIPE_REQUIRE_TERMS=false` only as a stopgap).
+   - **Settings → Public details**: statement descriptor `SHOEBOXX HOUSTON`.
+   - **Tax**: add the Texas registration and the shop's origin address, then
+     set `STRIPE_AUTOMATIC_TAX=true`.
+   Fraud protection lives in `src/lib/checkout-options.ts`: 3D Secure is forced
+   at or above `THREE_DS_THRESHOLD_USD` ($150), and every order stores dispute
+   evidence (billing address, IP, Terms time, 3DS result, card, a frozen copy
+   of the pair's photos/condition). Disputes are recorded on the order and
+   emailed to `INQUIRY_NOTIFY_EMAIL` the day they open.
+4. Checkout asks for **card** only (Apple Pay / Google Pay ride on card).
    Delayed methods (ACH etc.) don't fit the 30-minute hold; add other instant
    methods (e.g. Klarna) in `payment_method_types` deliberately, after
    enabling them in the Stripe Dashboard.

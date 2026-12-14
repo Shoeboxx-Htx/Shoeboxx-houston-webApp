@@ -364,3 +364,66 @@ function backInStockHtml(p: { productTitle: string; size: string | null; url: st
     <a href="${p.url}" style="display:inline-block;margin-top:12px;background:#c9a24b;color:#0a0a0a;text-decoration:none;font-weight:700;text-transform:uppercase;letter-spacing:1px;padding:12px 22px;border-radius:6px;">View it now</a>
   `);
 }
+
+export interface DisputeAlert {
+  amount: number;
+  reason: string;
+  dueBy: string | null;
+  orderId: string | null;
+  productTitle: string | null;
+  disputeId: string;
+}
+
+/**
+ * Tell the owner a chargeback was opened, with the response deadline. Goes to
+ * INQUIRY_NOTIFY_EMAIL (comma-separated allowed), falling back to the shop's
+ * email. Never throws — returns whether it sent.
+ */
+export async function sendDisputeAlert(d: DisputeAlert): Promise<boolean> {
+  const cfg = tryGetResend();
+  if (!cfg) {
+    console.error(`[email] dispute ${d.disputeId} opened but email isn't configured`);
+    return false;
+  }
+  const to = (process.env.INQUIRY_NOTIFY_EMAIL || BRAND.email)
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const due = d.dueBy
+    ? new Date(d.dueBy).toLocaleDateString("en-US", {
+        weekday: "short",
+        month: "short",
+        day: "numeric",
+        timeZone: "America/Chicago",
+      })
+    : "see Stripe";
+  const reason = d.reason.replace(/_/g, " ");
+  const row = (k: string, v: string) =>
+    `<tr><td style="color:#8a8a8a;padding:4px 12px 4px 0;vertical-align:top;white-space:nowrap;">${k}</td><td style="color:#f5f3ef;padding:4px 0;">${v}</td></tr>`;
+  const html = shell(`
+    <h1 style="font-size:20px;margin:0 0 12px;">A customer disputed a payment</h1>
+    <p style="color:#c9c9c9;line-height:1.6;">Stripe has taken the amount plus a dispute fee from the balance. Respond with evidence before the deadline, or it's lost automatically.</p>
+    <table style="font-size:14px;border-collapse:collapse;margin-top:8px;">
+      ${row("Amount", usd(d.amount))}
+      ${row("Reason", escapeHtml(reason))}
+      ${row("Respond by", `<b>${escapeHtml(due)}</b>`)}
+      ${d.productTitle ? row("Item", escapeHtml(d.productTitle)) : ""}
+      ${d.orderId ? row("Order", `#${d.orderId.slice(0, 8).toUpperCase()}`) : row("Order", "Not found in the shop's orders — check Stripe")}
+    </table>
+    <p style="color:#c9c9c9;line-height:1.6;margin-top:16px;">The order in the admin has the evidence: billing and shipping address, IP, Terms acceptance, 3D Secure result, photos of the pair, and tracking or pickup record.</p>
+    <a href="https://dashboard.stripe.com/disputes/${encodeURIComponent(d.disputeId)}" style="display:inline-block;margin-top:8px;background:#c9a24b;color:#0a0a0a;text-decoration:none;font-weight:700;text-transform:uppercase;letter-spacing:1px;padding:12px 22px;border-radius:6px;">Open in Stripe</a>
+  `);
+  try {
+    const { error } = await cfg.resend.emails.send({
+      from: cfg.from,
+      to,
+      subject: `Dispute opened: ${usd(d.amount)} — respond by ${due}`,
+      html,
+    });
+    if (error) throw new Error(error.message);
+    return true;
+  } catch (err) {
+    console.error("[email] failed to send dispute alert:", err);
+    return false;
+  }
+}

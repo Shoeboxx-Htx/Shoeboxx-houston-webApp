@@ -7,6 +7,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSiteUrl } from "@/lib/env";
 import { RESERVATION_MINUTES } from "@/lib/constants";
 import { resolveImageUrl } from "@/lib/images";
+import { protectedCheckoutParams } from "@/lib/checkout-options";
 
 export type CheckoutResult =
   | { ok: true; url: string }
@@ -79,13 +80,18 @@ export async function createCheckoutAction(input: {
     ? `${product.brand} ${product.model} "${product.colorway}"`
     : `${product.brand} ${product.model}`;
   const stripe = getStripe();
+  const protection = await protectedCheckoutParams({
+    amountUsd: Number(unit.asking_price),
+    submitMessage:
+      "All sales are final — no refunds or returns. This is a one-of-one item.",
+  });
 
   try {
     const session = await stripe.checkout.sessions.create({
       mode: "payment",
-      // Card only (Apple Pay / Google Pay ride on card). Delayed methods such
-      // as bank debits confirm days later, after the hold has lapsed.
-      payment_method_types: ["card"],
+      // Card only, billing address, Terms checkbox, 3DS over the threshold,
+      // Stripe Tax when enabled (src/lib/checkout-options.ts).
+      ...protection.params,
       // Session expiry == reservation hold, so they lapse together.
       expires_at: Math.floor(Date.now() / 1000) + RESERVATION_MINUTES * 60,
       line_items: [
@@ -106,11 +112,6 @@ export async function createCheckoutAction(input: {
       ],
       shipping_address_collection: { allowed_countries: ["US"] },
       phone_number_collection: { enabled: true },
-      custom_text: {
-        submit: {
-          message: `All sales are final — no refunds or returns. This is a one-of-one item. By paying you agree to our Terms of Sale: ${site}/terms`,
-        },
-      },
       client_reference_id: unitId,
       ...(user?.email ? { customer_email: user.email } : {}),
       metadata: {
@@ -119,6 +120,7 @@ export async function createCheckoutAction(input: {
         product_slug: product.slug,
         customer_id: user?.id ?? "",
         hold_id: holdId,
+        ...protection.evidenceMetadata,
       },
       payment_intent_data: {
         metadata: { unit_id: unitId, product_id: unit.product_id, hold_id: holdId },

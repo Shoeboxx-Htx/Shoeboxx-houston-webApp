@@ -64,11 +64,25 @@ function completedEvent(unitId, productId, sessionId, holdId) {
         id: sessionId,
         object: "checkout.session",
         payment_status: "paid",
-        amount_total: 25000,
+        amount_total: 27063,
+        amount_subtotal: 25000,
+        total_details: { amount_tax: 2063, amount_shipping: 0, amount_discount: 0 },
         currency: "usd",
         payment_intent: "pi_test_e2e",
-        customer_details: { email: "buyer@example.com", name: "Test Buyer" },
-        metadata: { unit_id: unitId, product_id: productId, product_slug: SLUG, hold_id: holdId },
+        consent: { terms_of_service: "accepted", promotions: null },
+        customer_details: {
+          email: "buyer@example.com",
+          name: "Test Buyer",
+          address: { line1: "1 Main St", city: "Houston", state: "TX", postal_code: "77002", country: "US" },
+        },
+        metadata: {
+          unit_id: unitId,
+          product_id: productId,
+          product_slug: SLUG,
+          hold_id: holdId,
+          client_ip: "203.0.113.7",
+          user_agent: "e2e-test",
+        },
       },
     },
   });
@@ -102,6 +116,40 @@ try {
   check("order persisted", ord.rows.length === 1);
   check("unit linked to order", row.order_id === ord.rows[0]?.id);
   check("customer email captured", ord.rows[0]?.customer_email === "buyer@example.com");
+  const o = ord.rows[0] ?? {};
+  check("sold price excludes sales tax (subtotal 250)", Number(row.sold_price) === 250);
+  check("charged amount + tax recorded", Number(o.amount) === 270.63 && Number(o.tax_amount) === 20.63);
+  check("terms acceptance timestamped", !!o.terms_accepted_at);
+  check("billing address saved", o.billing_address?.postal_code === "77002");
+  check("buyer IP saved", o.client_ip === "203.0.113.7");
+  check("item snapshot frozen", o.item_snapshot?.size === "M 10" && o.item_snapshot?.condition_grade === "DS");
+
+  // A dispute opens on that payment -> recorded on the order.
+  const disputeStatus = await post(
+    JSON.stringify({
+      id: "evt_d_" + Date.now(),
+      object: "event",
+      type: "charge.dispute.created",
+      data: {
+        object: {
+          id: "dp_test_e2e",
+          object: "dispute",
+          amount: 27063,
+          reason: "fraudulent",
+          status: "needs_response",
+          payment_intent: "pi_test_e2e",
+          created: Math.floor(Date.now() / 1000),
+          evidence_details: { due_by: Math.floor(Date.now() / 1000) + 7 * 86400 },
+        },
+      },
+    }),
+  );
+  const od = (await pool.query("select * from orders where stripe_session_id=$1", [sessionId])).rows[0];
+  check(
+    "dispute recorded on order",
+    disputeStatus === 200 && od?.dispute_status === "needs_response" && od?.dispute_reason === "fraudulent" && !!od?.dispute_due_by,
+    `status ${disputeStatus}`,
+  );
 
   // Idempotency: replay the same event -> still 200, no duplicate order.
   const status2 = await post(completedEvent(unitId, productId, sessionId, holdId));

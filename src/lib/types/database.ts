@@ -6,7 +6,7 @@
  *   npx supabase gen types typescript --project-id <ref> > src/lib/types/database.ts
  */
 
-type Json = string | number | boolean | null | { [k: string]: Json } | Json[];
+export type Json = string | number | boolean | null | { [k: string]: Json } | Json[];
 
 export type AppRole = "owner" | "staff" | "customer";
 export type InquiryType = "sell" | "trade" | "contact";
@@ -78,6 +78,23 @@ type OrdersRow = {
   delivered_at: string | null;
   customer_name: string | null;
   customer_phone: string | null;
+  // Dispute evidence (0014) — written only by the Stripe webhook.
+  billing_address: Json | null;
+  client_ip: string | null;
+  user_agent: string | null;
+  terms_accepted_at: string | null;
+  three_d_secure: Json | null;
+  card: Json | null;
+  item_snapshot: Json | null;
+  subtotal: number | null;
+  tax_amount: number | null;
+  shipping_amount: number | null;
+  dispute_id: string | null;
+  dispute_status: string | null;
+  dispute_reason: string | null;
+  dispute_amount: number | null;
+  dispute_due_by: string | null;
+  dispute_opened_at: string | null;
 }
 
 export type ReleaseStatus = "upcoming" | "open" | "closed";

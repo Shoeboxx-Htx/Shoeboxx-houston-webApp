@@ -6,6 +6,7 @@ import { createSupabasePublicClient } from "@/lib/supabase/public";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getSiteUrl } from "@/lib/env";
 import { RESERVATION_MINUTES } from "@/lib/constants";
+import { protectedCheckoutParams } from "@/lib/checkout-options";
 
 type Result = { ok: true; url: string } | { ok: false; error: string };
 
@@ -45,13 +46,16 @@ export async function createPreorderCheckoutAction(input: {
     ? `${release.brand} ${release.model} "${release.colorway}"`
     : `${release.brand} ${release.model}`;
 
+  const protection = await protectedCheckoutParams({
+    amountUsd: Number(release.price),
+    submitMessage: "Pre-order — pay in full now, pick up in store when it drops. All sales final.",
+  });
+
   try {
     const stripe = getStripe();
     const session = await stripe.checkout.sessions.create({
       mode: "payment",
-      // Card only: delayed bank payments are confirmed days later and are
-      // not handled by the webhook.
-      payment_method_types: ["card"],
+      ...protection.params,
       expires_at: Math.floor(Date.now() / 1000) + RESERVATION_MINUTES * 60,
       line_items: [
         {
@@ -65,16 +69,12 @@ export async function createPreorderCheckoutAction(input: {
       ],
       phone_number_collection: { enabled: true },
       ...(user?.email ? { customer_email: user.email } : {}),
-      custom_text: {
-        submit: {
-          message: `Pre-order — pay in full now, pick up in store when it drops. All sales final. By paying you agree to our Terms of Sale: ${site}/terms`,
-        },
-      },
       metadata: {
         type: "preorder",
         release_id: release.id,
         size,
         customer_id: user?.id ?? "",
+        ...protection.evidenceMetadata,
       },
       payment_intent_data: { metadata: { type: "preorder", release_id: release.id } },
       success_url: `${site}/account?preorder=1`,

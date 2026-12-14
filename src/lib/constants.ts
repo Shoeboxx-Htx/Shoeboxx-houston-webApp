@@ -88,6 +88,13 @@ export const CONDITION_META: Record<ConditionGrade, ConditionMeta> = {
  */
 export const RESERVATION_MINUTES = 30;
 
+/**
+ * Fraud protection at checkout (Payments & Fraud plan). Orders at or above
+ * this amount (USD) always go through 3D Secure, which shifts liability for
+ * "I didn't make this purchase" disputes to the card issuer.
+ */
+export const THREE_DS_THRESHOLD_USD = 150;
+
 /** Supabase Storage bucket for all product/unit imagery. */
 export const PRODUCT_IMAGES_BUCKET = "product-images";
 

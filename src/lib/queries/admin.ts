@@ -357,6 +357,26 @@ export interface AdminOrder {
   shipped_at: string | null;
   delivered_at: string | null;
   item: { brand: string; model: string; colorway: string | null; size: string; slug: string } | null;
+  evidence: OrderEvidence;
+}
+
+/** Dispute evidence + dispute state for one order (0014). */
+export interface OrderEvidence {
+  billingAddress: unknown;
+  clientIp: string | null;
+  userAgent: string | null;
+  termsAcceptedAt: string | null;
+  threeDSecure: { result?: string | null; version?: string | null } | null;
+  card: { brand?: string | null; last4?: string | null; wallet?: string | null } | null;
+  itemSnapshot: { photos?: string[]; condition_grade?: string; condition_notes?: string | null } | null;
+  taxAmount: number | null;
+  shippingAmount: number | null;
+  dispute: {
+    status: string;
+    reason: string | null;
+    amount: number | null;
+    dueBy: string | null;
+  } | null;
 }
 
 /** Online orders, newest first, with the purchased item joined in. */
@@ -367,7 +387,7 @@ export async function getAdminOrders(): Promise<AdminOrder[]> {
     // Disambiguate: orders<->units has two FKs (orders.unit_id and
     // units.order_id). Hint the one we want (orders.unit_id -> units.id).
     .select(
-      "id, created_at, customer_email, amount, currency, payment_status, stripe_session_id, shipping, customer_name, customer_phone, fulfillment_status, carrier, tracking_number, shipped_at, delivered_at, units!orders_unit_fk(size, products(brand, model, colorway, slug))",
+      "id, created_at, customer_email, amount, currency, payment_status, stripe_session_id, shipping, customer_name, customer_phone, fulfillment_status, carrier, tracking_number, shipped_at, delivered_at, billing_address, client_ip, user_agent, terms_accepted_at, three_d_secure, card, item_snapshot, tax_amount, shipping_amount, dispute_status, dispute_reason, dispute_amount, dispute_due_by, units!orders_unit_fk(size, products(brand, model, colorway, slug))",
     )
     .order("created_at", { ascending: false });
   if (error) throw new Error(`admin orders: ${error.message}`);
@@ -396,6 +416,25 @@ export async function getAdminOrders(): Promise<AdminOrder[]> {
       item: p
         ? { brand: p.brand, model: p.model, colorway: p.colorway, size: unit!.size, slug: p.slug }
         : null,
+      evidence: {
+        billingAddress: o.billing_address,
+        clientIp: o.client_ip,
+        userAgent: o.user_agent,
+        termsAcceptedAt: o.terms_accepted_at,
+        threeDSecure: o.three_d_secure as OrderEvidence["threeDSecure"],
+        card: o.card as OrderEvidence["card"],
+        itemSnapshot: o.item_snapshot as OrderEvidence["itemSnapshot"],
+        taxAmount: o.tax_amount,
+        shippingAmount: o.shipping_amount,
+        dispute: o.dispute_status
+          ? {
+              status: o.dispute_status,
+              reason: o.dispute_reason,
+              amount: o.dispute_amount,
+              dueBy: o.dispute_due_by,
+            }
+          : null,
+      },
     };
   });
 }

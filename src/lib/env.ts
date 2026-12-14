@@ -103,3 +103,21 @@ export function getSiteUrl(): string {
     return raw.replace(/\/+$/, "");
   }
 }
+
+/**
+ * Checkout features that depend on Stripe Dashboard setup, so they can be
+ * turned on once that setup is done (a session using them fails otherwise):
+ *   STRIPE_AUTOMATIC_TAX=true  — Stripe Tax: needs tax registrations + origin
+ *                               address in Dashboard → Tax.
+ *   STRIPE_REQUIRE_TERMS=false — turns OFF the required Terms checkbox. On by
+ *                               default; needs a Terms URL in Dashboard →
+ *                               Settings → Public details.
+ */
+export function getCheckoutFlags(): { automaticTax: boolean; requireTerms: boolean } {
+  const on = (v: string | undefined) => /^(1|true|yes|on)$/i.test((v ?? "").trim());
+  const off = (v: string | undefined) => /^(0|false|no|off)$/i.test((v ?? "").trim());
+  return {
+    automaticTax: on(process.env.STRIPE_AUTOMATIC_TAX),
+    requireTerms: !off(process.env.STRIPE_REQUIRE_TERMS),
+  };
+}

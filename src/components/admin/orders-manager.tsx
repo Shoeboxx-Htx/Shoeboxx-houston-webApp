@@ -19,6 +19,8 @@ import {
 } from "@/lib/shipping";
 import { markOrderShipped, setOrderFulfillment } from "@/lib/actions/admin-orders";
 import type { AdminOrder } from "@/lib/queries/admin";
+import { resolveImageUrl } from "@/lib/images";
+import { THREE_DS_THRESHOLD_USD } from "@/lib/constants";
 
 type View = "to_ship" | "shipped" | "all";
 
@@ -176,6 +178,8 @@ function OrderCard({ order: o }: { order: AdminOrder }) {
         </p>
       )}
 
+      {o.evidence.dispute && <DisputeBanner order={o} />}
+
       {/* Ship to */}
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <div className="rounded-lg bg-secondary/50 px-3 py-2 text-sm">
@@ -313,7 +317,112 @@ function OrderCard({ order: o }: { order: AdminOrder }) {
           </label>
         </div>
       )}
+
+      <EvidencePanel order={o} />
     </li>
+  );
+}
+
+const OPEN_DISPUTE = new Set(["warning_needs_response", "needs_response", "warning_under_review", "under_review"]);
+
+function DisputeBanner({ order: o }: { order: AdminOrder }) {
+  const d = o.evidence.dispute!;
+  const open = OPEN_DISPUTE.has(d.status);
+  return (
+    <div
+      className={cn(
+        "mt-3 rounded-lg px-3 py-2 text-sm",
+        open ? "bg-red-600/10 text-red-800" : "bg-secondary text-foreground",
+      )}
+    >
+      <span className="font-semibold">Dispute: {d.status.replace(/_/g, " ")}</span>
+      {d.reason && <> · {d.reason.replace(/_/g, " ")}</>}
+      {d.amount != null && <> · {usd(Number(d.amount))}</>}
+      {open && d.dueBy && <> · respond by <b>{day(d.dueBy)}</b> in Stripe</>}
+    </div>
+  );
+}
+
+/** Everything Stripe asks for when fighting a dispute, in one place. */
+function EvidencePanel({ order: o }: { order: AdminOrder }) {
+  const e = o.evidence;
+  const billing = parseShipping(e.billingAddress);
+  const ship = parseShipping(o.shipping);
+  const sameAddress =
+    billing && ship && billing.lines.join("|").toLowerCase() === ship.lines.join("|").toLowerCase();
+  const tds = e.threeDSecure?.result ?? null;
+  const photos = e.itemSnapshot?.photos ?? [];
+  const highValue = (o.amount ?? 0) >= THREE_DS_THRESHOLD_USD;
+
+  const rows: [string, React.ReactNode][] = [
+    [
+      "3D Secure",
+      tds === "authenticated" ? (
+        <span className="text-green-700">Authenticated{e.threeDSecure?.version ? ` (v${e.threeDSecure.version})` : ""} — fraud liability on the bank</span>
+      ) : tds ? (
+        <span className={cn(highValue && "text-amber-700")}>{tds.replace(/_/g, " ")}</span>
+      ) : (
+        "—"
+      ),
+    ],
+    [
+      "Card",
+      e.card?.last4
+        ? `${e.card.brand ?? "card"} ••${e.card.last4}${e.card.wallet ? ` · ${e.card.wallet.replace(/_/g, " ")}` : ""}`
+        : "—",
+    ],
+    ["Terms accepted", e.termsAcceptedAt ? new Date(e.termsAcceptedAt).toLocaleString() : "—"],
+    [
+      "Billing address",
+      billing ? (
+        <span>
+          {billing.lines.join(", ")}
+          {ship && !sameAddress && <span className="ml-1 text-amber-700">(differs from shipping)</span>}
+        </span>
+      ) : (
+        "—"
+      ),
+    ],
+    ["IP address", e.clientIp ?? "—"],
+    ["Browser", e.userAgent ? <span className="break-all text-xs">{e.userAgent}</span> : "—"],
+  ];
+  if (e.taxAmount) rows.push(["Sales tax", usd(Number(e.taxAmount))]);
+
+  return (
+    <details className="mt-3 border-t border-border/60 pt-3 text-sm">
+      <summary className="cursor-pointer text-xs font-medium uppercase tracking-wide text-muted-foreground hover:text-foreground">
+        Dispute evidence
+      </summary>
+      <dl className="mt-2 grid gap-x-4 gap-y-1 sm:grid-cols-[10rem_1fr]">
+        {rows.map(([k, v]) => (
+          <div key={k} className="contents">
+            <dt className="text-muted-foreground">{k}</dt>
+            <dd className="text-foreground">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {e.itemSnapshot && (
+        <div className="mt-3">
+          <p className="text-xs text-muted-foreground">
+            Pair as sold: {e.itemSnapshot.condition_grade}
+            {e.itemSnapshot.condition_notes ? ` — ${e.itemSnapshot.condition_notes}` : ""}
+          </p>
+          {photos.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {photos.map((p) => {
+                const url = resolveImageUrl(p);
+                return url ? (
+                  <a key={p} href={url} target="_blank" rel="noopener noreferrer">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={url} alt="" className="size-16 rounded-md object-cover" />
+                  </a>
+                ) : null;
+              })}
+            </div>
+          )}
+        </div>
+      )}
+    </details>
   );
 }
 

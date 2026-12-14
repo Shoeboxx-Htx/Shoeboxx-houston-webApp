@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import type Stripe from "stripe";
+import type { Json } from "@/lib/types/database";
 import { getStripe } from "@/lib/stripe";
 import { getStripeWebhookSecret } from "@/lib/env";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { sendOrderConfirmation } from "@/lib/email/resend";
+import { sendDisputeAlert, sendOrderConfirmation } from "@/lib/email/resend";
 import { CATALOG_TAG } from "@/lib/queries/products";
 
 export const runtime = "nodejs";
@@ -38,6 +39,13 @@ export async function POST(req: NextRequest) {
       case "checkout.session.expired":
       case "checkout.session.async_payment_failed":
         await handleExpired(event.data.object);
+        break;
+      // Disputes: record on the order and alert the owner the day one opens
+      // (the response window is 7-21 days; missing it is an automatic loss).
+      case "charge.dispute.created":
+      case "charge.dispute.updated":
+      case "charge.dispute.closed":
+        await handleDispute(event.data.object, event.type === "charge.dispute.created");
         break;
       default:
         break;
@@ -74,7 +82,11 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
   }
 
   const admin = createSupabaseAdminClient();
+  // amount = what was charged (incl. tax + shipping). The pair's sale price
+  // (revenue) is the subtotal, so analytics never count sales tax as revenue.
   const amount = (session.amount_total ?? 0) / 100;
+  const subtotal = (session.amount_subtotal ?? session.amount_total ?? 0) / 100;
+  const cents = (n: number | null | undefined) => (n == null ? null : n / 100);
   const paymentIntentId =
     typeof session.payment_intent === "string"
       ? session.payment_intent
@@ -114,6 +126,15 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
       currency: session.currency ?? "usd",
       payment_status: session.payment_status,
       shipping: shipping as never,
+      // Dispute evidence (0014).
+      billing_address: (session.customer_details?.address ?? null) as never,
+      client_ip: session.metadata?.client_ip || null,
+      user_agent: session.metadata?.user_agent || null,
+      terms_accepted_at:
+        session.consent?.terms_of_service === "accepted" ? new Date().toISOString() : null,
+      subtotal,
+      tax_amount: cents(session.total_details?.amount_tax),
+      shipping_amount: cents(session.total_details?.amount_shipping),
     })
     .select("id")
     .maybeSingle();
@@ -155,13 +176,13 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
   const { data: confirmed, error: confirmErr } = holdId
     ? await admin.rpc("confirm_unit_sale_hold", {
         p_unit_id: unitId,
-        p_sold_price: amount,
+        p_sold_price: subtotal,
         p_order_id: orderId,
         p_hold_id: holdId,
       })
     : await admin.rpc("confirm_unit_sale", {
         p_unit_id: unitId,
-        p_sold_price: amount,
+        p_sold_price: subtotal,
         p_order_id: orderId,
       });
   if (confirmErr) throw new Error(`confirm_unit_sale: ${confirmErr.message}`);
@@ -202,16 +223,20 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
 
   const { data: unit } = await admin
     .from("units")
-    .select("size, condition_grade, product_id")
+    .select("size, condition_grade, condition_notes, unit_photos, asking_price, product_id")
     .eq("id", unitId)
     .maybeSingle();
   const { data: product } = unit
     ? await admin
         .from("products")
-        .select("brand, model, colorway")
+        .select("brand, model, colorway, style_code, slug")
         .eq("id", unit.product_id)
         .maybeSingle()
     : { data: null };
+
+  // Freeze the evidence: the pair exactly as sold, and how the card was
+  // authenticated. Best-effort — a failure here must not block the sale.
+  await recordEvidence(orderId, paymentIntentId, unit, product);
 
   if (session.customer_details?.email && unit && product) {
     const title = product.colorway
@@ -279,4 +304,140 @@ async function handleExpired(session: Stripe.Checkout.Session) {
       .lt("reserved_until", new Date().toISOString());
   }
   revalidateTag(CATALOG_TAG, "max");
+}
+
+type EvidenceUnit = {
+  size: string;
+  condition_grade: string;
+  condition_notes: string | null;
+  unit_photos: string[];
+  asking_price: number;
+} | null;
+type EvidenceProduct = {
+  brand: string;
+  model: string;
+  colorway: string | null;
+  style_code: string | null;
+  slug: string;
+} | null;
+
+/**
+ * Save dispute evidence on the order: a frozen snapshot of the item (photos,
+ * grade, notes) and the card's 3D Secure result + brand/last4. Never throws.
+ */
+async function recordEvidence(
+  orderId: string,
+  paymentIntentId: string | null,
+  unit: EvidenceUnit,
+  product: EvidenceProduct,
+) {
+  const admin = createSupabaseAdminClient();
+  const patch: { item_snapshot?: Json; card?: Json; three_d_secure?: Json } = {};
+
+  if (unit && product) {
+    patch.item_snapshot = {
+      brand: product.brand,
+      model: product.model,
+      colorway: product.colorway,
+      style_code: product.style_code,
+      slug: product.slug,
+      size: unit.size,
+      condition_grade: unit.condition_grade,
+      condition_notes: unit.condition_notes,
+      photos: unit.unit_photos,
+      asking_price: unit.asking_price,
+      captured_at: new Date().toISOString(),
+    };
+  }
+
+  if (paymentIntentId) {
+    try {
+      const pi = await getStripe().paymentIntents.retrieve(
+        paymentIntentId,
+        { expand: ["latest_charge"] },
+        // Keep the webhook fast; evidence is best-effort.
+        { timeout: 8000, maxNetworkRetries: 1 },
+      );
+      const charge = typeof pi.latest_charge === "object" ? pi.latest_charge : null;
+      const card = charge?.payment_method_details?.card;
+      if (card) {
+        patch.card = {
+          brand: card.brand,
+          last4: card.last4,
+          wallet: card.wallet?.type ?? null,
+          // Did the address / postcode / CVC match what the bank has on file?
+          checks: card.checks
+            ? {
+                address_line1_check: card.checks.address_line1_check,
+                address_postal_code_check: card.checks.address_postal_code_check,
+                cvc_check: card.checks.cvc_check,
+              }
+            : null,
+          country: card.country,
+        };
+        patch.three_d_secure = card.three_d_secure
+          ? {
+              result: card.three_d_secure.result,
+              result_reason: card.three_d_secure.result_reason,
+              version: card.three_d_secure.version,
+              authentication_flow: card.three_d_secure.authentication_flow,
+            }
+          : { result: "not_requested" };
+      }
+    } catch (err) {
+      console.error(`[webhook] evidence: couldn't read payment ${paymentIntentId}:`, err);
+    }
+  }
+
+  if (Object.keys(patch).length === 0) return;
+  const { error } = await admin.from("orders").update(patch).eq("id", orderId);
+  if (error) console.error(`[webhook] evidence: save failed for order ${orderId}:`, error.message);
+}
+
+/**
+ * charge.dispute.* — record the dispute on its order and, when one opens,
+ * email the owner with the deadline and a link to the order's evidence.
+ */
+async function handleDispute(dispute: Stripe.Dispute, isNew: boolean) {
+  const admin = createSupabaseAdminClient();
+  const paymentIntentId =
+    typeof dispute.payment_intent === "string"
+      ? dispute.payment_intent
+      : (dispute.payment_intent?.id ?? null);
+  const dueBy = dispute.evidence_details?.due_by
+    ? new Date(dispute.evidence_details.due_by * 1000).toISOString()
+    : null;
+
+  let orderId: string | null = null;
+  let productTitle: string | null = null;
+  if (paymentIntentId) {
+    const { data: order, error } = await admin
+      .from("orders")
+      .update({
+        dispute_id: dispute.id,
+        dispute_status: dispute.status,
+        dispute_reason: dispute.reason,
+        dispute_amount: dispute.amount / 100,
+        dispute_due_by: dueBy,
+        ...(isNew ? { dispute_opened_at: new Date(dispute.created * 1000).toISOString() } : {}),
+      })
+      .eq("stripe_payment_intent", paymentIntentId)
+      .select("id, item_snapshot")
+      .maybeSingle();
+    if (error) throw new Error(`dispute update: ${error.message}`);
+    orderId = order?.id ?? null;
+    const snap = order?.item_snapshot as { brand?: string; model?: string; size?: string } | null;
+    if (snap?.brand) productTitle = `${snap.brand} ${snap.model ?? ""} · size ${snap.size ?? "?"}`.trim();
+  }
+
+  if (isNew) {
+    await sendDisputeAlert({
+      amount: dispute.amount / 100,
+      reason: dispute.reason,
+      dueBy,
+      orderId,
+      productTitle,
+      disputeId: dispute.id,
+    });
+  }
 }
