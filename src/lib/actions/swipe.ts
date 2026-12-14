@@ -10,7 +10,7 @@ import { allowPerHour } from "@/lib/rate-limit";
 import { upsertHuntEntry } from "@/lib/hunt/matching";
 import { buildDeck, SWIPE_KINDS, type DeckStyle, type SwipeCard, type SwipeKind } from "@/lib/swipe/deck-rules";
 import { cardPrice } from "@/lib/swipe/pricing";
-import { tasteProfile, type Signal, type TasteProfile } from "@/lib/customers/affinity";
+import { swipeReport, type ReportSwipe, type TasteReport } from "@/lib/swipe/report";
 import { cleanSizeList, normalizeSize } from "@/lib/sizes";
 import { PREFS_COOKIE, parsePrefsCookie, prefsComplete, readSwipePrefs, type SwipePrefs } from "@/lib/swipe/prefs";
 
@@ -131,8 +131,6 @@ const swipeSchema = z.object({
 
 export interface SwipeResult {
   ok: boolean;
-  /** In-stock card liked: "It's here. Buy it?" */
-  buyUrl?: string;
   /** A hunt was saved as a Hunt List entry (identified shoppers). */
   hunted?: boolean;
   /** Hunt saved but needs an email before it can alert. */
@@ -199,7 +197,6 @@ export async function recordSwipeAction(input: z.input<typeof swipeSchema>): Pro
   if (error) return { ok: false };
 
   const result: SwipeResult = { ok: true };
-  if (s.action !== "pass" && s.kind === "in_stock") result.buyUrl = `/product/${product.slug}`;
   if (s.action === "hunt" && s.kind !== "in_stock") {
     if (shopper.customerId && shopper.email) {
       await upsertHuntEntry({
@@ -299,29 +296,129 @@ export async function identifyFromSwipeAction(
   };
 }
 
-/** "Your taste" from this shopper's swipes (and purchases/hunts if known). */
-export async function getTasteAction(): Promise<TasteProfile> {
+export interface ResultItem {
+  productId: string;
+  slug: string;
+  brand: string;
+  model: string;
+  colorway: string | null;
+  image: string | null;
+}
+
+export interface InStockMatch extends ResultItem {
+  unitId: string;
+  size: string;
+  grade: string;
+  price: number;
+}
+
+export interface SwipeResults {
+  report: TasteReport;
+  /** Styles they said yes to that are at the store now, in their sizes. */
+  inStock: InStockMatch[];
+  /** "Notify me" styles not in stock. */
+  notify: ResultItem[];
+  /** Liked (not "notify") styles not in stock in their sizes. */
+  liked: ResultItem[];
+  identified: boolean;
+}
+
+/** Everything this shopper swiped, summed up, plus what's at the store for them. */
+export async function getResultsAction(): Promise<SwipeResults> {
   const anonId = await ensureAnonId();
   const shopper = await currentShopper();
   const admin = createSupabaseAdminClient();
+  const prefs = await readSwipePrefs(shopper.customerId);
+
   let q = admin
     .from("swipes")
-    .select("product_id, action, shown_price, condition")
+    .select("product_id, action, shown_price, condition, created_at")
     .order("created_at", { ascending: false })
-    .limit(500);
+    .limit(1000);
   q = shopper.customerId ? q.eq("customer_id", shopper.customerId) : q.eq("anon_id", anonId);
   const { data: swipes } = await q;
   const ids = [...new Set((swipes ?? []).map((s) => s.product_id))];
-  const { data: products } = ids.length
-    ? await admin.from("products").select("id, brand, model").in("id", ids)
-    : { data: [] as { id: string; brand: string; model: string }[] };
+
+  const pub = createSupabasePublicClient();
+  const [{ data: products }, { data: units }] = ids.length
+    ? await Promise.all([
+        pub.from("products_public").select("id, slug, brand, model, colorway, category, hero_images, status").in("id", ids.slice(0, 1000)),
+        pub
+          .from("units_public")
+          .select("id, product_id, size, condition_grade, status, asking_price, unit_photos")
+          .in("product_id", ids.slice(0, 1000))
+          .eq("status", "available")
+          .limit(5000),
+      ])
+    : [{ data: [] }, { data: [] }];
   const byId = new Map((products ?? []).map((p) => [p.id, p]));
-  const signals: Signal[] = (swipes ?? []).map((s) => ({
-    kind: s.action === "like" ? "swipe_like" : s.action === "hunt" ? "swipe_hunt" : "swipe_pass",
-    brand: byId.get(s.product_id)?.brand,
-    model: byId.get(s.product_id)?.model,
-    price: s.shown_price != null ? Number(s.shown_price) : null,
-    condition: s.condition,
-  }));
-  return tasteProfile(signals);
+
+  const rows: ReportSwipe[] = [];
+  for (const s of swipes ?? []) {
+    const p = byId.get(s.product_id);
+    if (!p) continue;
+    rows.push({
+      productId: p.id,
+      brand: p.brand,
+      model: p.model,
+      colorway: p.colorway,
+      category: p.category,
+      condition: s.condition,
+      price: s.shown_price != null ? Number(s.shown_price) : null,
+      action: s.action,
+      at: s.created_at,
+    });
+  }
+  const report = swipeReport(rows);
+
+  // Latest action per style.
+  const latest = new Map<string, "pass" | "like" | "hunt">();
+  for (const s of swipes ?? []) if (!latest.has(s.product_id)) latest.set(s.product_id, s.action);
+
+  const shoe = new Set(prefs.shoeSizes.map(normalizeSize));
+  const apparel = new Set(prefs.apparelSizes.map(normalizeSize));
+  const fits = (category: string, size: string) => {
+    const n = normalizeSize(size);
+    if (category === "sneakers") return shoe.has(n);
+    if (category === "apparel") return apparel.has(n);
+    return true;
+  };
+
+  const item = (p: NonNullable<ReturnType<typeof byId.get>>): ResultItem => ({
+    productId: p.id,
+    slug: p.slug,
+    brand: p.brand,
+    model: p.model,
+    colorway: p.colorway,
+    image: p.hero_images?.[0] ?? null,
+  });
+
+  const inStock: InStockMatch[] = [];
+  const notify: ResultItem[] = [];
+  const liked: ResultItem[] = [];
+  for (const [productId, action] of latest) {
+    if (action === "pass") continue;
+    const p = byId.get(productId);
+    if (!p) continue;
+    const mine = p.status === "live"
+      ? (units ?? [])
+          .filter((u) => u.product_id === productId && u.asking_price != null && fits(p.category, u.size))
+          .sort((a, b) => Number(a.asking_price) - Number(b.asking_price))
+      : [];
+    if (mine.length) {
+      for (const u of mine.slice(0, 3)) {
+        inStock.push({
+          ...item(p),
+          image: u.unit_photos?.[0] ?? item(p).image,
+          unitId: u.id,
+          size: u.size,
+          grade: u.condition_grade,
+          price: Number(u.asking_price),
+        });
+      }
+    } else if (action === "hunt") notify.push(item(p));
+    else liked.push(item(p));
+  }
+
+  return { report, inStock, notify, liked, identified: !!shopper.customerId && !!shopper.email };
 }

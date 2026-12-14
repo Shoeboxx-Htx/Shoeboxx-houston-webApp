@@ -10,18 +10,12 @@ import {
   useTransform,
   type PanInfo,
 } from "motion/react";
-import { BellRing, Footprints, Heart, Shirt, ShoppingBag, Share2, X } from "lucide-react";
+import { BellRing, Footprints, Heart, Shirt, Store, X } from "lucide-react";
 import { toast } from "sonner";
-import {
-  getDeckAction,
-  getTasteAction,
-  identifyFromSwipeAction,
-  recordSwipeAction,
-  type DeckState,
-} from "@/lib/actions/swipe";
+import { getDeckAction, identifyFromSwipeAction, recordSwipeAction, type DeckState } from "@/lib/actions/swipe";
 import type { SwipeCard, SwipeKind } from "@/lib/swipe/deck-rules";
 import type { SwipePrefs } from "@/lib/swipe/prefs";
-import type { TasteProfile } from "@/lib/customers/affinity";
+import { SwipeResults } from "@/components/swipe/swipe-results";
 import { ProductImage } from "@/components/product/product-image";
 import { SizeChips } from "@/components/account/profile-form";
 import { APPAREL_SIZE_RUN, MAX_SAVED_SIZES, SNEAKER_SIZE_RUN } from "@/lib/sizes";
@@ -65,15 +59,15 @@ function prefsLine(p: SwipePrefs): string {
 export function SwipeDeck({ initialPrefs, identified: initiallyIdentified }: { initialPrefs: SwipePrefs; identified: boolean }) {
   const initiallyReady = prefsReady(initialPrefs);
   const [prefs, setPrefs] = useState<SwipePrefs>(initialPrefs);
-  const [stage, setStage] = useState<"onboarding" | "loading" | "deck">(initiallyReady ? "loading" : "onboarding");
+  const [stage, setStage] = useState<"onboarding" | "loading" | "deck" | "results">(
+    initiallyReady ? "loading" : "onboarding",
+  );
   const [cards, setCards] = useState<SwipeCard[]>([]);
   const [count, setCount] = useState(0);
   const [identified, setIdentified] = useState(initiallyIdentified);
   const [promptOpen, setPromptOpen] = useState(false);
   const [promptDismissed, setPromptDismissed] = useState(false);
-  const [taste, setTaste] = useState<TasteProfile | null>(null);
-  const [tasteShown, setTasteShown] = useState(false);
-  const [buy, setBuy] = useState<{ url: string; card: SwipeCard } | null>(null);
+  const [tasteHinted, setTasteHinted] = useState(false);
   const [pendingHunts, setPendingHunts] = useState(0);
   const shownAt = useRef(0);
   const [, startTransition] = useTransition();
@@ -82,7 +76,7 @@ export function SwipeDeck({ initialPrefs, identified: initiallyIdentified }: { i
     setPrefs(res.prefs);
     setIdentified(res.identified);
     setCards(res.cards);
-    setStage(res.ready ? "deck" : "onboarding");
+    setStage(!res.ready ? "onboarding" : res.cards.length ? "deck" : "results");
     shownAt.current = Date.now();
   }, []);
 
@@ -108,6 +102,7 @@ export function SwipeDeck({ initialPrefs, identified: initiallyIdentified }: { i
     if (!top) return;
     const dwellMs = Math.min(600000, Date.now() - shownAt.current);
     const card = top;
+    const wasLast = cards.length === 1;
     setCards((c) => c.slice(1));
     shownAt.current = Date.now();
     const next = count + 1;
@@ -124,7 +119,11 @@ export function SwipeDeck({ initialPrefs, identified: initiallyIdentified }: { i
         dwellMs,
       });
       if (!res.ok) return;
-      if (res.buyUrl) setBuy({ url: res.buyUrl, card });
+      if (card.kind === "in_stock" && action !== "pass") {
+        toast(`In the store now: ${card.brand} ${card.model}, size ${card.size}${card.price != null ? `, ${usd(card.price)}` : ""}.`, {
+          duration: 3500,
+        });
+      }
       if (res.hunted) toast.success("Got it. We'll email you first if it comes in.");
       if (res.huntNeedsEmail) {
         setPendingHunts((n) => n + 1);
@@ -133,18 +132,33 @@ export function SwipeDeck({ initialPrefs, identified: initiallyIdentified }: { i
     });
 
     if (!identified && !promptDismissed && next === SIGNUP_AFTER) setPromptOpen(true);
-    if (!tasteShown && next === TASTE_AFTER) {
-      setTasteShown(true);
-      startTransition(async () => setTaste(await getTasteAction()));
+    if (!tasteHinted && next === TASTE_AFTER) {
+      setTasteHinted(true);
+      toast("Your taste is taking shape.", {
+        duration: 5000,
+        action: { label: "See it", onClick: () => setStage("results") },
+      });
+    }
+    // Out of cards: pull more (everything not swiped yet), else show results.
+    if (wasLast) {
+      startTransition(async () => {
+        const more = await getDeckAction();
+        if (more.cards.length) {
+          setCards(more.cards);
+          shownAt.current = Date.now();
+        } else {
+          setStage("results");
+        }
+      });
     }
   };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (stage !== "deck" || promptOpen || taste || buy) return;
+      if (stage !== "deck" || promptOpen) return;
       if (e.key === "ArrowLeft") swipe("pass");
       if (e.key === "ArrowRight") swipe("like");
-      if (e.key === "ArrowUp") swipe("hunt");
+      if (e.key === "ArrowUp") swipe(top?.kind === "in_stock" ? "like" : "hunt");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -152,6 +166,18 @@ export function SwipeDeck({ initialPrefs, identified: initiallyIdentified }: { i
 
   if (stage === "onboarding") {
     return <Onboarding initial={prefs} onStart={load} />;
+  }
+
+  if (stage === "results") {
+    return (
+      <SwipeResults
+        onKeepSwiping={() => {
+          setStage("loading");
+          startTransition(async () => apply(await getDeckAction()));
+        }}
+        onChangeSizes={() => setStage("onboarding")}
+      />
+    );
   }
 
   if (stage === "loading") {
@@ -167,7 +193,12 @@ export function SwipeDeck({ initialPrefs, identified: initiallyIdentified }: { i
             change
           </button>
         </span>
-        <span className="tabular-nums">{count} swiped</span>
+        <span className="flex items-center gap-3">
+          <span className="tabular-nums">{count} swiped</span>
+          <button type="button" onClick={() => setStage("results")} className="text-gold hover:underline">
+            My results
+          </button>
+        </span>
       </div>
 
       <div className="relative aspect-[3/4] w-full">
@@ -186,22 +217,7 @@ export function SwipeDeck({ initialPrefs, identified: initiallyIdentified }: { i
               animate={{ opacity: 1 }}
               className="absolute inset-0 flex flex-col items-center justify-center rounded-2xl border border-dashed border-border p-6 text-center"
             >
-              <p className="font-display text-xl uppercase text-foreground">That&rsquo;s the whole rack</p>
-              <p className="mt-2 text-sm text-muted-foreground">
-                You&rsquo;ve seen everything for now. New pairs and sold styles get added all the time.
-              </p>
-              <div className="mt-5 flex gap-2">
-                <Link href="/shop" className="rounded-md border border-gold/40 px-4 py-2 text-sm text-gold">
-                  Shop in stock
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => startTransition(async () => setTaste(await getTasteAction()))}
-                  className="rounded-md border border-border px-4 py-2 text-sm text-foreground"
-                >
-                  See my taste
-                </button>
-              </div>
+              <p className="font-display text-xl uppercase text-foreground">Loading more…</p>
             </motion.div>
           )}
         </AnimatePresence>
@@ -213,9 +229,13 @@ export function SwipeDeck({ initialPrefs, identified: initiallyIdentified }: { i
             <X className="size-6" />
           </ActionButton>
           {top.kind === "in_stock" ? (
-            <ActionButton label="Buy it" hint="It's here now" onClick={() => swipe("like")} className="text-gold" big>
-              <ShoppingBag className="size-6" />
-            </ActionButton>
+            <div className="flex flex-col items-center gap-1.5 pt-1 text-center">
+              <span className="flex size-14 items-center justify-center rounded-full border border-gold/30 text-gold">
+                <Store className="size-6" />
+              </span>
+              <span className="text-sm font-medium text-foreground">At the store</span>
+              <span className="text-[11px] leading-tight text-muted-foreground">In your size now</span>
+            </div>
           ) : (
             <ActionButton label="Notify me" hint="Email me first if it comes in" onClick={() => swipe("hunt")} className="text-gold" big>
               <BellRing className="size-6" />
@@ -231,24 +251,6 @@ export function SwipeDeck({ initialPrefs, identified: initiallyIdentified }: { i
         one comes in, with 30 minutes to buy it before anyone else. Swipe left to pass, right if you&rsquo;d buy it, up to
         get notified. Arrow keys work too.
       </p>
-
-      {buy && (
-        <Overlay onClose={() => setBuy(null)}>
-          <p className="font-display text-2xl uppercase text-foreground">It&rsquo;s here. Buy it?</p>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {buy.card.brand} {buy.card.model} is in stock in {buy.card.size}
-            {buy.card.price != null ? ` at ${usd(buy.card.price)}` : ""}. It&rsquo;s one pair.
-          </p>
-          <div className="mt-5 flex gap-2">
-            <Link href={buy.url} className="flex-1 rounded-md bg-metallic px-4 py-3 text-center font-display text-sm uppercase tracking-widest text-black">
-              See it
-            </Link>
-            <button type="button" onClick={() => setBuy(null)} className="flex-1 rounded-md border border-border px-4 py-3 text-sm text-foreground">
-              Keep swiping
-            </button>
-          </div>
-        </Overlay>
-      )}
 
       {promptOpen && !identified && (
         <SignupPrompt
@@ -266,7 +268,6 @@ export function SwipeDeck({ initialPrefs, identified: initiallyIdentified }: { i
         />
       )}
 
-      {taste && <TasteCard taste={taste} onClose={() => setTaste(null)} />}
     </div>
   );
 }
@@ -313,7 +314,8 @@ function DeckCard({ card, isTop, onSwipe }: { card: SwipeCard; isTop: boolean; o
   const huntOpacity = useTransform(y, [-THRESHOLD, -20], [1, 0]);
 
   const onDragEnd = (_: unknown, info: PanInfo) => {
-    if (info.offset.y < -THRESHOLD && Math.abs(info.offset.y) > Math.abs(info.offset.x)) onSwipe("hunt");
+    if (info.offset.y < -THRESHOLD && Math.abs(info.offset.y) > Math.abs(info.offset.x))
+      onSwipe(card.kind === "in_stock" ? "like" : "hunt");
     else if (info.offset.x > THRESHOLD) onSwipe("like");
     else if (info.offset.x < -THRESHOLD) onSwipe("pass");
   };
@@ -351,7 +353,7 @@ function DeckCard({ card, isTop, onSwipe }: { card: SwipeCard; isTop: boolean; o
             Pass
           </motion.span>
           <motion.span style={{ opacity: huntOpacity }} className="absolute left-1/2 top-4 -translate-x-1/2 rounded border-2 border-gold bg-black/60 px-2 py-1 font-display text-lg uppercase text-gold">
-            {card.kind === "in_stock" ? "Buy it" : "Notify me"}
+            {card.kind === "in_stock" ? "I'd buy" : "Notify me"}
           </motion.span>
         </>
       )}
@@ -461,59 +463,6 @@ function SignupPrompt({
           .
         </p>
       </form>
-    </Overlay>
-  );
-}
-
-const STANCE: Record<TasteProfile["usedStance"], string> = {
-  new_only: "Deadstock only",
-  used_ok: "Clean used OK",
-  prefers_used: "Loves a used deal",
-  unknown: "",
-};
-
-function TasteCard({ taste, onClose }: { taste: TasteProfile; onClose: () => void }) {
-  const brands = taste.brands.slice(0, 3).map((b) => b.label);
-  const price = taste.priceBand
-    ? taste.priceBand.low === taste.priceBand.high
-      ? `~$${taste.priceBand.low}`
-      : `$${taste.priceBand.low}–${taste.priceBand.high}`
-    : "";
-  const params = new URLSearchParams({ b: brands.join(","), p: price, v: STANCE[taste.usedStance] });
-  const imageUrl = `/api/taste-card?${params.toString()}`;
-
-  const share = async () => {
-    try {
-      const blob = await (await fetch(imageUrl)).blob();
-      const file = new File([blob], "my-shoeboxx-taste.png", { type: "image/png" });
-      if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], title: "My taste", text: "My Shoeboxx taste" });
-        return;
-      }
-    } catch {
-      /* fall through to download */
-    }
-    window.open(imageUrl, "_blank", "noopener");
-  };
-
-  return (
-    <Overlay onClose={onClose}>
-      <p className="font-display text-xs uppercase tracking-[0.3em] text-gold">Your taste</p>
-      <p className="mt-3 font-display text-3xl uppercase leading-tight text-foreground">{brands[0] ?? "Still learning"}</p>
-      {brands.length > 1 && <p className="text-lg uppercase text-muted-foreground">{brands.slice(1).join(" · ")}</p>}
-      <p className="mt-3 text-sm text-foreground">{taste.summary}</p>
-      <div className="mt-5 flex gap-2">
-        <button
-          type="button"
-          onClick={share}
-          className="inline-flex flex-1 items-center justify-center gap-2 rounded-md bg-metallic px-4 py-3 font-display text-sm uppercase tracking-widest text-black"
-        >
-          <Share2 className="size-4" /> Share to story
-        </button>
-        <button type="button" onClick={onClose} className="flex-1 rounded-md border border-border px-4 py-3 text-sm text-foreground">
-          Keep swiping
-        </button>
-      </div>
     </Overlay>
   );
 }

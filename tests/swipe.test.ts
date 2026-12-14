@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { baseComebackPrice, cardPrice, weekIndex, PRICE_STEPS } from "@/lib/swipe/pricing";
-import { buildDeck, seeded, type DeckStyle } from "@/lib/swipe/deck-rules";
+import { buildDeck, DECK_SIZE, seeded, type DeckStyle } from "@/lib/swipe/deck-rules";
+import { swipeReport, type ReportSwipe } from "@/lib/swipe/report";
 import { brandConditionGap, priceCurve, styleDemand, SLOW_PASS_MS, type SwipeLike } from "@/lib/swipe/insights";
 
 describe("swipe pricing", () => {
@@ -101,7 +102,9 @@ describe("buildDeck", () => {
     expect(deck[pairIdx].condition).toBe("new");
     expect(deck[pairIdx + 1].productId).toBe(deck[pairIdx].productId);
     expect(deck[pairIdx + 1].condition).toBe("used");
-    expect(deck.length).toBeLessThanOrEqual(31);
+    expect(deck.length).toBeLessThanOrEqual(DECK_SIZE + 1);
+    // Every sold-out style makes it in (nothing held back).
+    expect(new Set(deck.map((c) => c.productId)).size).toBe(60);
   });
 
   it("only shows the categories picked, matched to that category's sizes", () => {
@@ -175,5 +178,55 @@ describe("swipe insights", () => {
       r({ action: "like", condition: "used", shown_price: 300 }),
     ]);
     expect(gap[0].impliedDiscount).toBeCloseTo(0.25);
+  });
+});
+
+describe("swipeReport", () => {
+  let t = 0;
+  const s = (over: Partial<ReportSwipe>): ReportSwipe => ({
+    productId: `p${t}`,
+    brand: "Jordan",
+    model: "Jordan 1 High",
+    colorway: "Black/White",
+    category: "sneakers",
+    condition: "new",
+    price: 300,
+    action: "like",
+    at: new Date(Date.UTC(2026, 0, 1, 0, 0, t++)).toISOString(),
+    ...over,
+  });
+
+  it("counts, ranks brands by yes, and writes plain headlines", () => {
+    const rows = [
+      s({ productId: "a" }),
+      s({ productId: "b", price: 320 }),
+      s({ productId: "c", action: "hunt", price: 280 }),
+      s({ productId: "d", brand: "Nike", model: "Dunk Low", colorway: "University Blue", action: "pass", price: 500 }),
+      s({ productId: "e", brand: "Nike", model: "Dunk Low", action: "pass", price: 520 }),
+      s({ productId: "f", brand: "Nike", model: "Dunk Low", action: "pass", price: 540 }),
+      s({ productId: "g", brand: "Nike", model: "Dunk Low", action: "like", price: 200, colorway: "White/Red" }),
+      s({ productId: "h", category: "apparel", brand: "Supreme", model: "Box Logo Hoodie", action: "pass", condition: "used" }),
+    ];
+    const r = swipeReport(rows);
+    expect(r.totals).toMatchObject({ swiped: 8, yes: 4, notify: 1, passed: 4 });
+    expect(r.brands[0]).toMatchObject({ brand: "Jordan", yes: 3, seen: 3, pct: 100 });
+    expect(r.brands[1]).toMatchObject({ brand: "Nike", yes: 1, seen: 4 });
+    expect(r.headlines[0]).toBe("Jordan is your brand: you said yes to 3 of 3.");
+    expect(r.price.topYes).toBe(320);
+    expect(r.price.passAbove).not.toBeNull();
+    expect(r.colors.map((c) => c.color)).toContain("Black");
+    expect(r.categories.find((c) => c.label === "Clothing")).toMatchObject({ seen: 1, yes: 0 });
+  });
+
+  it("uses the latest swipe when a style was seen twice", () => {
+    const r = swipeReport([
+      s({ productId: "x", action: "pass", at: "2026-01-01T00:00:00Z" }),
+      s({ productId: "x", action: "like", at: "2026-01-02T00:00:00Z" }),
+    ]);
+    expect(r.totals).toMatchObject({ swiped: 1, yes: 1 });
+  });
+
+  it("has a friendly line with no data", () => {
+    expect(swipeReport([]).headlines).toEqual(["Swipe a few more and we'll tell you what you're into."]);
   });
 });

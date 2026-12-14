@@ -39,7 +39,7 @@ export interface SwipeCard {
   grade: ConditionGrade | null;
 }
 
-export const DECK_SIZE = 30;
+export const DECK_SIZE = 120;
 
 /** What the shopper chose to swipe on. */
 export const SWIPE_KINDS = ["shoes", "clothing"] as const;
