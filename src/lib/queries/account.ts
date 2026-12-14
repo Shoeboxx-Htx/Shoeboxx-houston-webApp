@@ -89,3 +89,37 @@ export async function getMyPreorders(): Promise<MyPreorder[]> {
     };
   });
 }
+
+export interface MyCustomer {
+  id: string;
+  fullName: string | null;
+  phone: string | null;
+  shoeSizes: string[];
+  apparelSizes: string[];
+  emailOptIn: boolean;
+  smsOptIn: boolean;
+}
+
+/** The signed-in customer's own profile row (RLS: customers_self_read). */
+export async function getMyCustomer(): Promise<MyCustomer | null> {
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return null;
+  const { data } = await supabase
+    .from("customers")
+    .select("id, full_name, phone, shoe_sizes, apparel_sizes, email_opt_in, sms_opt_in")
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (!data) return null;
+  return {
+    id: data.id,
+    fullName: data.full_name,
+    phone: data.phone,
+    shoeSizes: data.shoe_sizes ?? [],
+    apparelSizes: data.apparel_sizes ?? [],
+    emailOptIn: data.email_opt_in,
+    smsOptIn: data.sms_opt_in,
+  };
+}

@@ -139,6 +139,8 @@ export interface ShopFilters {
   minPrice?: number;
   maxPrice?: number;
   sort?: SortKey;
+  /** Free-text search over brand, model, colorway and style code. */
+  q?: string;
 }
 
 export interface ShopResult {
@@ -185,7 +187,21 @@ export async function getShop(filters: ShopFilters): Promise<ShopResult> {
   };
 }
 
+/** Every word of the query must appear in brand/model/colorway/style code. */
+export function matchesQuery(p: ProductPublicRow, q: string): boolean {
+  const hay = [p.brand, p.model, p.colorway, p.style_code, ...(p.tags ?? [])]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+  return q
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((w) => hay.includes(w));
+}
+
 function matches(p: ProductWithUnits, f: ShopFilters): boolean {
+  if (f.q && !matchesQuery(p, f.q)) return false;
   if (f.brands?.length && !f.brands.includes(p.brand)) return false;
 
   // Unit-level filters must be satisfied by at least one available unit.

@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Package, LogOut, CalendarClock } from "lucide-react";
+import { Package, LogOut, CalendarClock, Ruler } from "lucide-react";
 import { getMyProfile, isStaff } from "@/lib/auth/profile";
-import { getMyOrders, getMyPreorders } from "@/lib/queries/account";
+import { getMyOrders, getMyPreorders, getMyCustomer } from "@/lib/queries/account";
+import { currentShopper } from "@/lib/customers/identity";
+import { ProfileForm } from "@/components/account/profile-form";
 import { AccountAuthForm } from "@/components/account/account-auth-form";
 import { customerSignOut } from "@/lib/actions/account";
 import { formatUsd } from "@/components/product/price";
@@ -54,7 +56,9 @@ export default async function AccountPage({
     );
   }
 
-  const [orders, preorders] = await Promise.all([getMyOrders(), getMyPreorders()]);
+  // Make sure a customer record exists for older logins.
+  await currentShopper();
+  const [orders, preorders, me] = await Promise.all([getMyOrders(), getMyPreorders(), getMyCustomer()]);
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-12 sm:px-6">
@@ -90,6 +94,15 @@ export default async function AccountPage({
         >
           Go to admin dashboard →
         </Link>
+      )}
+
+      {me && (
+        <section className="mt-10" id="profile">
+          <h2 className="mb-3 flex items-center gap-2 font-display text-lg uppercase text-foreground">
+            <Ruler className="size-4 text-gold" /> Your sizes &amp; alerts
+          </h2>
+          <ProfileForm initial={me} />
+        </section>
       )}
 
       <section className="mt-10">

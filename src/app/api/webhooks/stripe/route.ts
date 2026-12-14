@@ -4,6 +4,7 @@ import type Stripe from "stripe";
 import type { Json } from "@/lib/types/database";
 import { getStripe } from "@/lib/stripe";
 import { getStripeWebhookSecret } from "@/lib/env";
+import { logCustomerEvent } from "@/lib/customers/events";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { sendDisputeAlert, sendOrderConfirmation } from "@/lib/email/resend";
 import { CATALOG_TAG } from "@/lib/queries/products";
@@ -258,6 +259,10 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
         .maybeSingle()
     : { data: null };
 
+  // The buyer's profile: find-or-create by email/phone/login, record who bought
+  // the pair, and fold in their anonymous browsing. Best-effort.
+  await attachBuyer(session, unitId, unit, product);
+
   // Freeze the evidence: the pair exactly as sold, and how the card was
   // authenticated. Best-effort — a failure here must not block the sale.
   await recordEvidence(orderId, paymentIntentId, unit, product);
@@ -464,5 +469,42 @@ async function handleDispute(dispute: Stripe.Dispute, isNew: boolean) {
       productTitle,
       disputeId: dispute.id,
     });
+  }
+}
+
+/** Link a completed online sale to the buyer's customer profile (0016). */
+async function attachBuyer(
+  session: Stripe.Checkout.Session,
+  unitId: string,
+  unit: { size: string; product_id: string } | null,
+  product: { brand: string } | null,
+) {
+  try {
+    const admin = createSupabaseAdminClient();
+    const userId = session.metadata?.customer_id || null;
+    const { data: customerId } = await admin.rpc("upsert_customer", {
+      p_email: session.customer_details?.email ?? null,
+      p_phone: session.customer_details?.phone ?? null,
+      p_name: session.customer_details?.name ?? null,
+      p_user_id: userId && /^[0-9a-f-]{36}$/i.test(userId) ? userId : null,
+      p_source: "checkout",
+    });
+    if (!customerId) return;
+    await admin.from("units").update({ buyer_id: customerId }).eq("id", unitId);
+    const anonId = session.metadata?.anon_id;
+    if (anonId && /^[0-9a-f-]{36}$/i.test(anonId)) {
+      await admin.rpc("link_anon_to_customer", { p_anon_id: anonId, p_customer_id: customerId });
+    }
+    await logCustomerEvent({
+      type: "purchase",
+      customerId,
+      productId: unit?.product_id ?? null,
+      unitId,
+      size: unit?.size ?? null,
+      brand: product?.brand ?? null,
+      props: { channel: "online", fulfillment: session.metadata?.fulfillment ?? null },
+    });
+  } catch (err) {
+    console.error("[webhook] attach buyer failed:", err);
   }
 }

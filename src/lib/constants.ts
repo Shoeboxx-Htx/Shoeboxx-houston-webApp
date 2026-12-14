@@ -116,6 +116,7 @@ export const STAFF_PERMISSIONS = [
   "manage_deals",
   "manage_email",
   "manage_inquiries",
+  "manage_customers",
 ] as const;
 export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
 
@@ -128,7 +129,44 @@ export const PERMISSION_LABELS: Record<StaffPermission, string> = {
   manage_deals: "Manage the deals page",
   manage_email: "Send emails & manage lists",
   manage_inquiries: "View & answer sell/trade offers and contact messages",
+  manage_customers: "View & manage customer profiles (sizes, history, spend, Hunt List, swipes)",
 };
+
+/** MUST match customer_events_type_check (0016). */
+export const CUSTOMER_EVENT_TYPES = [
+  "product_view",
+  "size_select",
+  "search",
+  "search_no_results",
+  "hunt_join",
+  "swipe",
+  "checkout_start",
+  "purchase",
+  "signup",
+  "profile_update",
+] as const;
+export type CustomerEventType = (typeof CUSTOMER_EVENT_TYPES)[number];
+
+/** Events the browser may report itself (the rest are logged server-side). */
+export const CLIENT_EVENT_TYPES = [
+  "product_view",
+  "size_select",
+  "search",
+  "search_no_results",
+] as const satisfies readonly CustomerEventType[];
+export type ClientEventType = (typeof CLIENT_EVENT_TYPES)[number];
+
+/** MUST match customers_source_check (0016). */
+export const CUSTOMER_SOURCES = [
+  "signup",
+  "checkout",
+  "hunt_list",
+  "swipe",
+  "in_store",
+  "staff",
+  "backfill",
+] as const;
+export type CustomerSource = (typeof CUSTOMER_SOURCES)[number];
 
 /**
  * Business promises shown on /terms and /privacy. ⚠️ OWNER TO CONFIRM each
@@ -136,7 +174,7 @@ export const PERMISSION_LABELS: Record<StaffPermission, string> = {
  * Bump lastUpdated whenever either page's wording changes.
  */
 export const LEGAL = {
-  lastUpdated: "December 4, 2026",
+  lastUpdated: "December 14, 2026",
   /** Business days to ship a paid online order (FTC Mail Order Rule). */
   shipWithinBusinessDays: 3,
   /** Days a pre-order is held for pickup after we announce it's ready. */

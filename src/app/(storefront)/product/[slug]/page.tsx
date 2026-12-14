@@ -19,6 +19,7 @@ import { SoldState } from "@/components/product/sold-state";
 import { ProductGrid } from "@/components/product/product-grid";
 import { JsonLd } from "@/components/seo/json-ld";
 import { getSiteUrl } from "@/lib/env";
+import { TrackOnMount } from "@/components/customers/track-on-mount";
 
 function productJsonLd(product: ProductWithUnits): Record<string, unknown> {
   const site = getSiteUrl();
@@ -106,6 +107,7 @@ export default async function ProductPage({
     return (
       <>
         <JsonLd data={productJsonLd(product)} />
+        <TrackOnMount type="product_view" productId={product.id} brand={product.brand} />
         <SoldState product={product} />
       </>
     );
@@ -116,6 +118,7 @@ export default async function ProductPage({
   return (
     <div className="mx-auto max-w-7xl px-4 pb-28 pt-8 sm:px-6 lg:px-8 lg:pb-16">
       <JsonLd data={productJsonLd(product)} />
+      <TrackOnMount type="product_view" productId={product.id} brand={product.brand} />
       <nav className="mb-6 text-xs text-muted-foreground">
         <Link href="/shop" className="hover:text-gold">
           Shop

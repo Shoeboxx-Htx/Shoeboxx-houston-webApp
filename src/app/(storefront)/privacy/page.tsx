@@ -41,8 +41,23 @@ const sections: LegalSection[] = [
             stored securely hashed by our authentication provider; we can&rsquo;t read them.
           </li>
           <li>
-            <strong>When you join a waitlist or drop alerts:</strong> your email (and, for a
-            waitlist, the product and size you want).
+            <strong>When you join the Hunt List or drop alerts:</strong> your email, the pair and
+            size you want, the condition you&rsquo;ll take and the most you&rsquo;d pay.
+          </li>
+          <li>
+            <strong>Your sizes and preferences:</strong> sizes you save, and opt-ins for emails or
+            texts (with the date you opted in).
+          </li>
+          <li>
+            <strong>How you use the site:</strong> pairs you view, sizes you pick, searches, and
+            your swipes in the swipe deck (including how long you looked at a card). Before you
+            sign up this is tied to a random ID in a cookie, not to you; when you give us your
+            email it joins your profile. Browsers that send a Global Privacy Control signal
+            aren&rsquo;t tracked this way.
+          </li>
+          <li>
+            <strong>In the store:</strong> if you give staff your phone number or email at the
+            register, the purchase is saved to your profile.
           </li>
           <li>
             <strong>When you contact us or send a sell/trade offer:</strong> your name, email,
@@ -62,9 +77,10 @@ const sections: LegalSection[] = [
     body: (
       <>
         <p>
-          We use only the cookies needed to keep you signed in to your account. We don&rsquo;t
-          use advertising cookies, tracking pixels, or third-party analytics, and we don&rsquo;t
-          follow you around the web.
+          We use first-party cookies to keep you signed in, to remember you after you give us your
+          email, and a random visitor ID so your browsing and swipes can personalize the shop.
+          We don&rsquo;t use advertising cookies, tracking pixels, or third-party analytics, and
+          we don&rsquo;t follow you around the web.
         </p>
         <p>
           Stripe may set its own cookies on its checkout page to process your payment and prevent
@@ -88,6 +104,14 @@ const sections: LegalSection[] = [
           updates, pickup notices, and password resets.
         </li>
         <li>To answer your questions and respond to sell/trade offers.</li>
+        <li>
+          We use your swipes, browsing and purchases to personalize alerts and recommendations
+          (for example, putting pairs in your size first). Everyone sees the same prices.
+        </li>
+        <li>
+          Marketing emails and texts only if you opted in. Every email has an unsubscribe link;
+          reply STOP to any text. We never sell or share our customer list.
+        </li>
         <li>To tell you when a pair you&rsquo;re waiting on comes back in your size.</li>
         <li>
           To send drop alerts and promotions — only if you signed up or bought from us, and you

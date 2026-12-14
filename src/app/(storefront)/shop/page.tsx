@@ -7,6 +7,8 @@ import { ProductGrid } from "@/components/product/product-grid";
 import { ShopToolbar } from "@/components/shop/shop-toolbar";
 import { FilterControls } from "@/components/shop/filter-controls";
 import { cn } from "@/lib/utils";
+import { Search } from "lucide-react";
+import { TrackOnMount } from "@/components/customers/track-on-mount";
 
 export async function generateMetadata({
   searchParams,
@@ -62,6 +64,35 @@ export default async function ShopPage({
             );
           })}
         </nav>
+
+        <form action="/shop" method="get" role="search" className="mt-5 flex max-w-md items-center gap-2">
+          {filters.category && <input type="hidden" name="category" value={filters.category} />}
+          <label htmlFor="shop-q" className="sr-only">
+            Search
+          </label>
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              id="shop-q"
+              name="q"
+              type="search"
+              defaultValue={filters.q ?? ""}
+              maxLength={80}
+              placeholder="Search brand, model, colorway, style code"
+              className="w-full rounded-md border border-input bg-background py-2.5 pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:border-gold focus-visible:outline-none"
+            />
+          </div>
+        </form>
+        {filters.q && (
+          <TrackOnMount
+            type={products.length > 0 ? "search" : "search_no_results"}
+            query={filters.q}
+            results={products.length}
+          />
+        )}
+        {!filters.q && filters.sizes?.length === 1 && (
+          <TrackOnMount type="size_select" size={filters.sizes[0]} />
+        )}
       </header>
 
       <div className="mb-6 border-y border-border/60 py-3">

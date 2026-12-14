@@ -64,6 +64,8 @@ type UnitsRow = {
   order_id: string | null;
   /** Token of the current checkout hold (0013); null when not reserved. */
   hold_id: string | null;
+  /** Who bought it, online or in store (0016). */
+  buyer_id: string | null;
 }
 
 type OrdersRow = {
@@ -217,6 +219,64 @@ type InquiryRow = {
   photos: string[];
 }
 
+// ---- Customers (0016) -------------------------------------------------------
+export type CustomerSourceDb =
+  | "signup"
+  | "checkout"
+  | "hunt_list"
+  | "swipe"
+  | "in_store"
+  | "staff"
+  | "backfill";
+
+export type CustomersRow = {
+  id: string;
+  created_at: string;
+  updated_at: string;
+  user_id: string | null;
+  email: string | null;
+  phone: string | null;
+  full_name: string | null;
+  shoe_sizes: string[];
+  apparel_sizes: string[];
+  email_opt_in: boolean;
+  email_opt_in_at: string | null;
+  sms_opt_in: boolean;
+  sms_opt_in_at: string | null;
+  source: CustomerSourceDb;
+};
+
+export type CustomerConsentRow = {
+  id: number;
+  created_at: string;
+  customer_id: string;
+  channel: "email" | "sms";
+  granted: boolean;
+  actor: string;
+};
+
+export type CustomerEventRow = {
+  id: number;
+  created_at: string;
+  customer_id: string | null;
+  anon_id: string | null;
+  type: string;
+  product_id: string | null;
+  unit_id: string | null;
+  size: string | null;
+  brand: string | null;
+  query: string | null;
+  props: Json;
+};
+
+export type CustomerNoteRow = {
+  id: string;
+  created_at: string;
+  customer_id: string;
+  author_id: string | null;
+  body: string;
+};
+
 /** Public projection of products (live/archived only, no private fields). */
 export type ProductPublicRow = Omit<ProductsRow, "updated_at">;
 
@@ -346,6 +406,36 @@ export type Database = {
         Update: Partial<EmailListMemberRow>;
         Relationships: [];
       };
+      customers: {
+        Row: CustomersRow;
+        Insert: Partial<CustomersRow>;
+        Update: Partial<CustomersRow>;
+        Relationships: [];
+      };
+      customer_consents: {
+        Row: CustomerConsentRow;
+        Insert: Omit<CustomerConsentRow, "id" | "created_at">;
+        Update: Partial<CustomerConsentRow>;
+        Relationships: [];
+      };
+      customer_anon_links: {
+        Row: { anon_id: string; customer_id: string; linked_at: string };
+        Insert: { anon_id: string; customer_id: string; linked_at?: string };
+        Update: Partial<{ anon_id: string; customer_id: string; linked_at: string }>;
+        Relationships: [];
+      };
+      customer_events: {
+        Row: CustomerEventRow;
+        Insert: Partial<Omit<CustomerEventRow, "id">> & Pick<CustomerEventRow, "type">;
+        Update: Partial<CustomerEventRow>;
+        Relationships: [];
+      };
+      customer_notes: {
+        Row: CustomerNoteRow;
+        Insert: Partial<CustomerNoteRow> & Pick<CustomerNoteRow, "customer_id" | "body">;
+        Update: Partial<CustomerNoteRow>;
+        Relationships: [];
+      };
       email_campaigns: {
         Row: EmailCampaignRow;
         Insert: Partial<EmailCampaignRow> & Pick<EmailCampaignRow, "subject" | "body" | "audience">;
@@ -388,6 +478,20 @@ export type Database = {
       release_expired_reservations: {
         Args: Record<string, never>;
         Returns: number;
+      };
+      upsert_customer: {
+        Args: {
+          p_email?: string | null;
+          p_phone?: string | null;
+          p_name?: string | null;
+          p_user_id?: string | null;
+          p_source?: string;
+        };
+        Returns: string | null;
+      };
+      link_anon_to_customer: {
+        Args: { p_anon_id: string; p_customer_id: string };
+        Returns: undefined;
       };
       is_staff: { Args: Record<string, never>; Returns: boolean };
       is_owner: { Args: Record<string, never>; Returns: boolean };

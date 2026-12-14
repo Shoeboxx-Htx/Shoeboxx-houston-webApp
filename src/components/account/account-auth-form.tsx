@@ -61,6 +61,12 @@ export function AccountAuthForm({ redirectTo }: { redirectTo?: string }) {
           placeholder={mode === "signin" ? "Password" : "Choose a password (8+ chars)"}
           className={field}
         />
+        {mode === "signup" && (
+          <label className="flex items-start gap-2 text-left text-xs text-muted-foreground">
+            <input type="checkbox" name="emailOptIn" value="1" className="mt-0.5 accent-[var(--color-gold,#c9a24b)]" />
+            <span>Email me when new pairs land in my size. Unsubscribe anytime.</span>
+          </label>
+        )}
         {state && !state.ok && (
           <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
             {state.message}

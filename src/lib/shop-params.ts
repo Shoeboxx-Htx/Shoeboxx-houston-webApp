@@ -21,6 +21,7 @@ export function parseShopParams(sp: RawSearchParams): ShopFilters {
   const sort = one(sp.sort);
   const min = Number(one(sp.min));
   const max = Number(one(sp.max));
+  const q = one(sp.q)?.trim().slice(0, 80);
 
   return {
     category: CATEGORIES.includes(category as Category)
@@ -32,12 +33,14 @@ export function parseShopParams(sp: RawSearchParams): ShopFilters {
     minPrice: Number.isFinite(min) && min > 0 ? min : undefined,
     maxPrice: Number.isFinite(max) && max > 0 ? max : undefined,
     sort: SORTS.includes(sort as SortKey) ? (sort as SortKey) : "newest",
+    q: q || undefined,
   };
 }
 
 /** Serialize filters back to a querystring (stable, comma-joined, shareable). */
 export function buildShopQuery(f: ShopFilters): string {
   const p = new URLSearchParams();
+  if (f.q) p.set("q", f.q);
   if (f.category) p.set("category", f.category);
   if (f.brands?.length) p.set("brand", f.brands.join(","));
   if (f.sizes?.length) p.set("size", f.sizes.join(","));

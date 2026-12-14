@@ -31,8 +31,10 @@ Sold prices are NEVER shown publicly.
 - `authenticated` is NOT admin — customers sign up publicly. Staff access is
   `profiles.role` owner/staff (`is_staff()` in RLS, `requireAdmin()` in actions).
   `service_role` (bypasses RLS) is used ONLY in the Stripe webhook, checkout
-  reservation, and privileged admin writes, via `src/lib/supabase/admin.ts`
-  (`server-only`). Never send cost_basis to a client.
+  reservation, privileged admin writes, and server-side customer-data writes
+  (identity/events/Hunt List/swipes in `src/lib/customers/*`, always after Zod
+  validation + throttling), via `src/lib/supabase/admin.ts` (`server-only`).
+  Never send cost_basis to a client.
 - Table privileges are explicit (0011) — Supabase no longer auto-grants. Every
   migration that creates a table must `enable row level security`, add
   policies, and `grant` exactly what anon/authenticated need (new tables
@@ -54,6 +56,15 @@ so expiry is enforced inline in `reserve_unit_hold`, not by a timed job).
 `cost_basis`/`sold_price` are column-revoked from `authenticated`; read them via
 `units_financials` (view_financials only). Never `select("*")` from `units`
 with a user client — list columns.
+
+## Customers (0016+)
+`customers` = one person (email and/or E.164 phone, optional login). Shoppers
+are resolved by `currentShopper()` (login → signed `sbx_cid` cookie → anon
+`sbx_aid` cookie link). `identifyShopper()` find-or-creates via
+`upsert_customer` and folds the anon history in. Sales set `units.buyer_id`.
+Opt-ins: only the customer can turn one ON (DB trigger); every change is logged
+in `customer_consents`. Staff need `manage_customers`. Sizes are free text —
+compare with `normalizeSize()` (`src/lib/sizes.ts`).
 
 ## Fulfillment (0015)
 Every order is `fulfillment_method` ship or pickup. Pickup is always offered.

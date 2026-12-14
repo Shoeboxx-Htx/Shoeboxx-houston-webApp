@@ -5,6 +5,8 @@ import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { ActionState } from "@/lib/actions/subscribe";
+import { identifyShopper } from "@/lib/customers/identity";
+import { logCustomerEvent } from "@/lib/customers/events";
 
 const credsSchema = z.object({
   email: z.string().trim().toLowerCase().email("Enter a valid email."),
@@ -59,6 +61,18 @@ export async function customerSignUp(
   const { error: signErr } = await supabase.auth.signInWithPassword({ email, password });
   if (signErr) return { ok: false, message: "Account created — please sign in." };
 
+  // Their customer record (made by the signup trigger) picks up this
+  // browser's history. Opt-in is only ever set from their own unchecked box.
+  try {
+    const customerId = await identifyShopper({ email, source: "signup" });
+    if (customerId && formData.get("emailOptIn") === "1") {
+      await supabase.from("customers").update({ email_opt_in: true }).eq("id", customerId);
+    }
+    await logCustomerEvent({ type: "signup", customerId });
+  } catch {
+    /* profile linking is best-effort */
+  }
+
   redirect(safeDest(parsed.data.redirectTo));
 }
 
@@ -81,6 +95,13 @@ export async function customerSignIn(
     password: parsed.data.password,
   });
   if (error) return { ok: false, message: "Invalid email or password." };
+
+  // Fold this browser's anonymous browsing/swipes into their profile.
+  try {
+    await identifyShopper({ email: parsed.data.email, source: "signup" });
+  } catch {
+    /* best-effort */
+  }
 
   redirect(safeDest(parsed.data.redirectTo));
 }

@@ -15,6 +15,8 @@ import {
   shipToSchema,
   type ShippingQuote,
 } from "@/lib/shipping-rates";
+import { currentShopper, ensureAnonId } from "@/lib/customers/identity";
+import { logCustomerEvent } from "@/lib/customers/events";
 
 export type CheckoutResult =
   | { ok: true; url: string }
@@ -109,6 +111,16 @@ export async function createCheckoutAction(input: CheckoutInput): Promise<Checko
   const {
     data: { user },
   } = await server.auth.getUser();
+
+  // Who's buying (for their profile). Best-effort, never blocks checkout.
+  let anonId: string | null = null;
+  let shopperCustomerId: string | null = null;
+  try {
+    anonId = await ensureAnonId();
+    shopperCustomerId = (await currentShopper()).customerId;
+  } catch {
+    /* profile linking is optional */
+  }
 
   const site = getSiteUrl();
   const heroUrl = resolveImageUrl(product.hero_images?.[0]);
@@ -207,6 +219,7 @@ export async function createCheckoutAction(input: CheckoutInput): Promise<Checko
         product_id: unit.product_id,
         product_slug: product.slug,
         customer_id: user?.id ?? "",
+        anon_id: anonId ?? "",
         hold_id: holdId,
         fulfillment: fulfillment.method,
         ...(shipQuote && fulfillment.method === "ship"
@@ -236,6 +249,16 @@ export async function createCheckoutAction(input: CheckoutInput): Promise<Checko
       await releaseReservation(unitId, holdId);
       return { ok: false, error: "Could not start checkout. Try again." };
     }
+    await logCustomerEvent({
+      type: "checkout_start",
+      customerId: shopperCustomerId,
+      anonId,
+      productId: unit.product_id,
+      unitId,
+      size: unit.size,
+      brand: product.brand,
+      props: { method: fulfillment.method },
+    });
     return { ok: true, url: session.url };
   } catch (err) {
     console.error("[checkout] session create failed:", err);

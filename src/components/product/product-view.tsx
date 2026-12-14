@@ -21,6 +21,7 @@ import {
 } from "@/lib/domain/product";
 import { CONDITION_META } from "@/lib/constants";
 import { DeliveryPicker, type Delivery } from "@/components/product/delivery-picker";
+import { track } from "@/lib/track";
 
 export function ProductView({ product }: { product: ProductWithUnits }) {
   const options = useMemo(() => unitOptions(product), [product]);
@@ -125,6 +126,7 @@ export function ProductView({ product }: { product: ProductWithUnits }) {
                 selected={opt.unitId === selectedId}
                 onSelect={() => {
                   setSelectedId(opt.unitId);
+                  track({ type: "size_select", productId: product.id, unitId: opt.unitId, size: opt.size, brand: product.brand });
                   // Rates depend on the pair (signature over the threshold).
                   setDelivery((d) => (d.method === "ship" ? { method: "ship", to: null, quote: null } : d));
                 }}
