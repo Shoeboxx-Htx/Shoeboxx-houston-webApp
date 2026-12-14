@@ -187,6 +187,8 @@ const productPatchSchema = z.object({
   category: z.enum(CATEGORIES),
   style_code: z.string().trim().nullable().optional(),
   retail_price: z.coerce.number().positive().nullable().optional(),
+  comeback_price_new: z.coerce.number().positive().nullable().optional(),
+  comeback_price_used: z.coerce.number().positive().nullable().optional(),
   description: z.string().trim().max(4000).nullable().optional(),
   tags: z.array(z.string()).optional(),
   hero_images: z.array(z.string()).optional(),
@@ -209,6 +211,8 @@ export async function updateProduct(
       colorway: parsed.data.colorway ?? null,
       style_code: parsed.data.style_code ?? null,
       retail_price: parsed.data.retail_price ?? null,
+      comeback_price_new: parsed.data.comeback_price_new ?? null,
+      comeback_price_used: parsed.data.comeback_price_used ?? null,
       description: parsed.data.description ?? null,
     })
     .eq("id", parsedId.data);

@@ -114,6 +114,12 @@ function ProductDetails({ product, readOnly }: { product: Product; readOnly: boo
   const [retailPrice, setRetailPrice] = useState(
     product.retail_price != null ? String(product.retail_price) : "",
   );
+  const [comebackNew, setComebackNew] = useState(
+    product.comeback_price_new != null ? String(product.comeback_price_new) : "",
+  );
+  const [comebackUsed, setComebackUsed] = useState(
+    product.comeback_price_used != null ? String(product.comeback_price_used) : "",
+  );
   const [description, setDescription] = useState(product.description ?? "");
   const [tags, setTags] = useState((product.tags ?? []).join(", "));
   const [heroImages, setHeroImages] = useState<string[]>(product.hero_images ?? []);
@@ -127,6 +133,8 @@ function ProductDetails({ product, readOnly }: { product: Product; readOnly: boo
         category,
         style_code: styleCode || null,
         retail_price: retailPrice || null,
+        comeback_price_new: comebackNew || null,
+        comeback_price_used: comebackUsed || null,
         description: description || null,
         tags: tags.split(",").map((t) => t.trim()).filter(Boolean),
         hero_images: heroImages,
@@ -168,7 +176,19 @@ function ProductDetails({ product, readOnly }: { product: Product; readOnly: boo
           <label className={labelCls}>Retail price</label>
           <input type="number" value={retailPrice} onChange={(e) => setRetailPrice(e.target.value)} className={cn(field, "tabular-nums")} />
         </div>
+        <div>
+          <label className={labelCls}>Comeback price, new</label>
+          <input type="number" value={comebackNew} onChange={(e) => setComebackNew(e.target.value)} placeholder="from retail" className={cn(field, "tabular-nums")} />
+        </div>
+        <div>
+          <label className={labelCls}>Comeback price, used</label>
+          <input type="number" value={comebackUsed} onChange={(e) => setComebackUsed(e.target.value)} placeholder="from new" className={cn(field, "tabular-nums")} />
+        </div>
       </div>
+      <p className="-mt-2 text-xs text-muted-foreground">
+        Comeback prices are what you&rsquo;d list this style at if it came back. Swipe-deck cards for sold styles show
+        them (never the price it sold for). Blank = estimated from retail.
+      </p>
       <div>
         <label className={labelCls}>Description</label>
         <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} className={field} />

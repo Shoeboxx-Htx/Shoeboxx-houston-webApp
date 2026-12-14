@@ -39,6 +39,7 @@ const NAV: NavItem[] = [
   },
   { label: "Drops", href: "/drops", match: (p) => p.startsWith("/drops") },
   { label: "Deals", href: "/deals", match: (p) => p.startsWith("/deals") },
+  { label: "Swipe", href: "/swipe", match: (p) => p.startsWith("/swipe") },
   {
     label: "Sell",
     mobileLabel: "Sell to us — we buy anything",
