@@ -1,13 +1,10 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/constants", async (orig) => {
-  const real = await orig<typeof import("@/lib/constants")>();
-  return {
-    ...real,
-    STORE: { ...real.STORE, street1: "1 Test St", zip: "77002" },
-    storeAddressKnown: () => true,
-  };
+// Ship-from address comes from the owner's Shop settings (0020).
+vi.mock("@/lib/shop-settings", async () => {
+  const { DEFAULT_SHOP } = await import("@/lib/shop");
+  return { getShopSettings: async () => ({ ...DEFAULT_SHOP, street1: "1 Test St", zip: "77002" }) };
 });
 
 import { getShippingQuotes, pickPerSpeed, shipToSchema } from "@/lib/shipping-rates";

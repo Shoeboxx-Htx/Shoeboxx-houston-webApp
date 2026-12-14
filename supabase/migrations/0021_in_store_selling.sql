@@ -316,7 +316,7 @@ begin
   if v_unit is not null then
     update units
        set status = 'available', sale_channel = null, sold_price = null,
-           sold_price_estimated = false, sold_at = null
+           sold_price_estimated = false, sold_at = null, buyer_id = null
      where id = v_unit and status = 'sold' and sale_channel = 'in_store';
   end if;
   return true;
