@@ -3,7 +3,9 @@
 import { useState, useTransition } from "react";
 import { Store, Truck, PenLine } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { STORE, THREE_DS_THRESHOLD_USD, storeAddressLine } from "@/lib/constants";
+import { THREE_DS_THRESHOLD_USD } from "@/lib/constants";
+import { shopAddressLine } from "@/lib/shop";
+import { useShop } from "@/components/shop-provider";
 import { getShippingQuotesAction } from "@/lib/actions/shipping";
 import type { ShipTo, ShippingQuote } from "@/lib/shipping-rates";
 
@@ -50,7 +52,8 @@ export function DeliveryPicker({
   const [testRates, setTestRates] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
-  const address = storeAddressLine();
+  const shop = useShop();
+  const address = shopAddressLine(shop);
 
   const set = (k: keyof ShipTo) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({ ...f, [k]: k === "state" ? e.target.value.toUpperCase().slice(0, 2) : e.target.value }));
@@ -100,8 +103,8 @@ export function DeliveryPicker({
               <span className="text-sm text-muted-foreground">Free</span>
             </span>
             <span className="mt-0.5 block text-sm text-muted-foreground">
-              {STORE.pickupPromise} — no waiting on a carrier.
-              {address ? ` ${address}.` : ` ${STORE.city}, ${STORE.state}.`}
+              {shop.pickupPromise} — no waiting on a carrier.
+              {address ? ` ${address}.` : ` ${shop.city}, ${shop.state}.`}
             </span>
             <span className="mt-0.5 block text-xs text-muted-foreground">
               Bring a photo ID that matches the card you pay with.

@@ -7,9 +7,10 @@ import { ProductRail } from "@/components/product/product-grid";
 import { DropAlertForm } from "@/components/storefront/drop-alert-form";
 import { LaceDivider } from "@/components/brand/lace";
 import { Reveal } from "@/components/motion/reveal";
-import { BRAND } from "@/lib/constants";
+import { getShopSettings } from "@/lib/shop-settings";
 
 export default async function HomePage() {
+  const shop = await getShopSettings();
   const [freshIn, heat] = await Promise.all([getFreshIn(8), getFeatured(8)]);
 
   return (
@@ -20,7 +21,7 @@ export default async function HomePage() {
         <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-2 lg:gap-12 lg:px-8 lg:py-24">
           <div className="order-2 lg:order-1">
             <p className="font-display text-xs uppercase tracking-[0.35em] text-gold">
-              {BRAND.city} · Est. Shoeboxx
+              {shop.cityLabel} · Est. {shop.shortName}
             </p>
             <h1 className="mt-4 font-display text-5xl uppercase leading-[0.9] text-foreground sm:text-6xl lg:text-7xl">
               Authentic heat.
@@ -53,7 +54,7 @@ export default async function HomePage() {
             <div className="relative mx-auto aspect-square w-full max-w-md overflow-hidden rounded-2xl border border-gold/20 shadow-2xl">
               <Image
                 src="/brand/logo-gold.jpg"
-                alt={`${BRAND.name} logo on a sneaker collage`}
+                alt={`${shop.name} logo on a sneaker collage`}
                 fill
                 priority
                 sizes="(max-width: 1024px) 90vw, 460px"
@@ -134,12 +135,12 @@ export default async function HomePage() {
               <p className="mt-3 text-xs text-muted-foreground">
                 Or follow{" "}
                 <Link
-                  href={BRAND.instagram}
+                  href={(shop.instagramUrl ?? "/contact")}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 text-gold hover:underline"
                 >
-                  <InstagramGlyph className="size-3" /> {BRAND.instagramHandle}
+                  <InstagramGlyph className="size-3" /> {(shop.instagramHandle ?? "Instagram")}
                 </Link>
               </p>
             </div>

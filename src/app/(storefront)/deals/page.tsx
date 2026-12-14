@@ -4,7 +4,7 @@ import { getActiveDeals } from "@/lib/queries/deals";
 import { ProductImage } from "@/components/product/product-image";
 import { Price } from "@/components/product/price";
 import { Stagger, StaggerItem } from "@/components/motion/reveal";
-import { BRAND } from "@/lib/constants";
+import { getShopSettings } from "@/lib/shop-settings";
 
 export const revalidate = 60;
 export const metadata: Metadata = {
@@ -13,6 +13,7 @@ export const metadata: Metadata = {
 };
 
 export default async function DealsPage() {
+  const shop = await getShopSettings();
   const deals = await getActiveDeals();
 
   return (
@@ -26,8 +27,8 @@ export default async function DealsPage() {
         </h1>
         <p className="mt-4 text-muted-foreground">
           Quick-sale pairs, refreshed often. First come, first served — DM{" "}
-          <Link href={BRAND.instagram} target="_blank" rel="noopener noreferrer" className="text-gold hover:underline">
-            {BRAND.instagramHandle}
+          <Link href={(shop.instagramUrl ?? "/contact")} target="_blank" rel="noopener noreferrer" className="text-gold hover:underline">
+            {(shop.instagramHandle ?? "Instagram")}
           </Link>{" "}
           to claim.
         </p>

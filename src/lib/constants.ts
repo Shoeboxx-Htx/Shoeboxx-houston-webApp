@@ -191,9 +191,10 @@ export const LEGAL = {
   governingCounty: "Harris County",
 } as const;
 
-/** MUST match the CHECK constraint on orders.fulfillment_status (0008, 0015). */
+/** MUST match the CHECK constraint on orders.fulfillment_status (0008, 0015, 0022). */
 export const FULFILLMENT_STATUSES = [
   "unfulfilled",
+  "packed",
   "shipped",
   "delivered",
   "ready_for_pickup",
@@ -202,21 +203,27 @@ export const FULFILLMENT_STATUSES = [
 export type FulfillmentStatus = (typeof FULFILLMENT_STATUSES)[number];
 
 export const FULFILLMENT_LABELS: Record<FulfillmentStatus, string> = {
-  unfulfilled: "To ship",
+  unfulfilled: "New",
+  packed: "Packed",
   shipped: "Shipped",
   delivered: "Delivered",
   ready_for_pickup: "Ready for pickup",
   picked_up: "Picked up",
 };
 
-/** How an online order reaches the buyer. MUST match orders.fulfillment_method (0015). */
-export const FULFILLMENT_METHODS = ["ship", "pickup"] as const;
+/**
+ * How an order reaches the buyer. MUST match orders.fulfillment_method
+ * (0015, 0021). in_store = paid at the counter by scanning a QR (handed over
+ * on payment).
+ */
+export const FULFILLMENT_METHODS = ["ship", "pickup", "in_store"] as const;
 export type FulfillmentMethod = (typeof FULFILLMENT_METHODS)[number];
 
 /**
- * The store, for in-store pickup and as the ship-from address for live rates.
- * ⚠️ OWNER TO CONFIRM: street address, hours and the pickup promise. Pickup is
- * always offered and is pitched as the fastest way to get the pair.
+ * DEFAULTS ONLY. The live values are the owner's Shop settings
+ * (/admin/settings, table shop_settings — 0020), read with getShopSettings()
+ * on the server or useShop() in client components. These are used only until
+ * that row exists. Don't read STORE/BRAND directly in new code.
  */
 export const STORE = {
   name: "Shoeboxx Houston",

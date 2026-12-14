@@ -7,7 +7,7 @@ export interface MyOrder {
   amount: number | null;
   paymentStatus: string | null;
   fulfillmentStatus: FulfillmentStatus;
-  fulfillmentMethod: "ship" | "pickup";
+  fulfillmentMethod: "ship" | "pickup" | "in_store";
   carrier: string | null;
   trackingNumber: string | null;
   shippedAt: string | null;

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { CONDITION_GRADES, CONDITION_META, BRAND } from "@/lib/constants";
+import { getShopSettings } from "@/lib/shop-settings";
+import { CONDITION_GRADES, CONDITION_META } from "@/lib/constants";
 import { ConditionBadge } from "@/components/product/condition-badge";
 import { LaceDivider } from "@/components/brand/lace";
 
@@ -11,13 +12,14 @@ export const metadata: Metadata = {
     "Shoeboxx Houston — a single-location boutique for premium sneakers and designer apparel. Every used pair inspected, graded, and photographed.",
 };
 
-export default function AboutPage() {
+export default async function AboutPage() {
+  const shop = await getShopSettings();
   return (
     <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-8">
       <div className="grid items-center gap-10 lg:grid-cols-2">
         <div>
           <p className="font-display text-xs uppercase tracking-[0.3em] text-gold">
-            {BRAND.city}
+            {shop.cityLabel}
           </p>
           <h1 className="mt-3 font-display text-4xl uppercase leading-none text-foreground sm:text-5xl">
             The shop
@@ -41,7 +43,7 @@ export default function AboutPage() {
         <div className="relative aspect-square w-full overflow-hidden rounded-2xl border border-gold/20 shadow-2xl">
           <Image
             src="/brand/logo-gold.jpg"
-            alt={`${BRAND.name} on a sneaker collage`}
+            alt={`${shop.name} on a sneaker collage`}
             fill
             sizes="(max-width: 1024px) 90vw, 460px"
             className="scale-[1.02] object-cover object-center"

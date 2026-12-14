@@ -3,7 +3,8 @@ import Link from "next/link";
 import { Mail, MapPin, Clock } from "lucide-react";
 import { InquiryForm } from "@/components/storefront/inquiry-form";
 import { InstagramGlyph } from "@/components/brand/icons";
-import { BRAND } from "@/lib/constants";
+import { getShopSettings } from "@/lib/shop-settings";
+import { shopAddressLine } from "@/lib/shop";
 
 export const metadata: Metadata = {
   title: "Contact",
@@ -11,7 +12,9 @@ export const metadata: Metadata = {
     "Get in touch with Shoeboxx Houston. Questions on a pair, store visits, or anything else — we reply fast.",
 };
 
-export default function ContactPage() {
+export default async function ContactPage() {
+  const shop = await getShopSettings();
+  const address = shopAddressLine(shop);
   return (
     <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-8">
       <header className="max-w-2xl">
@@ -27,28 +30,40 @@ export default function ContactPage() {
       <div className="mt-10 grid gap-10 lg:grid-cols-[1fr_1.3fr]">
         <div className="space-y-6">
           <InfoRow icon={MapPin} title="Location">
-            {BRAND.city}
-            <br />
-            <span className="text-muted-foreground">
-              Visits by appointment — message us for the address.
-            </span>
+            {address ?? shop.cityLabel}
+            {shop.phone && (
+              <>
+                <br />
+                <a href={`tel:${shop.phone}`} className="hover:text-gold">
+                  {shop.phone}
+                </a>
+              </>
+            )}
+            {!address && (
+              <>
+                <br />
+                <span className="text-muted-foreground">
+                  Visits by appointment — message us for the address.
+                </span>
+              </>
+            )}
           </InfoRow>
           <InfoRow icon={Clock} title="Hours">
-            Message us for current hours — we move with the drops.
+            {shop.hours || "Message us for current hours — we move with the drops."}
           </InfoRow>
           <InfoRow icon={Mail} title="Email">
-            <a href={`mailto:${BRAND.email}`} className="hover:text-gold">
-              {BRAND.email}
+            <a href={`mailto:${shop.email}`} className="hover:text-gold">
+              {shop.email}
             </a>
           </InfoRow>
           <InfoRow icon={InstagramGlyph} title="Instagram">
             <Link
-              href={BRAND.instagram}
+              href={(shop.instagramUrl ?? "/contact")}
               target="_blank"
               rel="noopener noreferrer"
               className="hover:text-gold"
             >
-              {BRAND.instagramHandle}
+              {(shop.instagramHandle ?? "Instagram")}
             </Link>
           </InfoRow>
         </div>

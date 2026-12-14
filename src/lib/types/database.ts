@@ -18,12 +18,13 @@ export type ConditionGrade = "DS" | "VNDS" | "9/10" | "8/10";
 /** text + CHECK constraint in 0008/0015 (not a Postgres enum). */
 export type FulfillmentStatus =
   | "unfulfilled"
+  | "packed"
   | "shipped"
   | "delivered"
   | "ready_for_pickup"
   | "picked_up";
 /** text + CHECK constraint in 0015. */
-export type FulfillmentMethod = "ship" | "pickup";
+export type FulfillmentMethod = "ship" | "pickup" | "in_store";
 
 type ProductsRow = {
   id: string;
@@ -71,6 +72,10 @@ type UnitsRow = {
   buyer_id: string | null;
   /** Hunt List early-access window end (0018); hidden from the public until then. */
   early_access_until: string | null;
+  /** Short code printed under the unit's QR label (0021). */
+  label_code: string;
+  /** Shelf / bin (0021). */
+  location: string | null;
 }
 
 type OrdersRow = {
@@ -119,7 +124,140 @@ type OrdersRow = {
   pickup_id_name: string | null;
   pickup_id_matches: boolean | null;
   pickup_note: string | null;
+  // Order queue + labels (0022).
+  packed_at: string | null;
+  pickup_token: string | null;
+  label_url: string | null;
+  label_cost: number | null;
+  label_carrier: string | null;
+  label_service: string | null;
+  label_signature: boolean | null;
+  shippo_transaction_id: string | null;
+  label_purchased_at: string | null;
+  label_purchased_by: string | null;
 }
+
+/** Single row (id = 1): the shop's settings (0020). */
+export type ShopSettingsRow = {
+  id: number;
+  updated_at: string;
+  updated_by: string | null;
+  name: string;
+  short_name: string;
+  tagline: string | null;
+  city_label: string;
+  email: string | null;
+  phone: string | null;
+  instagram_url: string | null;
+  instagram_handle: string | null;
+  logo_url: string | null;
+  street1: string;
+  street2: string;
+  city: string;
+  state: string;
+  zip: string;
+  country: string;
+  hours: string;
+  timezone: string;
+  pickup_promise: string;
+  pickup_hold_days: number;
+  sales_tax_rate: number;
+  holds_enabled: boolean;
+  hold_deposit_usd: number;
+  hold_hours: number;
+};
+
+/** UPC/EAN/GTIN-14 -> product (+ size) (0021). */
+export type ProductGtinRow = {
+  gtin: string;
+  product_id: string;
+  size: string | null;
+  created_at: string;
+  created_by: string | null;
+};
+
+export type InStoreMethod = "qr_checkout" | "tap" | "cash";
+
+/** Every in-store sale (0021). Staff with mark_sold / view_financials. */
+export type InStoreSaleRow = {
+  id: string;
+  created_at: string;
+  business_date: string;
+  unit_id: string | null;
+  product_id: string | null;
+  method: InStoreMethod;
+  price: number;
+  price_estimated: boolean;
+  tax_amount: number;
+  deposit_applied: number;
+  total: number;
+  stripe_payment_intent: string | null;
+  reference: string | null;
+  order_id: string | null;
+  customer_id: string | null;
+  receipt_phone: string | null;
+  receipt_email: string | null;
+  receipt_sent_at: string | null;
+  staff_id: string | null;
+  hold_id: string | null;
+  voided_at: string | null;
+  voided_by: string | null;
+  void_reason: string | null;
+};
+
+/** The daily register check (0021). */
+export type RegisterCloseoutRow = {
+  business_date: string;
+  created_at: string;
+  updated_at: string;
+  opening_float: number;
+  cash_sales: number;
+  expected_cash: number;
+  counted_cash: number | null;
+  card_sales: number;
+  stripe_charges_total: number | null;
+  unmatched: Json | null;
+  notes: string | null;
+  closed_by: string | null;
+  closed_at: string | null;
+};
+
+/** A staff device subscribed to Web Push order alerts (0022). */
+export type PushSubscriptionRow = {
+  id: string;
+  created_at: string;
+  user_id: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  user_agent: string | null;
+  last_used_at: string | null;
+};
+
+export type UnitHoldStatus = "active" | "completed" | "expired" | "canceled" | "refunded";
+
+/** A paid hold: deposit paid to hold a pair for pickup (0022). */
+export type UnitHoldRow = {
+  id: string;
+  created_at: string;
+  unit_id: string | null;
+  product_id: string | null;
+  customer_id: string | null;
+  customer_email: string | null;
+  customer_name: string | null;
+  customer_phone: string | null;
+  deposit: number;
+  price_at_hold: number;
+  stripe_session_id: string | null;
+  stripe_payment_intent: string | null;
+  hold_id: string | null;
+  pickup_at: string | null;
+  expires_at: string;
+  status: UnitHoldStatus;
+  completed_at: string | null;
+  sale_id: string | null;
+  staff_note: string | null;
+};
 
 export type ReleaseStatus = "upcoming" | "open" | "closed";
 
@@ -525,6 +663,42 @@ export type Database = {
         Update: Partial<CustomerNoteRow>;
         Relationships: [];
       };
+      shop_settings: {
+        Row: ShopSettingsRow;
+        Insert: Partial<ShopSettingsRow>;
+        Update: Partial<ShopSettingsRow>;
+        Relationships: [];
+      };
+      product_gtins: {
+        Row: ProductGtinRow;
+        Insert: Partial<ProductGtinRow> & Pick<ProductGtinRow, "gtin" | "product_id">;
+        Update: Partial<ProductGtinRow>;
+        Relationships: [];
+      };
+      in_store_sales: {
+        Row: InStoreSaleRow;
+        Insert: Partial<InStoreSaleRow> & Pick<InStoreSaleRow, "method" | "price" | "total">;
+        Update: Partial<InStoreSaleRow>;
+        Relationships: [];
+      };
+      register_closeouts: {
+        Row: RegisterCloseoutRow;
+        Insert: Partial<RegisterCloseoutRow> & Pick<RegisterCloseoutRow, "business_date">;
+        Update: Partial<RegisterCloseoutRow>;
+        Relationships: [];
+      };
+      push_subscriptions: {
+        Row: PushSubscriptionRow;
+        Insert: Partial<PushSubscriptionRow> & Pick<PushSubscriptionRow, "user_id" | "endpoint" | "p256dh" | "auth">;
+        Update: Partial<PushSubscriptionRow>;
+        Relationships: [];
+      };
+      unit_holds: {
+        Row: UnitHoldRow;
+        Insert: Partial<UnitHoldRow> & Pick<UnitHoldRow, "deposit" | "price_at_hold" | "expires_at">;
+        Update: Partial<UnitHoldRow>;
+        Relationships: [];
+      };
       email_campaigns: {
         Row: EmailCampaignRow;
         Insert: Partial<EmailCampaignRow> & Pick<EmailCampaignRow, "subject" | "body" | "audience">;
@@ -537,6 +711,7 @@ export type Database = {
       units_public: { Row: UnitPublicRow; Relationships: [] };
       units_financials: { Row: UnitFinancialsRow; Relationships: [] };
       customer_summary: { Row: CustomerSummaryRow; Relationships: [] };
+      shop_settings_public: { Row: Omit<ShopSettingsRow, "updated_by">; Relationships: [] };
       releases_public: { Row: Omit<ReleaseRow, "updated_at">; Relationships: [] };
       deals_public: { Row: Omit<DealRow, "active">; Relationships: [] };
     };
@@ -583,6 +758,29 @@ export type Database = {
         Args: { p_anon_id: string; p_customer_id: string };
         Returns: undefined;
       };
+      record_in_store_sale: {
+        Args: {
+          p_unit_id: string;
+          p_method: InStoreMethod;
+          p_price?: number | null;
+          p_tax?: number;
+          p_reference?: string | null;
+          p_customer_id?: string | null;
+          p_receipt_phone?: string | null;
+          p_receipt_email?: string | null;
+          p_override_online_hold?: boolean;
+          p_hold_id?: string | null;
+          p_deposit_applied?: number;
+          p_order_id?: string | null;
+          p_payment_intent?: string | null;
+        };
+        Returns: string | null;
+      };
+      void_in_store_sale: { Args: { p_sale_id: string; p_reason: string }; Returns: boolean };
+      reserve_unit_hold_instore: { Args: { p_unit_id: string; p_minutes?: number }; Returns: string | null };
+      extend_unit_hold: { Args: { p_unit_id: string; p_hold_id: string; p_until: string }; Returns: boolean };
+      release_paid_hold: { Args: { p_hold_row: string }; Returns: boolean };
+      shop_business_date: { Args: { p_at?: string }; Returns: string };
       is_staff: { Args: Record<string, never>; Returns: boolean };
       is_owner: { Args: Record<string, never>; Returns: boolean };
       has_perm: { Args: { p: string }; Returns: boolean };

@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Anton, Hanken_Grotesk, Geist_Mono } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
 import { getSiteUrl } from "@/lib/env";
+import { getShopSettings } from "@/lib/shop-settings";
+import { ShopProvider } from "@/components/shop-provider";
 import "./globals.css";
 
 // Heavy condensed display — echoes the blocky "BOXX" logotype
@@ -25,33 +27,40 @@ const geistMono = Geist_Mono({
   display: "swap",
 });
 
-export const metadata: Metadata = {
-  metadataBase: new URL(getSiteUrl()),
-  title: {
-    default: "Shoeboxx Houston — Sneakers & Designer, Curated",
-    template: "%s · Shoeboxx Houston",
-  },
-  description:
-    "Houston's home for premium sneakers and designer apparel — new and certified pre-owned, one pair at a time. Every used pair inspected, graded, and photographed.",
-  openGraph: {
-    type: "website",
-    siteName: "Shoeboxx Houston",
-    locale: "en_US",
-  },
-  twitter: { card: "summary_large_image" },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const shop = await getShopSettings();
+  return {
+    metadataBase: new URL(getSiteUrl()),
+    title: {
+      default: `${shop.name} — Sneakers & Designer, Curated`,
+      template: `%s · ${shop.name}`,
+    },
+    description:
+      shop.tagline ??
+      `${shop.cityLabel}'s home for premium sneakers and designer apparel — new and certified pre-owned, one pair at a time. Every used pair inspected, graded, and photographed.`,
+    openGraph: {
+      type: "website",
+      siteName: shop.name,
+      locale: "en_US",
+    },
+    twitter: { card: "summary_large_image" },
+  };
+}
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  const shop = await getShopSettings();
   return (
     <html
       lang="en"
       className={`${anton.variable} ${hanken.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full">
-        {children}
-        <Toaster />
+        <ShopProvider value={shop}>
+          {children}
+          <Toaster />
+        </ShopProvider>
       </body>
     </html>
   );
