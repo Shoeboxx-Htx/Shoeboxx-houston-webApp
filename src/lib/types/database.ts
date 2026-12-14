@@ -73,6 +73,8 @@ type UnitsRow = {
   buyer_id: string | null;
   /** Hunt List early-access window end (0018); hidden from the public until then. */
   early_access_until: string | null;
+  /** Owner-entered resale market comp (0032). */
+  market_comp: number | null;
 }
 
 type OrdersRow = {

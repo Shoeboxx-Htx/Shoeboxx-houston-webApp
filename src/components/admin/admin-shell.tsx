@@ -22,6 +22,7 @@ import {
   Layers,
   Wallet,
   Repeat,
+  TrendingDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Wordmark } from "@/components/brand/wordmark";
@@ -46,6 +47,7 @@ const NAV: NavDef[] = [
   { label: "Deals", href: "/admin/deals", icon: Tag, perm: "manage_deals" },
   { label: "Email", href: "/admin/email", icon: Mail, perm: "manage_email" },
   { label: "Analytics", href: "/admin/analytics", icon: BarChart3, perm: "view_financials" },
+  { label: "Pricing", href: "/admin/pricing", icon: TrendingDown, perm: "view_financials" },
   { label: "Hunt List", href: "/admin/waitlist", icon: ClipboardList, perm: "manage_orders" },
   { label: "Customers", href: "/admin/customers", icon: Contact, perm: "manage_customers" },
   { label: "Swipes", href: "/admin/swipes", icon: Layers, perm: "manage_customers" },

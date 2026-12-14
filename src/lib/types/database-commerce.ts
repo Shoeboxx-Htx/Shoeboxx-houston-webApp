@@ -54,7 +54,59 @@ export type TradeInRow = {
   unit_id: string | null;
 };
 
+export type UnitPriceChangeRow = {
+  id: number;
+  created_at: string;
+  unit_id: string;
+  old_price: number;
+  new_price: number;
+  changed_by: string | null;
+  source: "manual" | "markdown" | "ai" | "import";
+};
+
+export type PricingSuggestionRow = {
+  id: string;
+  created_at: string;
+  kind: "listing" | "markdown" | "trade_in" | "label";
+  unit_id: string | null;
+  product_id: string | null;
+  trade_in_id: string | null;
+  input: Json;
+  output: Json;
+  model: string;
+  created_by: string | null;
+  applied: boolean;
+  applied_at: string | null;
+};
+
+export type MarkdownReviewRow = {
+  id: string;
+  created_at: string;
+  week_of: string;
+  summary: string | null;
+  items: Json;
+  model: string;
+};
+
 export type CommerceTables = {
+  unit_price_changes: {
+    Row: UnitPriceChangeRow;
+    Insert: Partial<UnitPriceChangeRow> & Pick<UnitPriceChangeRow, "unit_id" | "old_price" | "new_price">;
+    Update: Partial<UnitPriceChangeRow>;
+    Relationships: [];
+  };
+  pricing_suggestions: {
+    Row: PricingSuggestionRow;
+    Insert: Partial<PricingSuggestionRow> & Pick<PricingSuggestionRow, "kind" | "model">;
+    Update: Partial<PricingSuggestionRow>;
+    Relationships: [];
+  };
+  markdown_reviews: {
+    Row: MarkdownReviewRow;
+    Insert: Partial<MarkdownReviewRow> & Pick<MarkdownReviewRow, "week_of" | "model">;
+    Update: Partial<MarkdownReviewRow>;
+    Relationships: [];
+  };
   credit_ledger: {
     Row: CreditLedgerRow;
     Insert: Partial<CreditLedgerRow> & Pick<CreditLedgerRow, "customer_id" | "amount_cents" | "reason">;
@@ -123,4 +175,8 @@ export type CommerceFunctions = {
   };
   cancel_trade_in: { Args: { p_trade_in_id: string }; Returns: string };
   expire_trade_offers: { Args: Record<string, never>; Returns: number };
+  set_unit_price: {
+    Args: { p_unit_id: string; p_price: number; p_source: string; p_staff_id: string | null };
+    Returns: boolean;
+  };
 };
