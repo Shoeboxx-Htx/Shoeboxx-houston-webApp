@@ -55,6 +55,12 @@ so expiry is enforced inline in `reserve_unit_hold`, not by a timed job).
 `units_financials` (view_financials only). Never `select("*")` from `units`
 with a user client — list columns.
 
+## Fulfillment (0015)
+Every order is `fulfillment_method` ship or pickup. Pickup is always offered.
+Shipping quotes come from `src/lib/shipping-rates.ts` and are re-quoted
+server-side in checkout (never trust a client price). `picked_up` requires a
+logged ID check (`orders_pickup_needs_id_check`).
+
 ## Conventions
 - TS strict, no `any`. Zod-validate every server action + the webhook payload.
 - Enums live in `src/lib/constants.ts` and MUST match the Postgres enums.

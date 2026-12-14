@@ -63,6 +63,7 @@ export async function createPreorderCheckoutAction(input: {
           price_data: {
             currency: "usd",
             unit_amount: Math.round(Number(release.price) * 100),
+            ...(protection.automaticTax ? { tax_behavior: "exclusive" as const } : {}),
             product_data: { name: `PRE-ORDER · ${title}`, description: `Size ${size} · in-store pickup` },
           },
         },

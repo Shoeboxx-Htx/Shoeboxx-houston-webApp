@@ -26,6 +26,8 @@ export async function protectedCheckoutParams(opts: {
     | "custom_text"
   >;
   evidenceMetadata: Record<string, string>;
+  /** Stripe Tax is on: prices and shipping need a tax behavior. */
+  automaticTax: boolean;
 }> {
   const flags = getCheckoutFlags();
   const site = getSiteUrl();
@@ -63,5 +65,6 @@ export async function protectedCheckoutParams(opts: {
       ...(ip ? { client_ip: ip.slice(0, 100) } : {}),
       ...(userAgent ? { user_agent: userAgent } : {}),
     },
+    automaticTax: flags.automaticTax,
   };
 }

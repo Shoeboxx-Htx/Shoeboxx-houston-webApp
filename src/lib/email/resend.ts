@@ -1,7 +1,7 @@
 import "server-only";
 import { Resend } from "resend";
 import { getResendEnv } from "@/lib/env";
-import { BRAND } from "@/lib/constants";
+import { BRAND, STORE, storeAddressLine } from "@/lib/constants";
 import { unsubscribeOneClickUrl, unsubscribePageUrl } from "@/lib/email/unsubscribe";
 
 function tryGetResend(): { resend: Resend; from: string } | null {
@@ -24,6 +24,8 @@ export interface OrderConfirmation {
   conditionGrade: string;
   amount: number;
   orderId: string;
+  /** Pickup orders get pickup instructions instead of shipping copy. */
+  fulfillment?: "ship" | "pickup";
 }
 
 /** Send an order confirmation. Never throws — returns whether it sent. */
@@ -165,9 +167,56 @@ function confirmationHtml(o: OrderConfirmation) {
       <tr><td style="padding:6px 0;color:#9a9a9a;">Total</td><td style="padding:6px 0;text-align:right;color:#c9a24b;font-weight:700;">${usd(o.amount)}</td></tr>
       <tr><td style="padding:6px 0;color:#9a9a9a;">Order</td><td style="padding:6px 0;text-align:right;font-family:monospace;font-size:12px;">${o.orderId}</td></tr>
     </table>
-    <p style="color:#c9c9c9;line-height:1.6;margin-top:16px;">We'll follow up with shipping details shortly. Questions? Just reply or hit us on Instagram.</p>
+    ${
+      o.fulfillment === "pickup"
+        ? pickupCopy("We'll email you the moment it's ready to pick up.")
+        : `<p style="color:#c9c9c9;line-height:1.6;margin-top:16px;">We'll follow up with shipping details shortly. Questions? Just reply or hit us on Instagram.</p>`
+    }
     <p style="color:#8a8a8a;font-size:12px;line-height:1.6;margin-top:16px;text-transform:uppercase;letter-spacing:1px;">All sales are final — no refunds or returns.</p>
   `);
+}
+
+/** Pickup instructions shared by the confirmation and "ready" emails. */
+function pickupCopy(lead: string) {
+  const address = storeAddressLine();
+  return `
+    <p style="color:#c9c9c9;line-height:1.6;margin-top:16px;">${lead}</p>
+    <p style="color:#f5f3ef;line-height:1.6;margin-top:8px;"><b>Pickup:</b> ${escapeHtml(address ?? `${STORE.name}, ${STORE.city}, ${STORE.state}`)}${STORE.hours ? `<br/><span style="color:#9a9a9a;">${escapeHtml(STORE.hours)}</span>` : ""}</p>
+    <p style="color:#c9a24b;line-height:1.6;margin-top:8px;font-weight:700;">Bring a photo ID that matches the name on the card you paid with — we can't hand it over without one.</p>`;
+}
+
+export interface PickupReady {
+  to: string;
+  name: string | null;
+  productTitle: string;
+  size: string | null;
+  orderId: string;
+}
+
+/** "Your pair is ready for pickup." Never throws — returns whether it sent. */
+export async function sendPickupReady(p: PickupReady): Promise<boolean> {
+  const cfg = tryGetResend();
+  if (!cfg) return false;
+  const html = shell(`
+    <h1 style="font-size:20px;margin:0 0 8px;">It's ready. Come get it. 🏁</h1>
+    <p style="color:#c9c9c9;line-height:1.6;">${p.name ? `${escapeHtml(p.name.split(" ")[0])}, your` : "Your"} <b>${escapeHtml(p.productTitle)}</b>${p.size ? ` (size ${escapeHtml(p.size)})` : ""} is boxed and waiting at the counter.</p>
+    ${pickupCopy(`Show this email (order <span style="font-family:monospace;">#${p.orderId.slice(0, 8).toUpperCase()}</span>) at the counter.`)}
+    <p style="color:#8a8a8a;font-size:13px;line-height:1.6;margin-top:16px;">We hold pickups for ${STORE.pickupHoldDays} days. Can't make it? Just reply.</p>
+  `);
+  try {
+    const { error } = await cfg.resend.emails.send({
+      from: cfg.from,
+      replyTo: BRAND.email,
+      to: p.to,
+      subject: `Ready for pickup — ${p.productTitle}`,
+      html,
+    });
+    if (error) throw new Error(error.message);
+    return true;
+  } catch (err) {
+    console.error(`[email] failed to send pickup-ready for order ${p.orderId}:`, err);
+    return false;
+  }
 }
 
 export interface InquiryConfirmation {

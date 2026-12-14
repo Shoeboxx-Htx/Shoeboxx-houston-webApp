@@ -20,6 +20,7 @@ import {
   type UnitOption,
 } from "@/lib/domain/product";
 import { CONDITION_META } from "@/lib/constants";
+import { DeliveryPicker, type Delivery } from "@/components/product/delivery-picker";
 
 export function ProductView({ product }: { product: ProductWithUnits }) {
   const options = useMemo(() => unitOptions(product), [product]);
@@ -37,15 +38,29 @@ export function ProductView({ product }: { product: ProductWithUnits }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
+  const [delivery, setDelivery] = useState<Delivery>({ method: "pickup" });
+
   const handleBuy = () => {
     if (!selected) return;
+    if (delivery.method === "ship" && (!delivery.to || !delivery.quote)) {
+      document.getElementById("delivery")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      toast.message("Enter your address to see shipping options — or choose pickup.");
+      return;
+    }
     startTransition(async () => {
-      const res = await createCheckoutAction({ unitId: selected.unitId });
+      const res = await createCheckoutAction({
+        unitId: selected.unitId,
+        fulfillment:
+          delivery.method === "ship"
+            ? { method: "ship", to: delivery.to!, token: delivery.quote!.token }
+            : { method: "pickup" },
+      });
       if (res.ok) {
         window.location.href = res.url; // redirect to Stripe hosted checkout
       } else {
         toast.error(res.error);
         if (res.soldOut) router.refresh(); // pull fresh availability
+        if (res.requote) setDelivery({ method: "ship", to: null, quote: null });
       }
     });
   };
@@ -108,11 +123,26 @@ export function ProductView({ product }: { product: ProductWithUnits }) {
                 key={opt.unitId}
                 option={opt}
                 selected={opt.unitId === selectedId}
-                onSelect={() => setSelectedId(opt.unitId)}
+                onSelect={() => {
+                  setSelectedId(opt.unitId);
+                  // Rates depend on the pair (signature over the threshold).
+                  setDelivery((d) => (d.method === "ship" ? { method: "ship", to: null, quote: null } : d));
+                }}
               />
             ))}
           </div>
         </div>
+
+        {/* Pickup or ship — re-mounted per pair (price decides signature) */}
+        {selected && (
+          <DeliveryPicker
+            key={selected.unitId}
+            unitId={selected.unitId}
+            price={selected.price}
+            value={delivery}
+            onChange={setDelivery}
+          />
+        )}
 
         {/* Buy */}
         <div className="mt-7">

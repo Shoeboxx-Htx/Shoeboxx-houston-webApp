@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
-import { Copy, ExternalLink, Mail, Phone, PackageCheck, RotateCcw, Truck } from "lucide-react";
+import { BadgeCheck, Copy, ExternalLink, Mail, Phone, PackageCheck, RotateCcw, Store, Truck } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { FULFILLMENT_LABELS } from "@/lib/constants";
@@ -17,12 +17,12 @@ import {
   trackingUrl,
   type Carrier,
 } from "@/lib/shipping";
-import { markOrderShipped, setOrderFulfillment } from "@/lib/actions/admin-orders";
+import { completePickup, markOrderShipped, markReadyForPickup, setOrderFulfillment } from "@/lib/actions/admin-orders";
 import type { AdminOrder } from "@/lib/queries/admin";
 import { resolveImageUrl } from "@/lib/images";
 import { THREE_DS_THRESHOLD_USD } from "@/lib/constants";
 
-type View = "to_ship" | "shipped" | "all";
+type View = "to_ship" | "pickup" | "done" | "all";
 
 const field =
   "rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:border-ring focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
@@ -36,7 +36,13 @@ function day(iso: string) {
 }
 
 const isPaid = (o: AdminOrder) => o.payment_status === "paid";
-const needsShipping = (o: AdminOrder) => isPaid(o) && o.fulfillment_status === "unfulfilled";
+const isPickup = (o: AdminOrder) => o.fulfillment_method === "pickup";
+const needsShipping = (o: AdminOrder) =>
+  isPaid(o) && !isPickup(o) && o.fulfillment_status === "unfulfilled";
+const awaitingPickup = (o: AdminOrder) =>
+  isPaid(o) && isPickup(o) && (o.fulfillment_status === "unfulfilled" || o.fulfillment_status === "ready_for_pickup");
+const isDone = (o: AdminOrder) =>
+  o.fulfillment_status === "shipped" || o.fulfillment_status === "delivered" || o.fulfillment_status === "picked_up";
 
 export function OrdersManager({ orders }: { orders: AdminOrder[] }) {
   const [view, setView] = useState<View>("to_ship");
@@ -44,19 +50,27 @@ export function OrdersManager({ orders }: { orders: AdminOrder[] }) {
   const counts = useMemo(
     () => ({
       to_ship: orders.filter(needsShipping).length,
-      shipped: orders.filter((o) => o.fulfillment_status !== "unfulfilled").length,
+      pickup: orders.filter(awaitingPickup).length,
+      done: orders.filter(isDone).length,
       all: orders.length,
     }),
     [orders],
   );
 
   const shown = orders.filter((o) =>
-    view === "all" ? true : view === "to_ship" ? needsShipping(o) : o.fulfillment_status !== "unfulfilled",
+    view === "all"
+      ? true
+      : view === "to_ship"
+        ? needsShipping(o)
+        : view === "pickup"
+          ? awaitingPickup(o)
+          : isDone(o),
   );
 
   const views: { id: View; label: string }[] = [
     { id: "to_ship", label: "To ship" },
-    { id: "shipped", label: "Shipped" },
+    { id: "pickup", label: "Pickup" },
+    { id: "done", label: "Done" },
     { id: "all", label: "All" },
   ];
 
@@ -84,7 +98,9 @@ export function OrdersManager({ orders }: { orders: AdminOrder[] }) {
             ? "No online orders yet."
             : view === "to_ship"
               ? "Nothing to ship — you're all caught up."
-              : "Nothing here."}
+              : view === "pickup"
+                ? "No pickups waiting."
+                : "Nothing here."}
         </div>
       ) : (
         <ul className="space-y-3">
@@ -144,7 +160,7 @@ function OrderCard({ order: o }: { order: AdminOrder }) {
     }
   };
 
-  const showForm = isPaid(o) && (o.fulfillment_status === "unfulfilled" || editing);
+  const showForm = isPaid(o) && !isPickup(o) && (o.fulfillment_status === "unfulfilled" || editing);
 
   return (
     <li className={cn("rounded-xl border border-border bg-card p-4", refunded && "opacity-70")}>
@@ -180,8 +196,17 @@ function OrderCard({ order: o }: { order: AdminOrder }) {
 
       {o.evidence.dispute && <DisputeBanner order={o} />}
 
-      {/* Ship to */}
+      {!isPickup(o) && o.address_changed && (
+        <p className="mt-3 rounded-lg bg-amber-500/10 px-3 py-2 text-sm text-amber-800">
+          The buyer changed the address at payment after shipping was quoted — re-check the postage before buying the label.
+        </p>
+      )}
+
+      {/* Ship to / Pickup */}
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        {isPickup(o) ? (
+          <PickupBox order={o} />
+        ) : (
         <div className="rounded-lg bg-secondary/50 px-3 py-2 text-sm">
           <div className="mb-1 flex items-center justify-between gap-2">
             <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Ship to</span>
@@ -201,7 +226,16 @@ function OrderCard({ order: o }: { order: AdminOrder }) {
           ) : (
             <p className="text-muted-foreground">No address on file — check the payment in Stripe.</p>
           )}
+          {o.shipping_service?.service && (
+            <p className="mt-1.5 text-xs text-muted-foreground">
+              Paid for: {o.shipping_service.carrier} {o.shipping_service.service}
+              {o.shipping_service.days ? ` · ~${o.shipping_service.days}d` : ""}
+              {o.shipping_service.amount != null ? ` · ${usd(Number(o.shipping_service.amount))}` : ""}
+              {o.shipping_service.signature && <b className="text-foreground"> · signature required</b>}
+            </p>
+          )}
         </div>
+        )}
         <div className="rounded-lg bg-secondary/50 px-3 py-2 text-sm">
           <span className="mb-1 block text-xs font-medium uppercase tracking-wide text-muted-foreground">Customer</span>
           {o.customer_email ? (
@@ -220,7 +254,7 @@ function OrderCard({ order: o }: { order: AdminOrder }) {
       </div>
 
       {/* Shipped info */}
-      {o.fulfillment_status !== "unfulfilled" && !editing && (
+      {!isPickup(o) && o.fulfillment_status !== "unfulfilled" && !editing && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3">
           <p className="text-sm text-foreground">
             <Truck className="mr-1.5 inline size-4 text-muted-foreground" />
@@ -318,6 +352,8 @@ function OrderCard({ order: o }: { order: AdminOrder }) {
         </div>
       )}
 
+      {awaitingPickup(o) && <PickupActions order={o} />}
+
       <EvidencePanel order={o} />
     </li>
   );
@@ -387,6 +423,20 @@ function EvidencePanel({ order: o }: { order: AdminOrder }) {
     ["Browser", e.userAgent ? <span className="break-all text-xs">{e.userAgent}</span> : "—"],
   ];
   if (e.taxAmount) rows.push(["Sales tax", usd(Number(e.taxAmount))]);
+  if (o.fulfillment_method === "pickup") {
+    rows.push([
+      "Pickup ID check",
+      e.pickupCheck ? (
+        <span>
+          ID name &ldquo;{e.pickupCheck.idName}&rdquo; matched the cardholder
+          {e.pickupCheck.at ? ` · ${new Date(e.pickupCheck.at).toLocaleString()}` : ""}
+          {e.pickupCheck.note ? ` · ${e.pickupCheck.note}` : ""}
+        </span>
+      ) : (
+        "Not handed over yet"
+      ),
+    ]);
+  }
 
   return (
     <details className="mt-3 border-t border-border/60 pt-3 text-sm">
@@ -442,9 +492,120 @@ function StatusChip({ order: o }: { order: AdminOrder }) {
         s === "unfulfilled" && "bg-blue-600/15 text-blue-700",
         s === "shipped" && "bg-violet-600/15 text-violet-700",
         s === "delivered" && "bg-green-600/15 text-green-700",
+        s === "ready_for_pickup" && "bg-amber-500/15 text-amber-700",
+        s === "picked_up" && "bg-green-600/15 text-green-700",
       )}
     >
-      {FULFILLMENT_LABELS[s]}
+      {s === "unfulfilled" && o.fulfillment_method === "pickup" ? "Pickup · to prep" : FULFILLMENT_LABELS[s]}
     </span>
+  );
+}
+
+function PickupBox({ order: o }: { order: AdminOrder }) {
+  const billing = parseShipping(o.evidence.billingAddress);
+  return (
+    <div className="rounded-lg bg-secondary/50 px-3 py-2 text-sm">
+      <span className="mb-1 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+        <Store className="size-3.5" /> In-store pickup
+      </span>
+      <p className="text-foreground">
+        Cardholder: <b>{billing?.name ?? o.customer_name ?? "—"}</b>
+      </p>
+      <p className="text-xs text-muted-foreground">Their photo ID must match this name.</p>
+      {o.ready_at && o.fulfillment_status === "ready_for_pickup" && (
+        <p className="mt-1 text-xs text-muted-foreground">Ready since {day(o.ready_at)}</p>
+      )}
+      {o.picked_up_at && (
+        <p className="mt-1 flex items-center gap-1 text-xs text-green-700">
+          <BadgeCheck className="size-3.5" /> Picked up {day(o.picked_up_at)} · ID checked
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Ready → handed over, with the required photo-ID check. */
+function PickupActions({ order: o }: { order: AdminOrder }) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [handing, setHanding] = useState(false);
+  const [idName, setIdName] = useState("");
+  const [matches, setMatches] = useState(false);
+  const [note, setNote] = useState("");
+  const cardholder = parseShipping(o.evidence.billingAddress)?.name ?? o.customer_name ?? "the cardholder";
+
+  const run = (fn: () => Promise<{ ok: boolean; message?: string }>) =>
+    startTransition(async () => {
+      const res = await fn();
+      if (res.ok) {
+        toast.success(res.message ?? "Saved.");
+        setHanding(false);
+        router.refresh();
+      } else toast.error(res.message ?? "Failed.");
+    });
+
+  return (
+    <div className="mt-3 border-t border-border/60 pt-3">
+      {!handing ? (
+        <div className="flex flex-wrap gap-2">
+          {o.fulfillment_status === "unfulfilled" && (
+            <button
+              disabled={isPending}
+              onClick={() => run(() => markReadyForPickup(o.id))}
+              className="inline-flex items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-60"
+            >
+              <PackageCheck className="size-4" /> {isPending ? "Saving…" : "Ready for pickup — email them"}
+            </button>
+          )}
+          <button
+            disabled={isPending}
+            onClick={() => setHanding(true)}
+            className="inline-flex items-center gap-1.5 rounded-md border border-border px-4 py-2 text-sm hover:bg-secondary disabled:opacity-60"
+          >
+            <BadgeCheck className="size-4" /> Hand over
+          </button>
+        </div>
+      ) : (
+        <form
+          className="grid gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(() => completePickup({ orderId: o.id, idName, idMatches: matches, note: note || undefined }));
+          }}
+        >
+          <p className="text-sm text-foreground">
+            Check their photo ID. It must match <b>{cardholder}</b>.
+          </p>
+          <input
+            value={idName}
+            onChange={(e) => setIdName(e.target.value)}
+            placeholder="Last name on the ID"
+            className={field}
+            required
+            minLength={2}
+          />
+          <label className="flex items-center gap-2 text-sm text-foreground">
+            <input type="checkbox" checked={matches} onChange={(e) => setMatches(e.target.checked)} className="size-4" required />
+            The photo ID matches the cardholder name
+          </label>
+          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" className={field} />
+          <div className="flex gap-2">
+            <button
+              type="submit"
+              disabled={isPending || !matches}
+              className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-60"
+            >
+              {isPending ? "Saving…" : "Confirm handover"}
+            </button>
+            <button type="button" onClick={() => setHanding(false)} className="rounded-md px-3 py-2 text-sm text-muted-foreground hover:text-foreground">
+              Cancel
+            </button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            ID doesn&apos;t match? Don&apos;t hand it over — stolen cards plus a pickup is a common sneaker fraud pattern. Contact the owner.
+          </p>
+        </form>
+      )}
+    </div>
   );
 }

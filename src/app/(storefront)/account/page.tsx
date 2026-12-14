@@ -20,8 +20,12 @@ function orderStatusText(o: MyOrder): string {
         : "Shipped";
     case "delivered":
       return "Delivered";
+    case "ready_for_pickup":
+      return "Ready for pickup — bring a photo ID";
+    case "picked_up":
+      return "Picked up";
     default:
-      return "Paid · preparing to ship";
+      return o.fulfillmentMethod === "pickup" ? "Paid · getting it ready for pickup" : "Paid · preparing to ship";
   }
 }
 

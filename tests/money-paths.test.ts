@@ -437,3 +437,27 @@ describe("customers see their own order's item (0013)", () => {
     await expect(asUser(customer, "select cost_basis from units")).rejects.toThrow(/permission denied/i);
   });
 });
+
+describe("pickup handover needs a logged ID check (0015)", () => {
+  it("refuses picked_up without an ID check, allows it with one", async () => {
+    const o = await testOrder(50);
+    const id = o.rows[0].id;
+    await pool.query("update orders set fulfillment_method='pickup' where id=$1", [id]);
+    await expect(
+      pool.query("update orders set fulfillment_status='picked_up', picked_up_at=now() where id=$1", [id]),
+    ).rejects.toThrow(/orders_pickup_needs_id_check/);
+    const staff = crypto.randomUUID();
+    await pool.query("insert into auth.users (id, email) values ($1, $2)", [staff, `${staff}@test.local`]);
+    try {
+      await pool.query(
+        "update orders set fulfillment_status='picked_up', picked_up_at=now(), pickup_checked_by=$2, pickup_id_matches=true, pickup_id_name='Doe' where id=$1",
+        [id, staff],
+      );
+      expect((await pool.query("select fulfillment_status from orders where id=$1", [id])).rows[0].fulfillment_status).toBe("picked_up");
+    } finally {
+      await pool.query("delete from auth.users where id=$1", [staff]);
+    }
+    // the check record outlives the staff account
+    expect((await pool.query("select pickup_checked_by from orders where id=$1", [id])).rows[0].pickup_checked_by).toBe(staff);
+  });
+});

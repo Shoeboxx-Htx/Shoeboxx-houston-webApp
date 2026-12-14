@@ -7,6 +7,7 @@ export interface MyOrder {
   amount: number | null;
   paymentStatus: string | null;
   fulfillmentStatus: FulfillmentStatus;
+  fulfillmentMethod: "ship" | "pickup";
   carrier: string | null;
   trackingNumber: string | null;
   shippedAt: string | null;
@@ -24,7 +25,7 @@ export async function getMyOrders(): Promise<MyOrder[]> {
   const { data } = await supabase
     .from("orders")
     .select(
-      "id, created_at, amount, payment_status, fulfillment_status, carrier, tracking_number, shipped_at, units!orders_unit_fk(size, products(brand, model, colorway, slug))",
+      "id, created_at, amount, payment_status, fulfillment_status, fulfillment_method, carrier, tracking_number, shipped_at, units!orders_unit_fk(size, products(brand, model, colorway, slug))",
     )
     .eq("customer_id", user.id)
     .order("created_at", { ascending: false });
@@ -40,6 +41,7 @@ export async function getMyOrders(): Promise<MyOrder[]> {
       amount: o.amount,
       paymentStatus: o.payment_status,
       fulfillmentStatus: o.fulfillment_status,
+      fulfillmentMethod: o.fulfillment_method,
       carrier: o.carrier,
       trackingNumber: o.tracking_number,
       shippedAt: o.shipped_at,

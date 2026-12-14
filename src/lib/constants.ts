@@ -153,14 +153,71 @@ export const LEGAL = {
   governingCounty: "Harris County",
 } as const;
 
-/** MUST match the CHECK constraint on orders.fulfillment_status (0008). */
-export const FULFILLMENT_STATUSES = ["unfulfilled", "shipped", "delivered"] as const;
+/** MUST match the CHECK constraint on orders.fulfillment_status (0008, 0015). */
+export const FULFILLMENT_STATUSES = [
+  "unfulfilled",
+  "shipped",
+  "delivered",
+  "ready_for_pickup",
+  "picked_up",
+] as const;
 export type FulfillmentStatus = (typeof FULFILLMENT_STATUSES)[number];
 
 export const FULFILLMENT_LABELS: Record<FulfillmentStatus, string> = {
   unfulfilled: "To ship",
   shipped: "Shipped",
   delivered: "Delivered",
+  ready_for_pickup: "Ready for pickup",
+  picked_up: "Picked up",
+};
+
+/** How an online order reaches the buyer. MUST match orders.fulfillment_method (0015). */
+export const FULFILLMENT_METHODS = ["ship", "pickup"] as const;
+export type FulfillmentMethod = (typeof FULFILLMENT_METHODS)[number];
+
+/**
+ * The store, for in-store pickup and as the ship-from address for live rates.
+ * ⚠️ OWNER TO CONFIRM: street address, hours and the pickup promise. Pickup is
+ * always offered and is pitched as the fastest way to get the pair.
+ */
+export const STORE = {
+  name: "Shoeboxx Houston",
+  street1: "" as string, // e.g. "1234 Main St" — REQUIRED before launch
+  street2: "" as string,
+  city: "Houston",
+  state: "TX",
+  zip: "" as string, // REQUIRED before launch
+  country: "US",
+  phone: "" as string,
+  hours: "" as string, // e.g. "Mon–Sat 11am–7pm, Sun 12–5pm"
+  /** Shown at checkout and in emails, e.g. "Ready within 2 hours during store hours". */
+  pickupPromise: "Usually ready same day",
+  /** Days a paid pickup order is held before staff follow up. */
+  pickupHoldDays: 14,
+} as const;
+
+/** True once the store's street address is filled in (pickup copy + rates need it). */
+export function storeAddressKnown(): boolean {
+  return !!STORE.street1 && !!STORE.zip;
+}
+
+/** One-line store address for pickup copy, or null until it's filled in. */
+export function storeAddressLine(): string | null {
+  if (!storeAddressKnown()) return null;
+  return [STORE.street1, STORE.street2, `${STORE.city}, ${STORE.state} ${STORE.zip}`]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/**
+ * Package used to quote shipping, by category (box + packing). Rates come from
+ * the carrier by weight, size, distance and speed. Tune these to the real
+ * boxes the shop ships in.
+ */
+export const SHIP_PACKAGES: Record<Category, { lengthIn: number; widthIn: number; heightIn: number; weightLb: number }> = {
+  sneakers: { lengthIn: 16, widthIn: 12, heightIn: 7, weightLb: 4.5 },
+  apparel: { lengthIn: 14, widthIn: 11, heightIn: 4, weightLb: 2 },
+  accessories: { lengthIn: 10, widthIn: 8, heightIn: 4, weightLb: 1 },
 };
 
 export const INQUIRY_TYPE_LABELS = {

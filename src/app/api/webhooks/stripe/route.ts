@@ -99,7 +99,28 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
       collected_information?: { shipping_details?: unknown };
     }
   ).collected_information;
-  const shipping = collected?.shipping_details ?? session.customer_details ?? null;
+  const isPickup = session.metadata?.fulfillment === "pickup";
+  const collectedShipping = collected?.shipping_details ?? null;
+  // Pickup orders have no ship-to address (billing lives in billing_address).
+  const shipping = isPickup ? null : (collectedShipping ?? session.customer_details ?? null);
+
+  // Shipping: the service the buyer chose, and whether they changed the
+  // address in Stripe after the rate was quoted (postage must be re-checked).
+  let shippingService: Json | null = null;
+  try {
+    shippingService = session.metadata?.ship_service
+      ? (JSON.parse(session.metadata.ship_service) as Json)
+      : null;
+  } catch {
+    shippingService = null;
+  }
+  const quotedZip = session.metadata?.ship_quoted_zip ?? null;
+  const shippedZip =
+    collectedShipping && typeof collectedShipping === "object" && "address" in collectedShipping
+      ? ((collectedShipping as { address?: { postal_code?: string | null } }).address?.postal_code ?? null)
+      : null;
+  const addressChanged =
+    !isPickup && !!quotedZip && !!shippedZip && shippedZip.slice(0, 5) !== quotedZip.slice(0, 5);
   const shippingName =
     shipping && typeof shipping === "object" && "name" in shipping
       ? (shipping as { name?: unknown }).name
@@ -133,6 +154,9 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
       terms_accepted_at:
         session.consent?.terms_of_service === "accepted" ? new Date().toISOString() : null,
       subtotal,
+      fulfillment_method: isPickup ? "pickup" : "ship",
+      shipping_service: shippingService,
+      address_changed: addressChanged,
       tax_amount: cents(session.total_details?.amount_tax),
       shipping_amount: cents(session.total_details?.amount_shipping),
     })
@@ -249,6 +273,7 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
       conditionGrade: unit.condition_grade,
       amount,
       orderId,
+      fulfillment: isPickup ? "pickup" : "ship",
     });
   }
 }

@@ -201,6 +201,20 @@ Use test card `4242 4242 4242 4242`, any future expiry / CVC.
    methods (e.g. Klarna) in `payment_method_types` deliberately, after
    enabling them in the Stripe Dashboard.
 
+### Pickup and shipping
+- **In-store pickup is always offered** and shown first as the fastest option.
+  Fill in the store address, phone and hours in `STORE`
+  (`src/lib/constants.ts`); pickup emails and the product page use them.
+- Staff work pickups from **Admin → Orders → Pickup**: "Ready for pickup"
+  emails the buyer; "Hand over" requires checking photo ID against the
+  cardholder name, and the database refuses `picked_up` without that logged
+  check (dispute evidence).
+- **Shipping is priced live** (Shippo) by package weight (`SHIP_PACKAGES`),
+  distance from the store ZIP and the speed the buyer picks. Set
+  `SHIPPO_API_KEY`; without it shipping is off and buyers see pickup only.
+  The quote is re-checked on the server before payment, and an order whose
+  Stripe shipping ZIP differs from the quoted ZIP is flagged in admin.
+
 ### Resend
 Verify a sending domain (SPF/DKIM + DMARC), set `RESEND_API_KEY` +
 `RESEND_FROM_EMAIL`. Until then, emails only reach the Resend account owner —

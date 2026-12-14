@@ -15,8 +15,15 @@ export type ProductStatus = "draft" | "live" | "archived";
 export type UnitStatus = "available" | "reserved" | "sold" | "removed";
 export type SaleChannel = "online" | "in_store";
 export type ConditionGrade = "DS" | "VNDS" | "9/10" | "8/10";
-/** text + CHECK constraint in 0008 (not a Postgres enum). */
-export type FulfillmentStatus = "unfulfilled" | "shipped" | "delivered";
+/** text + CHECK constraint in 0008/0015 (not a Postgres enum). */
+export type FulfillmentStatus =
+  | "unfulfilled"
+  | "shipped"
+  | "delivered"
+  | "ready_for_pickup"
+  | "picked_up";
+/** text + CHECK constraint in 0015. */
+export type FulfillmentMethod = "ship" | "pickup";
 
 type ProductsRow = {
   id: string;
@@ -95,6 +102,16 @@ type OrdersRow = {
   dispute_amount: number | null;
   dispute_due_by: string | null;
   dispute_opened_at: string | null;
+  // Pickup + shipping (0015).
+  fulfillment_method: FulfillmentMethod;
+  shipping_service: Json | null;
+  address_changed: boolean;
+  ready_at: string | null;
+  picked_up_at: string | null;
+  pickup_checked_by: string | null;
+  pickup_id_name: string | null;
+  pickup_id_matches: boolean | null;
+  pickup_note: string | null;
 }
 
 export type ReleaseStatus = "upcoming" | "open" | "closed";

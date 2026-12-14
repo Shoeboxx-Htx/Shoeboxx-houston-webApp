@@ -1,5 +1,5 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { INQUIRY_PHOTOS_BUCKET, type FulfillmentStatus, type ProductStatus, type UnitStatus } from "@/lib/constants";
+import { INQUIRY_PHOTOS_BUCKET, type FulfillmentMethod, type FulfillmentStatus, type ProductStatus, type UnitStatus } from "@/lib/constants";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 /** A unit row as the admin sees it (includes private fields). */
@@ -357,6 +357,18 @@ export interface AdminOrder {
   shipped_at: string | null;
   delivered_at: string | null;
   item: { brand: string; model: string; colorway: string | null; size: string; slug: string } | null;
+  fulfillment_method: FulfillmentMethod;
+  shipping_service: {
+    carrier?: string;
+    service?: string;
+    speed?: string;
+    days?: number | null;
+    amount?: number;
+    signature?: boolean;
+  } | null;
+  address_changed: boolean;
+  ready_at: string | null;
+  picked_up_at: string | null;
   evidence: OrderEvidence;
 }
 
@@ -371,6 +383,7 @@ export interface OrderEvidence {
   itemSnapshot: { photos?: string[]; condition_grade?: string; condition_notes?: string | null } | null;
   taxAmount: number | null;
   shippingAmount: number | null;
+  pickupCheck: { idName: string | null; matches: boolean | null; note: string | null; at: string | null } | null;
   dispute: {
     status: string;
     reason: string | null;
@@ -387,7 +400,7 @@ export async function getAdminOrders(): Promise<AdminOrder[]> {
     // Disambiguate: orders<->units has two FKs (orders.unit_id and
     // units.order_id). Hint the one we want (orders.unit_id -> units.id).
     .select(
-      "id, created_at, customer_email, amount, currency, payment_status, stripe_session_id, shipping, customer_name, customer_phone, fulfillment_status, carrier, tracking_number, shipped_at, delivered_at, billing_address, client_ip, user_agent, terms_accepted_at, three_d_secure, card, item_snapshot, tax_amount, shipping_amount, dispute_status, dispute_reason, dispute_amount, dispute_due_by, units!orders_unit_fk(size, products(brand, model, colorway, slug))",
+      "id, created_at, customer_email, amount, currency, payment_status, stripe_session_id, shipping, customer_name, customer_phone, fulfillment_status, carrier, tracking_number, shipped_at, delivered_at, billing_address, client_ip, user_agent, terms_accepted_at, three_d_secure, card, item_snapshot, tax_amount, shipping_amount, dispute_status, dispute_reason, dispute_amount, dispute_due_by, fulfillment_method, shipping_service, address_changed, ready_at, picked_up_at, pickup_id_name, pickup_id_matches, pickup_note, units!orders_unit_fk(size, products(brand, model, colorway, slug))",
     )
     .order("created_at", { ascending: false });
   if (error) throw new Error(`admin orders: ${error.message}`);
@@ -416,6 +429,11 @@ export async function getAdminOrders(): Promise<AdminOrder[]> {
       item: p
         ? { brand: p.brand, model: p.model, colorway: p.colorway, size: unit!.size, slug: p.slug }
         : null,
+      fulfillment_method: o.fulfillment_method,
+      shipping_service: o.shipping_service as AdminOrder["shipping_service"],
+      address_changed: o.address_changed,
+      ready_at: o.ready_at,
+      picked_up_at: o.picked_up_at,
       evidence: {
         billingAddress: o.billing_address,
         clientIp: o.client_ip,
@@ -426,6 +444,10 @@ export async function getAdminOrders(): Promise<AdminOrder[]> {
         itemSnapshot: o.item_snapshot as OrderEvidence["itemSnapshot"],
         taxAmount: o.tax_amount,
         shippingAmount: o.shipping_amount,
+        pickupCheck:
+          o.fulfillment_method === "pickup" && o.pickup_id_name
+            ? { idName: o.pickup_id_name, matches: o.pickup_id_matches, note: o.pickup_note, at: o.picked_up_at }
+            : null,
         dispute: o.dispute_status
           ? {
               status: o.dispute_status,

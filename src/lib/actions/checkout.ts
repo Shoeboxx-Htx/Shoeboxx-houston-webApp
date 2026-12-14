@@ -1,39 +1,75 @@
 "use server";
 
 import { z } from "zod";
+import type Stripe from "stripe";
 import { getStripe } from "@/lib/stripe";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSiteUrl } from "@/lib/env";
-import { RESERVATION_MINUTES } from "@/lib/constants";
+import { RESERVATION_MINUTES, STORE } from "@/lib/constants";
 import { resolveImageUrl } from "@/lib/images";
 import { protectedCheckoutParams } from "@/lib/checkout-options";
+import {
+  getShippingQuotes,
+  loadSellableUnit,
+  shipToSchema,
+  type ShippingQuote,
+} from "@/lib/shipping-rates";
 
 export type CheckoutResult =
   | { ok: true; url: string }
-  | { ok: false; error: string; soldOut?: boolean };
+  | { ok: false; error: string; soldOut?: boolean; requote?: boolean };
 
-const schema = z.object({ unitId: z.string().uuid() });
+const schema = z.object({
+  unitId: z.string().uuid(),
+  fulfillment: z.discriminatedUnion("method", [
+    z.object({ method: z.literal("pickup") }),
+    z.object({ method: z.literal("ship"), to: shipToSchema, token: z.string().min(3).max(120) }),
+  ]),
+});
+
+export type CheckoutInput = z.input<typeof schema>;
 
 /**
- * Start an instant Buy-Now checkout for a single unit.
- * 1) Atomically reserve the unit (reserve_unit handles the race + lazy expiry).
- * 2) Create a Stripe Checkout Session whose expiry matches the hold window.
- * The sale is only confirmed later, in the webhook. If the reserve fails, the
- * unit just sold to someone else — we say so cleanly.
+ * Start an instant Buy-Now checkout for a single unit, for in-store pickup or
+ * shipping at a live carrier rate.
+ * 1) Shipping: re-quote server-side and use the buyer's chosen speed, so the
+ *    price can't be tampered with in the browser.
+ * 2) Atomically reserve the unit (reserve_unit_hold handles the race + lazy
+ *    expiry) and get a hold token.
+ * 3) Create a Stripe Checkout Session whose expiry matches the hold window.
+ * The sale is only confirmed later, in the webhook.
  */
-export async function createCheckoutAction(input: {
-  unitId: string;
-}): Promise<CheckoutResult> {
+export async function createCheckoutAction(input: CheckoutInput): Promise<CheckoutResult> {
   const parsed = schema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Invalid request." };
-  const { unitId } = parsed.data;
+  const { unitId, fulfillment } = parsed.data;
 
-  // reserve_unit is service_role-only (0007), so the public can't hold units
+  // 1) Shipping quote (before holding the pair, so a slow carrier API never
+  //    keeps it off the market).
+  let shipQuote: ShippingQuote | null = null;
+  if (fulfillment.method === "ship") {
+    const sellable = await loadSellableUnit(unitId);
+    if (!sellable) {
+      return { ok: false, soldOut: true, error: "Just sold — this pair was claimed moments ago." };
+    }
+    const quotes = await getShippingQuotes({
+      to: fulfillment.to,
+      category: sellable.category,
+      orderValueUsd: sellable.priceUsd,
+    });
+    if (!quotes.ok) return { ok: false, error: quotes.error };
+    shipQuote = quotes.quotes.find((q) => q.token === fulfillment.token) ?? null;
+    if (!shipQuote) {
+      return { ok: false, requote: true, error: "Shipping prices just updated — pick your speed again." };
+    }
+  }
+
+  // reserve_unit_hold is service_role-only, so the public can't hold units
   // directly through the REST API — only via this action.
   const admin = createSupabaseAdminClient();
 
-  // 1) Race-safe reservation. The hold token ties this hold to this checkout,
+  // 2) Race-safe reservation. The hold token ties this hold to this checkout,
   //    so releasing/confirming can never touch a later buyer's hold (0013).
   const { data: holdId, error: reserveErr } = await admin.rpc("reserve_unit_hold", {
     p_unit_id: unitId,
@@ -48,7 +84,7 @@ export async function createCheckoutAction(input: {
     };
   }
 
-  // 2) Read the (now reserved) unit + product server-side for the line item.
+  // Read the (now reserved) unit + product server-side for the line item.
   const { data: unit } = await admin
     .from("units")
     .select("id, size, condition_grade, asking_price, product_id")
@@ -80,18 +116,70 @@ export async function createCheckoutAction(input: {
     ? `${product.brand} ${product.model} "${product.colorway}"`
     : `${product.brand} ${product.model}`;
   const stripe = getStripe();
+  const pickup = fulfillment.method === "pickup";
   const protection = await protectedCheckoutParams({
     amountUsd: Number(unit.asking_price),
-    submitMessage:
-      "All sales are final — no refunds or returns. This is a one-of-one item.",
+    submitMessage: pickup
+      ? `In-store pickup in ${STORE.city} — bring a photo ID matching the card. All sales final; one-of-one item.`
+      : "All sales final — no refunds or returns. This is a one-of-one item.",
   });
+  const taxBehavior = protection.automaticTax ? { tax_behavior: "exclusive" as const } : {};
 
   try {
+    // Shipping: a Stripe customer carrying the quoted address pre-fills
+    // Checkout's shipping form, and Stripe Tax uses the shipping address.
+    let shippingParams: Partial<Stripe.Checkout.SessionCreateParams> = {};
+    if (fulfillment.method === "ship" && shipQuote) {
+      const to = fulfillment.to;
+      const customer = await stripe.customers.create({
+        name: to.name,
+        ...(user?.email ? { email: user.email } : {}),
+        shipping: {
+          name: to.name,
+          address: {
+            line1: to.street1,
+            line2: to.street2 || undefined,
+            city: to.city,
+            state: to.state,
+            postal_code: to.zip,
+            country: "US",
+          },
+        },
+        metadata: { source: "checkout", unit_id: unitId },
+      });
+      shippingParams = {
+        customer: customer.id,
+        customer_update: { shipping: "auto", name: "auto", address: "auto" },
+        shipping_address_collection: { allowed_countries: ["US"] },
+        shipping_options: [
+          {
+            shipping_rate_data: {
+              type: "fixed_amount",
+              fixed_amount: { amount: Math.round(shipQuote.amountUsd * 100), currency: "usd" },
+              display_name: `${shipQuote.carrier} ${shipQuote.service}${shipQuote.signature ? " · signature required" : ""}`.slice(0, 100),
+              ...(shipQuote.days
+                ? {
+                    delivery_estimate: {
+                      minimum: { unit: "business_day" as const, value: shipQuote.days },
+                      maximum: { unit: "business_day" as const, value: shipQuote.days + 1 },
+                    },
+                  }
+                : {}),
+              ...(protection.automaticTax
+                ? { tax_behavior: "exclusive" as const, tax_code: "txcd_92010001" }
+                : {}),
+            },
+          },
+        ],
+      };
+    }
+
     const session = await stripe.checkout.sessions.create({
       mode: "payment",
       // Card only, billing address, Terms checkbox, 3DS over the threshold,
       // Stripe Tax when enabled (src/lib/checkout-options.ts).
       ...protection.params,
+      ...shippingParams,
       // Session expiry == reservation hold, so they lapse together.
       expires_at: Math.floor(Date.now() / 1000) + RESERVATION_MINUTES * 60,
       line_items: [
@@ -100,9 +188,10 @@ export async function createCheckoutAction(input: {
           price_data: {
             currency: "usd",
             unit_amount: Math.round(Number(unit.asking_price) * 100),
+            ...taxBehavior,
             product_data: {
               name: title,
-              description: `Size ${unit.size} · ${unit.condition_grade}`,
+              description: `Size ${unit.size} · ${unit.condition_grade} · ${pickup ? "in-store pickup" : "shipped"}`,
               ...(heroUrl && heroUrl.startsWith("https://")
                 ? { images: [heroUrl] }
                 : {}),
@@ -110,16 +199,30 @@ export async function createCheckoutAction(input: {
           },
         },
       ],
-      shipping_address_collection: { allowed_countries: ["US"] },
       phone_number_collection: { enabled: true },
       client_reference_id: unitId,
-      ...(user?.email ? { customer_email: user.email } : {}),
+      ...(!shippingParams.customer && user?.email ? { customer_email: user.email } : {}),
       metadata: {
         unit_id: unitId,
         product_id: unit.product_id,
         product_slug: product.slug,
         customer_id: user?.id ?? "",
         hold_id: holdId,
+        fulfillment: fulfillment.method,
+        ...(shipQuote && fulfillment.method === "ship"
+          ? {
+              ship_service: JSON.stringify({
+                token: shipQuote.token,
+                carrier: shipQuote.carrier,
+                service: shipQuote.service,
+                speed: shipQuote.speed,
+                days: shipQuote.days,
+                amount: shipQuote.amountUsd,
+                signature: shipQuote.signature,
+              }).slice(0, 500),
+              ship_quoted_zip: fulfillment.to.zip.slice(0, 5),
+            }
+          : {}),
         ...protection.evidenceMetadata,
       },
       payment_intent_data: {
@@ -134,7 +237,8 @@ export async function createCheckoutAction(input: {
       return { ok: false, error: "Could not start checkout. Try again." };
     }
     return { ok: true, url: session.url };
-  } catch {
+  } catch (err) {
+    console.error("[checkout] session create failed:", err);
     // Stripe failed — free the hold so the unit isn't stuck reserved.
     await releaseReservation(unitId, holdId);
     return { ok: false, error: "Payment could not be started. Try again." };
