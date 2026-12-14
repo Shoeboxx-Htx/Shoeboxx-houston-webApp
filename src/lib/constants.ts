@@ -327,3 +327,28 @@ export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
  * the store's accountant; card orders use Stripe Tax instead.
  */
 export const PICKUP_SALES_TAX_RATE = 0.0825;
+
+// ---------------------------------------------------------------------------
+// Trade-ins (0031)
+// ---------------------------------------------------------------------------
+
+/** MUST match trade_ins_status_check (0031). */
+export const TRADE_IN_STATUSES = ["draft", "offered", "accepted", "declined", "expired", "completed", "canceled"] as const;
+export type TradeInStatus = (typeof TRADE_IN_STATUSES)[number];
+export const TRADE_IN_STATUS_LABELS: Record<TradeInStatus, string> = {
+  draft: "Needs an offer",
+  offered: "Offer sent",
+  accepted: "Accepted · awaiting drop-off",
+  declined: "Declined",
+  expired: "Offer expired",
+  completed: "Done",
+  canceled: "Canceled",
+};
+
+/**
+ * Store credit offers are this much higher than cash (0.2 = +20%), so the
+ * money stays in the store. ⚠️ OWNER TO CONFIRM.
+ */
+export const TRADE_IN_CREDIT_BONUS = 0.2;
+/** Days an emailed trade-in offer stays open. */
+export const TRADE_IN_OFFER_DAYS = 7;

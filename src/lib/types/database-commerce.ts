@@ -20,6 +20,38 @@ export type CreditLedgerRow = {
   created_by: string | null;
   posted_at: string | null;
   voided_at: string | null;
+  trade_in_id: string | null;
+};
+
+export type TradeInRow = {
+  id: string;
+  created_at: string;
+  updated_at: string;
+  inquiry_id: string | null;
+  customer_id: string | null;
+  item_text: string | null;
+  brand: string | null;
+  model: string | null;
+  style_code: string | null;
+  size: string | null;
+  condition_grade: "DS" | "VNDS" | "9/10" | "8/10" | null;
+  product_id: string | null;
+  status: "draft" | "offered" | "accepted" | "declined" | "expired" | "completed" | "canceled";
+  cash_offer: number | null;
+  credit_offer: number | null;
+  note: string | null;
+  internal_note: string | null;
+  suggestion: Json | null;
+  token_hash: string | null;
+  offered_at: string | null;
+  expires_at: string | null;
+  offered_by: string | null;
+  choice: "cash" | "credit" | null;
+  decided_at: string | null;
+  completed_at: string | null;
+  completed_by: string | null;
+  credit_entry_id: string | null;
+  unit_id: string | null;
 };
 
 export type CommerceTables = {
@@ -27,6 +59,12 @@ export type CommerceTables = {
     Row: CreditLedgerRow;
     Insert: Partial<CreditLedgerRow> & Pick<CreditLedgerRow, "customer_id" | "amount_cents" | "reason">;
     Update: Partial<CreditLedgerRow>;
+    Relationships: [];
+  };
+  trade_ins: {
+    Row: TradeInRow;
+    Insert: Partial<TradeInRow>;
+    Update: Partial<TradeInRow>;
     Relationships: [];
   };
 };
@@ -77,7 +115,12 @@ export type CommerceFunctions = {
     Returns: string | null;
   };
   void_stale_credit_holds: { Args: Record<string, never>; Returns: number };
+  accept_trade_offer: { Args: { p_token_hash: string; p_choice: string }; Returns: string };
+  decline_trade_offer: { Args: { p_token_hash: string }; Returns: string };
+  complete_trade_in: {
+    Args: { p_trade_in_id: string; p_staff_id: string | null; p_choice?: string | null; p_unit_id?: string | null };
+    Returns: string;
+  };
+  cancel_trade_in: { Args: { p_trade_in_id: string }; Returns: string };
+  expire_trade_offers: { Args: Record<string, never>; Returns: number };
 };
-
-/** Placeholder so `Json` stays referenced as later tables are added. */
-export type CommerceJson = Json;

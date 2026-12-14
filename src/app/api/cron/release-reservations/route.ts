@@ -40,6 +40,8 @@ export async function GET(req: NextRequest) {
 
     // Store credit held for checkouts that never completed (webhook missed).
     const { data: creditVoided } = await admin.rpc("void_stale_credit_holds");
+    // Trade-in offers past their date.
+    await admin.rpc("expire_trade_offers");
 
     return NextResponse.json({ released: data ?? 0, hunt, creditVoided: creditVoided ?? 0 });
   } catch (err) {

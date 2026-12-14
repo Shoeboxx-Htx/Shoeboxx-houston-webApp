@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Banknote, Search, Handshake } from "lucide-react";
 import { InquiryForm } from "@/components/storefront/inquiry-form";
 import { LaceDivider } from "@/components/brand/lace";
+import { TRADE_IN_CREDIT_BONUS } from "@/lib/constants";
 
 export const metadata: Metadata = {
   title: "Sell to Us — We Buy Anything",
@@ -31,7 +32,7 @@ const STEPS = [
   {
     icon: Banknote,
     title: "Get a fair offer",
-    body: "We know the market. You get a real number — cash or store credit — no lowball games.",
+    body: `We know the market. You get a real number — cash, or ${Math.round(TRADE_IN_CREDIT_BONUS * 100)}% more in store credit. No lowball games.`,
   },
   {
     icon: Handshake,
