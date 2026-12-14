@@ -8,6 +8,7 @@ import { DropAlertForm } from "@/components/storefront/drop-alert-form";
 import { LaceDivider } from "@/components/brand/lace";
 import { Reveal } from "@/components/motion/reveal";
 import { BRAND } from "@/lib/constants";
+import { PersonalRails } from "@/components/storefront/personal-rails";
 
 export default async function HomePage() {
   const [freshIn, heat] = await Promise.all([getFreshIn(8), getFeatured(8)]);
@@ -68,6 +69,9 @@ export default async function HomePage() {
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <LaceDivider />
       </div>
+
+      {/* --------------------------------------------- Personal rails (if known) */}
+      <PersonalRails />
 
       {/* -------------------------------------------------------------- Fresh In */}
       {freshIn.length > 0 && (

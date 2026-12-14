@@ -66,6 +66,13 @@ Opt-ins: only the customer can turn one ON (DB trigger); every change is logged
 in `customer_consents`. Staff need `manage_customers`. Sizes are free text —
 compare with `normalizeSize()` (`src/lib/sizes.ts`).
 
+## Personalization (0040) and RFID (0041)
+Rules + guardrails: `src/lib/personalize/README.md` (reorder only, same price
+for everyone, consent + unsubscribe on every personal email, daily cron
+schedules sends via Resend `scheduledAt`). RFID: `docs/rfid.md`; tags live in
+`rfid_tags` (many per unit, EPC hex upper-case), decoded with `epc-tds` in
+`src/lib/rfid/epc.ts`; counts ingest through `record_rfid_reads()`.
+
 ## Fulfillment (0015)
 Every order is `fulfillment_method` ship or pickup. Pickup is always offered.
 Shipping quotes come from `src/lib/shipping-rates.ts` and are re-quoted

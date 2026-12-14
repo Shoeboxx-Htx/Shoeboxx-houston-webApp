@@ -132,7 +132,7 @@ export function FilterControls({
 
       <button
         type="button"
-        onClick={() => push({ category: filters.category, sort: "newest" })}
+        onClick={() => push({ category: filters.category })}
         className="text-xs font-medium uppercase tracking-wider text-muted-foreground underline-offset-4 hover:text-gold hover:underline"
       >
         Clear filters

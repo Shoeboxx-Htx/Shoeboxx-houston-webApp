@@ -10,6 +10,7 @@ import {
   availableGrades,
 } from "@/lib/domain/product";
 import type { Category } from "@/lib/constants";
+import { canPersonalize, rankForYou, type ShopperTaste } from "@/lib/personalize/rank";
 
 export const CATALOG_TAG = "catalog";
 
@@ -128,7 +129,7 @@ export async function getAllLiveSlugs(): Promise<string[]> {
 // ---------------------------------------------------------------------------
 // Shop filtering / sorting (applied in the RSC over the cached catalog)
 // ---------------------------------------------------------------------------
-export type SortKey = "newest" | "price-asc" | "price-desc";
+export type SortKey = "for-you" | "newest" | "price-asc" | "price-desc";
 
 export interface ShopFilters {
   category?: Category;
@@ -145,6 +146,8 @@ export interface ShopFilters {
 
 export interface ShopResult {
   products: ProductWithUnits[];
+  /** The order actually applied (an absent sort resolves to for-you or newest). */
+  sort: SortKey;
   /** Facets for building filter controls, derived from the current category. */
   facets: {
     brands: string[];
@@ -153,7 +156,7 @@ export interface ShopResult {
   };
 }
 
-export async function getShop(filters: ShopFilters): Promise<ShopResult> {
+export async function getShop(filters: ShopFilters, taste: ShopperTaste | null = null): Promise<ShopResult> {
   const catalog = await getCatalog();
 
   const scope = filters.category
@@ -179,10 +182,14 @@ export async function getShop(filters: ShopFilters): Promise<ShopResult> {
 
   let products = scope.filter((p) => matches(p, filters));
 
-  products = sortProducts(products, filters.sort ?? "newest");
+  const personal = canPersonalize(taste);
+  let sort: SortKey = filters.sort ?? (personal ? "for-you" : "newest");
+  if (sort === "for-you" && !personal) sort = "newest";
+  products = sort === "for-you" && personal ? rankForYou(products, taste) : sortProducts(products, sort);
 
   return {
     products,
+    sort,
     facets: { brands, sizes: sortSizes([...sizeSet]), priceRange },
   };
 }
@@ -225,6 +232,7 @@ function sortProducts(list: ProductWithUnits[], sort: SortKey): ProductWithUnits
     case "price-desc":
       return copy.sort((a, b) => (fromPrice(b) ?? 0) - (fromPrice(a) ?? 0));
     case "newest":
+    case "for-you":
     default:
       return copy.sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at));
   }

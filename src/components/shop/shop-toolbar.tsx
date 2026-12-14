@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/sheet";
 
 const SORT_LABELS: Record<SortKey, string> = {
+  "for-you": "For you",
   newest: "Newest",
   "price-asc": "Price: Low to High",
   "price-desc": "Price: High to Low",
@@ -24,8 +25,14 @@ export function ShopToolbar({
   filters,
   facets,
   count,
+  sort,
+  forYou = false,
 }: {
   filters: ShopFilters;
+  /** The order the server applied. */
+  sort: SortKey;
+  /** Offer "For you" (we know their sizes or taste). */
+  forYou?: boolean;
   facets: { brands: string[]; sizes: string[]; priceRange: [number, number] };
   count: number;
 }) {
@@ -79,7 +86,7 @@ export function ShopToolbar({
         </label>
         <select
           id="sort"
-          value={filters.sort ?? "newest"}
+          value={sort}
           onChange={(e) =>
             router.push(
               `${pathname}${buildShopQuery({ ...filters, sort: e.target.value as SortKey })}`,
@@ -88,7 +95,9 @@ export function ShopToolbar({
           }
           className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus-visible:border-gold focus-visible:outline-none"
         >
-          {Object.entries(SORT_LABELS).map(([k, label]) => (
+          {Object.entries(SORT_LABELS)
+            .filter(([k]) => forYou || k !== "for-you")
+            .map(([k, label]) => (
             <option key={k} value={k}>
               {label}
             </option>

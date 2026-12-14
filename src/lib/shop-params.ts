@@ -3,7 +3,7 @@ import type { ShopFilters, SortKey } from "@/lib/queries/products";
 
 export type RawSearchParams = Record<string, string | string[] | undefined>;
 
-const SORTS: SortKey[] = ["newest", "price-asc", "price-desc"];
+const SORTS: SortKey[] = ["for-you", "newest", "price-asc", "price-desc"];
 
 function one(v: string | string[] | undefined): string | undefined {
   return Array.isArray(v) ? v[0] : v;
@@ -32,7 +32,8 @@ export function parseShopParams(sp: RawSearchParams): ShopFilters {
     condition: condition === "ds" || condition === "used" ? condition : undefined,
     minPrice: Number.isFinite(min) && min > 0 ? min : undefined,
     maxPrice: Number.isFinite(max) && max > 0 ? max : undefined,
-    sort: SORTS.includes(sort as SortKey) ? (sort as SortKey) : "newest",
+    // Absent = automatic: "For you" when we know the shopper, else newest.
+    sort: SORTS.includes(sort as SortKey) ? (sort as SortKey) : undefined,
     q: q || undefined,
   };
 }
@@ -47,7 +48,7 @@ export function buildShopQuery(f: ShopFilters): string {
   if (f.condition) p.set("condition", f.condition);
   if (f.minPrice != null) p.set("min", String(f.minPrice));
   if (f.maxPrice != null) p.set("max", String(f.maxPrice));
-  if (f.sort && f.sort !== "newest") p.set("sort", f.sort);
+  if (f.sort) p.set("sort", f.sort);
   const s = p.toString();
   return s ? `?${s}` : "";
 }
