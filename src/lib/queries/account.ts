@@ -11,6 +11,8 @@ export interface MyOrder {
   carrier: string | null;
   trackingNumber: string | null;
   shippedAt: string | null;
+  /** Pickup orders: their pickup pass token (0022). */
+  pickupToken: string | null;
   item: { brand: string; model: string; colorway: string | null; size: string; slug: string } | null;
 }
 
@@ -25,7 +27,7 @@ export async function getMyOrders(): Promise<MyOrder[]> {
   const { data } = await supabase
     .from("orders")
     .select(
-      "id, created_at, amount, payment_status, fulfillment_status, fulfillment_method, carrier, tracking_number, shipped_at, units!orders_unit_fk(size, products(brand, model, colorway, slug))",
+      "id, created_at, amount, payment_status, fulfillment_status, fulfillment_method, carrier, tracking_number, shipped_at, pickup_token, units!orders_unit_fk(size, products(brand, model, colorway, slug))",
     )
     .eq("customer_id", user.id)
     .order("created_at", { ascending: false });
@@ -45,6 +47,7 @@ export async function getMyOrders(): Promise<MyOrder[]> {
       carrier: o.carrier,
       trackingNumber: o.tracking_number,
       shippedAt: o.shipped_at,
+      pickupToken: o.pickup_token ?? null,
       item: p
         ? { brand: p.brand, model: p.model, colorway: p.colorway, size: unit!.size, slug: p.slug }
         : null,
@@ -166,4 +169,51 @@ export async function getMyHunts(): Promise<MyHunt[]> {
       lastOfferedAt: r.last_offered_at,
     };
   });
+}
+
+export interface MyInStorePurchase {
+  id: string;
+  createdAt: string;
+  total: number;
+  orderId: string | null;
+  item: string;
+  size: string | null;
+}
+
+/**
+ * In-store purchases linked to the signed-in customer's profile (by the phone
+ * or email they gave at the register). RLS: their own, not voided (0021).
+ */
+export async function getMyInStorePurchases(): Promise<MyInStorePurchase[]> {
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return [];
+  const { data } = await supabase
+    .from("in_store_sales")
+    .select("id, created_at, total, order_id, product_id, unit_id")
+    .order("created_at", { ascending: false })
+    .limit(50);
+  const rows = data ?? [];
+  const productIds = [...new Set(rows.map((r) => r.product_id).filter((x): x is string => !!x))];
+  const unitIds = [...new Set(rows.map((r) => r.unit_id).filter((x): x is string => !!x))];
+  const [{ data: products }, { data: units }] = await Promise.all([
+    productIds.length
+      ? supabase.from("products_public").select("id, brand, model").in("id", productIds)
+      : Promise.resolve({ data: [] as { id: string; brand: string; model: string }[] }),
+    unitIds.length
+      ? supabase.from("units_public").select("id, size").in("id", unitIds)
+      : Promise.resolve({ data: [] as { id: string; size: string }[] }),
+  ]);
+  const p = new Map((products ?? []).map((x) => [x.id, `${x.brand} ${x.model}`]));
+  const u = new Map((units ?? []).map((x) => [x.id, x.size]));
+  return rows.map((r) => ({
+    id: r.id,
+    createdAt: r.created_at,
+    total: Number(r.total),
+    orderId: r.order_id,
+    item: (r.product_id && p.get(r.product_id)) || "In-store purchase",
+    size: (r.unit_id && u.get(r.unit_id)) || null,
+  }));
 }

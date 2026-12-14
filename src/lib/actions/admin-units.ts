@@ -5,10 +5,7 @@ import { requireStaffPermission, refreshCaches, canSeeFinancials } from "@/lib/a
 
 const requireAdmin = () => requireStaffPermission("manage_inventory");
 import { CONDITION_GRADES } from "@/lib/constants";
-import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { normalizePhone } from "@/lib/customers/phone";
-import { logCustomerEvent } from "@/lib/customers/events";
-import { closeHuntsForPurchase, matchHuntListForUnit } from "@/lib/hunt/matching";
+import { matchHuntListForUnit } from "@/lib/hunt/matching";
 
 export interface AdminResult {
   ok: boolean;
@@ -112,75 +109,4 @@ export async function removeUnit(unitId: string): Promise<AdminResult> {
   if (error) return { ok: false, message: error.message };
   refreshCaches();
   return { ok: true };
-}
-
-/** Mark a unit sold in-store. Omitted price -> asking price, flagged estimated. */
-export async function markUnitSoldInStore(
-  unitId: string,
-  price?: number | null,
-  buyer?: string | null,
-): Promise<AdminResult> {
-  const parsed = z
-    .object({
-      unitId: z.string().uuid(),
-      price: z.coerce.number().positive().nullable().optional(),
-      buyer: z.string().trim().max(120).nullable().optional(),
-    })
-    .safeParse({ unitId, price, buyer });
-  if (!parsed.success) return { ok: false, message: "Invalid input." };
-
-  // Optional buyer at the register: a phone number or an email.
-  const contact = parsed.data.buyer?.trim() || "";
-  const buyerEmail = contact.includes("@") ? contact.toLowerCase() : null;
-  const buyerPhone = !buyerEmail && contact ? normalizePhone(contact) : null;
-  if (contact && !buyerEmail && !buyerPhone) {
-    return { ok: false, message: "Buyer: enter a valid phone number or email (or leave it blank)." };
-  }
-
-  const supabase = await requireStaffPermission("mark_sold");
-  const { data, error } = await supabase.rpc("mark_unit_sold_instore", {
-    p_unit_id: parsed.data.unitId,
-    p_sold_price: parsed.data.price ?? undefined,
-  });
-  if (error) return { ok: false, message: error.message };
-  if (!data) return { ok: false, message: "Unit could not be marked sold." };
-
-  let linked = false;
-  if (buyerEmail || buyerPhone) {
-    linked = await attachInStoreBuyer(parsed.data.unitId, buyerEmail, buyerPhone);
-  }
-  refreshCaches();
-  return { ok: true, message: linked ? "Saved to the buyer's profile." : undefined };
-}
-
-/** Put an in-store sale on the buyer's profile (privileged write). */
-async function attachInStoreBuyer(unitId: string, email: string | null, phone: string | null): Promise<boolean> {
-  try {
-    const admin = createSupabaseAdminClient();
-    const { data: customerId } = await admin.rpc("upsert_customer", {
-      p_email: email,
-      p_phone: phone,
-      p_source: "in_store",
-    });
-    if (!customerId) return false;
-    await admin.from("units").update({ buyer_id: customerId }).eq("id", unitId);
-    const { data: unit } = await admin.from("units").select("product_id, size").eq("id", unitId).maybeSingle();
-    const { data: product } = unit
-      ? await admin.from("products").select("brand").eq("id", unit.product_id).maybeSingle()
-      : { data: null };
-    await logCustomerEvent({
-      type: "purchase",
-      customerId,
-      productId: unit?.product_id ?? null,
-      unitId,
-      size: unit?.size ?? null,
-      brand: product?.brand ?? null,
-      props: { channel: "in_store" },
-    });
-    await closeHuntsForPurchase(customerId, unit?.product_id ?? null, unit?.size ?? null);
-    return true;
-  } catch (err) {
-    console.error("[admin] attach in-store buyer failed:", err);
-    return false;
-  }
 }
