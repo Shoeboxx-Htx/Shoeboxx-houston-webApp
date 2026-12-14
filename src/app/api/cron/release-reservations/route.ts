@@ -38,7 +38,10 @@ export async function GET(req: NextRequest) {
     await admin.from("customer_events").delete().is("customer_id", null).lt("created_at", cutoff);
     await admin.from("swipes").delete().is("customer_id", null).lt("created_at", cutoff);
 
-    return NextResponse.json({ released: data ?? 0, hunt });
+    // Store credit held for checkouts that never completed (webhook missed).
+    const { data: creditVoided } = await admin.rpc("void_stale_credit_holds");
+
+    return NextResponse.json({ released: data ?? 0, hunt, creditVoided: creditVoided ?? 0 });
   } catch (err) {
     console.error("[cron] release-reservations failed:", err);
     return NextResponse.json({ error: "Failed" }, { status: 500 });

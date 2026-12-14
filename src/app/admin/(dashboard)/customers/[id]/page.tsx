@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requirePermission } from "@/lib/auth/profile";
+import { can, getMyProfile, requirePermission } from "@/lib/auth/profile";
+import { getCreditBalance, getCreditHistory } from "@/lib/credit/ledger";
+import { CustomerCreditPanel } from "@/components/admin/credit/customer-credit-panel";
 import { getCustomerProfile } from "@/lib/queries/customers";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
@@ -63,6 +65,12 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
     .limit(1000);
 
   const s = profile.summary;
+  const [credit, creditHistory, me] = await Promise.all([
+    getCreditBalance(s.id),
+    getCreditHistory(s.id, 100),
+    getMyProfile(),
+  ]);
+  const canCredit = can(me, "manage_credit");
   const rhythm = purchaseRhythmDays(s);
   const due = nextPurchaseDue(s);
   const topBrand = profile.taste.brands[0]?.label;
@@ -243,6 +251,22 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
         </section>
 
         <section className="space-y-4">
+          <CustomerCreditPanel
+            customerId={s.id}
+            postedCents={credit.postedCents}
+            spendableCents={credit.spendableCents}
+            pendingInCents={credit.pendingInCents}
+            entries={creditHistory.map((e) => ({
+              id: e.id,
+              at: e.created_at,
+              cents: e.amount_cents,
+              reason: e.reason,
+              status: e.status,
+              note: e.note,
+              orderId: e.order_id,
+            }))}
+            canEdit={canCredit}
+          />
           <CustomerNotes customerId={s.id} notes={profile.notes} />
           <CustomerEditor
             customer={{

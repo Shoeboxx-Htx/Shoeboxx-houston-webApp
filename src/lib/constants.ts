@@ -117,6 +117,8 @@ export const STAFF_PERMISSIONS = [
   "manage_email",
   "manage_inquiries",
   "manage_customers",
+  "manage_credit",
+  "manage_marketing",
 ] as const;
 export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
 
@@ -130,6 +132,8 @@ export const PERMISSION_LABELS: Record<StaffPermission, string> = {
   manage_email: "Send emails & manage lists",
   manage_inquiries: "View & answer sell/trade offers and contact messages",
   manage_customers: "View & manage customer profiles (sizes, history, spend, Hunt List, swipes)",
+  manage_credit: "Store credit & trade-ins (issue/spend credit, send trade-in offers, pay out)",
+  manage_marketing: "Story posts & tracked links",
 };
 
 /** MUST match customer_events_type_check (0016). */
@@ -294,3 +298,32 @@ export const HUNT_CONDITION_LABELS: Record<HuntConditionPref, string> = {
 /** MUST match waitlist_source_check (0018). */
 export const HUNT_SOURCES = ["product_page", "sold_page", "search", "swipe", "account", "manual", "legacy"] as const;
 export type HuntSource = (typeof HUNT_SOURCES)[number];
+
+// ---------------------------------------------------------------------------
+// Store credit (0030)
+// ---------------------------------------------------------------------------
+
+/** MUST match credit_ledger_reason_check (0030). */
+export const CREDIT_REASONS = ["trade_in", "promo", "adjustment", "redemption"] as const;
+export type CreditReason = (typeof CREDIT_REASONS)[number];
+export const CREDIT_REASON_LABELS: Record<CreditReason, string> = {
+  trade_in: "Trade-in",
+  promo: "Promo",
+  adjustment: "Adjustment",
+  redemption: "Spent",
+};
+
+/** MUST match credit_ledger_status_check (0030). */
+export const CREDIT_STATUSES = ["pending", "posted", "void"] as const;
+export type CreditStatus = (typeof CREDIT_STATUSES)[number];
+
+/** MUST match orders_payment_method_check (0030). */
+export const PAYMENT_METHODS = ["card", "card_and_credit", "store_credit"] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+/**
+ * Sales tax charged on a pickup order paid entirely with store credit (no
+ * Stripe, so no Stripe Tax). Houston combined rate. ⚠️ OWNER TO CONFIRM with
+ * the store's accountant; card orders use Stripe Tax instead.
+ */
+export const PICKUP_SALES_TAX_RATE = 0.0825;

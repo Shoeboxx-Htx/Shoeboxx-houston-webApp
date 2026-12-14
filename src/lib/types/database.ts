@@ -8,6 +8,8 @@
 
 export type Json = string | number | boolean | null | { [k: string]: Json } | Json[];
 
+import type { CommerceFunctions, CommerceTables, CommerceViews } from "./database-commerce";
+
 export type AppRole = "owner" | "staff" | "customer";
 export type InquiryType = "sell" | "trade" | "contact";
 export type Category = "sneakers" | "apparel" | "accessories";
@@ -119,6 +121,9 @@ type OrdersRow = {
   pickup_id_name: string | null;
   pickup_id_matches: boolean | null;
   pickup_note: string | null;
+  // Store credit (0030).
+  credit_applied: number;
+  payment_method: "card" | "card_and_credit" | "store_credit";
 }
 
 export type ReleaseStatus = "upcoming" | "open" | "closed";
@@ -531,7 +536,7 @@ export type Database = {
         Update: Partial<EmailCampaignRow>;
         Relationships: [];
       };
-    };
+    } & CommerceTables;
     Views: {
       products_public: { Row: ProductPublicRow; Relationships: [] };
       units_public: { Row: UnitPublicRow; Relationships: [] };
@@ -539,7 +544,7 @@ export type Database = {
       customer_summary: { Row: CustomerSummaryRow; Relationships: [] };
       releases_public: { Row: Omit<ReleaseRow, "updated_at">; Relationships: [] };
       deals_public: { Row: Omit<DealRow, "active">; Relationships: [] };
-    };
+    } & CommerceViews;
     Functions: {
       reserve_unit_hold: {
         Args: { p_unit_id: string; p_minutes?: number; p_offer_token_hash?: string | null };
@@ -586,7 +591,7 @@ export type Database = {
       is_staff: { Args: Record<string, never>; Returns: boolean };
       is_owner: { Args: Record<string, never>; Returns: boolean };
       has_perm: { Args: { p: string }; Returns: boolean };
-    };
+    } & CommerceFunctions;
     Enums: {
       app_role: AppRole;
       release_status: ReleaseStatus;

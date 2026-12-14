@@ -84,6 +84,8 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
   }
 
   const admin = createSupabaseAdminClient();
+  const creditEntryId = validCreditEntry(session.metadata?.credit_entry_id);
+  const creditCents = creditEntryId ? Math.max(0, parseInt(session.metadata?.credit_cents ?? "0", 10) || 0) : 0;
   // amount = what was charged (incl. tax + shipping). The pair's sale price
   // (revenue) is the subtotal, so analytics never count sales tax as revenue.
   const amount = (session.amount_total ?? 0) / 100;
@@ -160,6 +162,9 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
       shipping_service: shippingService,
       address_changed: addressChanged,
       tax_amount: cents(session.total_details?.amount_tax),
+      // Store credit spent through a one-time coupon (0030).
+      credit_applied: creditCents / 100,
+      payment_method: creditCents > 0 ? "card_and_credit" : "card",
       shipping_amount: cents(session.total_details?.amount_shipping),
     })
     .select("id")
@@ -188,7 +193,17 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
       .maybeSingle();
     if (unitErr) throw new Error(`unit lookup on retry: ${unitErr.message}`);
     // Sale was confirmed on an earlier attempt — fully processed.
-    if (unitNow?.status === "sold" && unitNow.order_id === existing.id) return;
+    if (unitNow?.status === "sold" && unitNow.order_id === existing.id) {
+      // An earlier attempt may have died before posting the credit spend.
+      if (creditEntryId) {
+        const { error: postErr } = await admin.rpc("post_credit_entry", {
+          p_entry_id: creditEntryId,
+          p_order_id: existing.id,
+        });
+        if (postErr) throw new Error(`post credit ${creditEntryId}: ${postErr.message}`);
+      }
+      return;
+    }
 
     orderId = existing.id; // earlier attempt died mid-way: finish it below
   } else {
@@ -234,6 +249,14 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
     } else {
       console.error(`[webhook] oversell on order ${orderId} has no payment intent — refund manually in Stripe`);
     }
+    // The store credit spent on it goes back to the customer.
+    if (creditEntryId) {
+      const { error: creditErr } = await admin.rpc("reverse_credit_redemption", {
+        p_entry_id: creditEntryId,
+        p_note: "Order refunded (pair already sold)",
+      });
+      if (creditErr) throw new Error(`reverse credit ${creditEntryId}: ${creditErr.message}`);
+    }
     const { error: flagErr } = await admin
       .from("orders")
       .update({ payment_status: "refunded_oversell" })
@@ -242,6 +265,15 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
     if (flagErr) throw new Error(`flag refunded order ${orderId}: ${flagErr.message}`);
     console.error(`[webhook] oversell averted, refunded order ${orderId} unit ${unitId}`);
     return;
+  }
+
+  // Store credit: the pending redemption becomes a posted spend.
+  if (creditEntryId) {
+    const { error: postErr } = await admin.rpc("post_credit_entry", {
+      p_entry_id: creditEntryId,
+      p_order_id: orderId,
+    });
+    if (postErr) throw new Error(`post credit ${creditEntryId}: ${postErr.message}`);
   }
 
   // Sold. Refresh public catalog and send the confirmation.
@@ -314,6 +346,20 @@ async function handlePreorder(session: Stripe.Checkout.Session) {
 async function handleExpired(session: Stripe.Checkout.Session) {
   // Pre-order sessions have no held unit to release.
   if (session.metadata?.type === "preorder") return;
+  // Unused store credit goes back to the customer's balance.
+  const creditEntryId = validCreditEntry(session.metadata?.credit_entry_id);
+  if (creditEntryId) {
+    const { error } = await createSupabaseAdminClient().rpc("void_credit_entry", { p_entry_id: creditEntryId });
+    if (error) throw new Error(`void credit ${creditEntryId}: ${error.message}`);
+    const coupon = session.metadata?.credit_coupon;
+    if (coupon) {
+      try {
+        await getStripe().coupons.del(coupon);
+      } catch {
+        /* already gone — harmless */
+      }
+    }
+  }
   const unitId = session.metadata?.unit_id;
   if (!unitId) return;
   const admin = createSupabaseAdminClient();
@@ -511,4 +557,11 @@ async function attachBuyer(
   } catch (err) {
     console.error("[webhook] attach buyer failed:", err);
   }
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A credit_ledger id from session metadata, or null. */
+function validCreditEntry(v: string | undefined): string | null {
+  return v && UUID_RE.test(v) ? v : null;
 }

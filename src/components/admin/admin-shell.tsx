@@ -20,6 +20,7 @@ import {
   MoreHorizontal,
   Contact,
   Layers,
+  Wallet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Wordmark } from "@/components/brand/wordmark";
@@ -47,6 +48,7 @@ const NAV: NavDef[] = [
   { label: "Hunt List", href: "/admin/waitlist", icon: ClipboardList, perm: "manage_orders" },
   { label: "Customers", href: "/admin/customers", icon: Contact, perm: "manage_customers" },
   { label: "Swipes", href: "/admin/swipes", icon: Layers, perm: "manage_customers" },
+  { label: "Credit", href: "/admin/credit", icon: Wallet, perm: "manage_credit" },
   { label: "Import", href: "/admin/import", icon: Upload, perm: "manage_inventory" },
   { label: "Team", href: "/admin/team", icon: Users, ownerOnly: true },
 ];

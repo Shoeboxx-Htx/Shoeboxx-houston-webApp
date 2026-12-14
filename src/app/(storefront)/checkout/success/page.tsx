@@ -12,9 +12,10 @@ export const metadata: Metadata = {
 export default async function CheckoutSuccessPage({
   searchParams,
 }: {
-  searchParams: Promise<{ session_id?: string }>;
+  searchParams: Promise<{ session_id?: string; paid?: string }>;
 }) {
-  const { session_id } = await searchParams;
+  const { session_id, paid } = await searchParams;
+  const paidWithCredit = paid === "credit";
 
   let summary: {
     email: string | null;
@@ -47,7 +48,9 @@ export default async function CheckoutSuccessPage({
         You copped it
       </h1>
       <p className="mt-4 text-muted-foreground">
-        {summary?.paid
+        {paidWithCredit
+          ? "Paid with your store credit — this one's yours. We'll email you when it's ready for pickup; bring a photo ID."
+          : summary?.paid
           ? "Payment confirmed — this one's yours. It's officially off the board."
           : "Thanks for your order. We're finalizing the payment confirmation now."}
       </p>
