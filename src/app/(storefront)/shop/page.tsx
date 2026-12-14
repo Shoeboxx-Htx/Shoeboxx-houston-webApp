@@ -9,6 +9,8 @@ import { FilterControls } from "@/components/shop/filter-controls";
 import { cn } from "@/lib/utils";
 import { Search } from "lucide-react";
 import { TrackOnMount } from "@/components/customers/track-on-mount";
+import { HuntJoinForm } from "@/components/hunt/hunt-join";
+import { SNEAKER_SIZE_RUN } from "@/lib/sizes";
 
 export async function generateMetadata({
   searchParams,
@@ -110,7 +112,7 @@ export default async function ShopPage({
           {products.length > 0 ? (
             <ProductGrid products={products} />
           ) : (
-            <EmptyState />
+            <EmptyState q={filters.q} />
           )}
         </div>
       </div>
@@ -118,7 +120,19 @@ export default async function ShopPage({
   );
 }
 
-function EmptyState() {
+function EmptyState({ q }: { q?: string }) {
+  if (q) {
+    return (
+      <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border px-4 py-16 text-center">
+        <p className="font-display text-2xl uppercase text-foreground">We don&rsquo;t have it. Yet.</p>
+        <p className="mt-2 max-w-sm text-sm text-muted-foreground">
+          Nothing in stock matches &ldquo;{q}&rdquo;. Want first dibs when we get one? Tell us your size and
+          we&rsquo;ll hunt it.
+        </p>
+        <HuntJoinForm className="mt-6 w-full max-w-sm" query={q} sizes={[...SNEAKER_SIZE_RUN]} source="search" />
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-24 text-center">
       <p className="font-display text-2xl uppercase text-foreground">

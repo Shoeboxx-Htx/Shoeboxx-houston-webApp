@@ -25,15 +25,17 @@ export function MarkSoldDialog({
 }) {
   const [open, setOpen] = useState(false);
   const [price, setPrice] = useState("");
+  const [buyer, setBuyer] = useState("");
   const [isPending, startTransition] = useTransition();
 
   const confirm = () =>
     startTransition(async () => {
-      const res = await markUnitSoldInStore(unitId, price ? Number(price) : null);
+      const res = await markUnitSoldInStore(unitId, price ? Number(price) : null, buyer || null);
       if (res.ok) {
-        toast.success(`${size} marked sold in store.`);
+        toast.success(`${size} marked sold in store.${res.message ? ` ${res.message}` : ""}`);
         setOpen(false);
         setPrice("");
+        setBuyer("");
         onDone();
       } else {
         toast.error(res.message ?? "Could not mark sold.");
@@ -64,6 +66,20 @@ export function MarkSoldDialog({
           <p className="text-xs text-muted-foreground">
             Leave blank and we&rsquo;ll record the asking price as an estimate —
             analytics keep confirmed and estimated revenue separate.
+          </p>
+          <label className="block pt-2 text-xs font-medium text-foreground">
+            Buyer&rsquo;s phone or email <span className="text-muted-foreground">(optional)</span>
+          </label>
+          <input
+            type="text"
+            inputMode="email"
+            value={buyer}
+            onChange={(e) => setBuyer(e.target.value)}
+            placeholder="(713) 555-0100"
+            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:border-ring focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          />
+          <p className="text-xs text-muted-foreground">
+            Saves the sale to their profile (sizes, history, VIP status). Doesn&rsquo;t sign them up for anything.
           </p>
         </div>
         <DialogFooter>

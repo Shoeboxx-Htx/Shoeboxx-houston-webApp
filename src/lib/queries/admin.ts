@@ -165,7 +165,8 @@ export async function getAnalytics(): Promise<Analytics> {
     supabase
       .from("waitlist_entries")
       .select("product_id, size, products(brand, model, colorway)")
-      .is("notified_at", null),
+      .eq("status", "open")
+      .not("product_id", "is", null),
   ]);
 
   type Row = {
@@ -293,51 +294,6 @@ export async function getAnalytics(): Promise<Analytics> {
     },
     demand: [...demandMap.values()].sort((a, b) => b.count - a.count),
   };
-}
-
-export interface WaitlistGroup {
-  productId: string;
-  label: string;
-  slug: string;
-  open: { size: string | null; email: string; created_at: string }[];
-  notified: { size: string | null; email: string; notified_at: string }[];
-}
-
-/** Waitlist entries grouped by product (open + notification history). */
-export async function getWaitlist(): Promise<WaitlistGroup[]> {
-  const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase
-    .from("waitlist_entries")
-    .select("email, size, created_at, notified_at, product_id, products(brand, model, colorway, slug)")
-    .order("created_at", { ascending: false });
-  if (error) throw new Error(`waitlist: ${error.message}`);
-
-  const groups = new Map<string, WaitlistGroup>();
-  for (const w of (data ?? []) as unknown as {
-    email: string;
-    size: string | null;
-    created_at: string;
-    notified_at: string | null;
-    product_id: string;
-    products?: { brand: string; model: string; colorway: string | null; slug: string } | null;
-  }[]) {
-    const g =
-      groups.get(w.product_id) ??
-      ({
-        productId: w.product_id,
-        label: w.products ? `${w.products.brand} ${w.products.model}` : "Unknown",
-        slug: w.products?.slug ?? "",
-        open: [],
-        notified: [],
-      } satisfies WaitlistGroup);
-    if (w.notified_at) {
-      g.notified.push({ size: w.size, email: w.email, notified_at: w.notified_at });
-    } else {
-      g.open.push({ size: w.size, email: w.email, created_at: w.created_at });
-    }
-    groups.set(w.product_id, g);
-  }
-  return [...groups.values()].sort((a, b) => b.open.length - a.open.length);
 }
 
 export interface AdminOrder {

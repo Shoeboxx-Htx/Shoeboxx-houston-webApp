@@ -1,83 +1,165 @@
 import Link from "next/link";
-import { getWaitlist } from "@/lib/queries/admin";
-import { requirePermission } from "@/lib/auth/profile";
+import { getHuntBoard } from "@/lib/queries/hunt-admin";
+import { can, getMyProfile, requirePermission } from "@/lib/auth/profile";
+import { HUNT_CONDITION_LABELS, HUNT_EARLY_ACCESS_MINUTES } from "@/lib/constants";
 
 export const dynamic = "force-dynamic";
 
-export default async function WaitlistPage() {
+const SOURCE_LABELS: Record<string, string> = {
+  product_page: "product page",
+  sold_page: "sold page",
+  search: "search",
+  swipe: "swipe deck",
+  account: "account",
+  manual: "staff",
+  legacy: "old waitlist",
+};
+
+function usd(n: number | null) {
+  return n == null ? "—" : `$${Math.round(n).toLocaleString()}`;
+}
+
+export default async function HuntListAdminPage() {
   await requirePermission("manage_orders");
-  const groups = await getWaitlist();
-  const totalOpen = groups.reduce((n, g) => n + g.open.length, 0);
+  const [board, me] = await Promise.all([getHuntBoard(), getMyProfile()]);
+  const canSeeCustomers = can(me, "manage_customers");
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div>
-        <h1 className="font-display text-2xl uppercase tracking-wide text-foreground">
-          Waitlist
-        </h1>
+        <h1 className="font-display text-2xl uppercase tracking-wide text-foreground">Hunt List</h1>
         <p className="text-sm text-muted-foreground">
-          {totalOpen} open {totalOpen === 1 ? "request" : "requests"} · adding a
-          matching unit auto-alerts them
+          Your buying list: what people are waiting for, in what size, and what they&rsquo;d pay. When you add a
+          matching pair, they get a private link for {HUNT_EARLY_ACCESS_MINUTES} minutes before it goes public.
         </p>
       </div>
 
-      {groups.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border py-20 text-center text-sm text-muted-foreground">
-          No waitlist entries yet.
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {groups.map((g) => (
-            <div key={g.productId} className="rounded-xl border border-border bg-card p-4">
-              <div className="mb-3 flex items-center justify-between gap-3">
-                <Link
-                  href={`/admin/products/${g.productId}`}
-                  className="font-medium text-foreground hover:text-gold"
-                >
-                  {g.label}
-                </Link>
-                <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium tabular-nums">
-                  {g.open.length} waiting
-                </span>
-              </div>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {[
+          { label: "Open entries", value: board.openEntries },
+          { label: "People hunting", value: board.people },
+          { label: "Early-access links, 30 days", value: board.offers30d },
+          { label: "Sold through links, 30 days", value: board.sold30d },
+        ].map((s) => (
+          <div key={s.label} className="rounded-xl border border-border bg-card p-4">
+            <p className="text-xs text-muted-foreground">{s.label}</p>
+            <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">{s.value}</p>
+          </div>
+        ))}
+      </div>
 
-              {g.open.length > 0 && (
-                <ul className="space-y-1.5">
-                  {g.open.map((e, i) => (
-                    <li key={i} className="flex items-center justify-between gap-3 text-sm">
-                      <span className="min-w-0 truncate text-foreground">{e.email}</span>
-                      <span className="flex shrink-0 items-center gap-3 text-xs text-muted-foreground">
-                        <span className="rounded border border-border px-1.5 py-0.5">
-                          {e.size ?? "any size"}
+      <section>
+        <h2 className="mb-2 font-medium text-foreground">Most wanted (style × size)</h2>
+        {board.rows.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-border py-16 text-center text-sm text-muted-foreground">
+            No one is hunting anything yet. Entries come from product pages, the Sold page, searches with no results
+            and the swipe deck.
+          </div>
+        ) : (
+          <div className="overflow-x-auto rounded-xl border border-border bg-card">
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs text-muted-foreground">
+                <tr className="border-b border-border">
+                  <th className="px-3 py-2 font-medium">Pair</th>
+                  <th className="px-3 py-2 font-medium">Size</th>
+                  <th className="px-3 py-2 text-right font-medium">Waiting</th>
+                  <th className="px-3 py-2 text-right font-medium">Median max</th>
+                  <th className="px-3 py-2 font-medium">Condition</th>
+                  <th className="px-3 py-2 text-right font-medium">In stock</th>
+                </tr>
+              </thead>
+              <tbody>
+                {board.rows.map((r) => (
+                  <tr key={`${r.productId}|${r.size ?? ""}`} className="border-b border-border/60 align-top last:border-0">
+                    <td className="px-3 py-2">
+                      <Link href={`/admin/products/${r.productId}`} className="font-medium text-foreground hover:underline">
+                        {r.label}
+                      </Link>
+                      <details className="mt-1">
+                        <summary className="cursor-pointer text-xs text-muted-foreground">
+                          Who &amp; where from (
+                          {Object.entries(r.sources)
+                            .map(([k, v]) => `${v} ${SOURCE_LABELS[k] ?? k}`)
+                            .join(", ")}
+                          )
+                        </summary>
+                        <ul className="mt-1 space-y-0.5 text-xs text-muted-foreground">
+                          {r.people.map((p, i) => (
+                            <li key={i}>
+                              {canSeeCustomers && p.customerId ? (
+                                <Link href={`/admin/customers/${p.customerId}`} className="text-foreground hover:underline">
+                                  {p.email ?? "customer"}
+                                </Link>
+                              ) : (
+                                <span className="text-foreground">{p.email ?? "customer"}</span>
+                              )}{" "}
+                              · {HUNT_CONDITION_LABELS[p.conditionPref]} · max {usd(p.maxPrice)} · since{" "}
+                              {new Date(p.createdAt).toLocaleDateString()}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    </td>
+                    <td className="px-3 py-2 tabular-nums">{r.size ?? "any"}</td>
+                    <td className="px-3 py-2 text-right font-semibold tabular-nums">{r.waiting}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">
+                      {usd(r.medianMax)}
+                      {r.maxPrices.length > 0 && (
+                        <span className="block text-[11px] text-muted-foreground">
+                          {r.maxPrices.length} of {r.waiting} set one
                         </span>
-                        {new Date(e.created_at).toLocaleDateString()}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
+                      )}
+                    </td>
+                    <td className="px-3 py-2 text-xs text-muted-foreground">
+                      {r.conditions.new > 0 && <span className="mr-2">{r.conditions.new} new only</span>}
+                      {r.conditions.used > 0 && <span className="mr-2">{r.conditions.used} used OK</span>}
+                      {r.conditions.any > 0 && <span>{r.conditions.any} either</span>}
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums">{r.inStock}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className="mt-2 text-xs text-muted-foreground">
+          Five or more people waiting on one size usually means it&rsquo;s worth buying, and that it may be priced
+          too low.
+        </p>
+      </section>
 
-              {g.notified.length > 0 && (
-                <details className="mt-3 border-t border-border/60 pt-2">
-                  <summary className="cursor-pointer text-xs text-muted-foreground">
-                    Notified ({g.notified.length})
-                  </summary>
-                  <ul className="mt-2 space-y-1">
-                    {g.notified.map((e, i) => (
-                      <li key={i} className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
-                        <span className="min-w-0 truncate">{e.email}</span>
-                        <span className="shrink-0">
-                          {e.size ?? "any"} · alerted{" "}
-                          {new Date(e.notified_at).toLocaleDateString()}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </details>
-              )}
-            </div>
-          ))}
-        </div>
+      {board.searches.length > 0 && (
+        <section>
+          <h2 className="mb-2 font-medium text-foreground">Searched for, not in stock</h2>
+          <div className="overflow-x-auto rounded-xl border border-border bg-card">
+            <table className="w-full text-sm">
+              <thead className="text-left text-xs text-muted-foreground">
+                <tr className="border-b border-border">
+                  <th className="px-3 py-2 font-medium">Search</th>
+                  <th className="px-3 py-2 font-medium">Sizes</th>
+                  <th className="px-3 py-2 text-right font-medium">Waiting</th>
+                  <th className="px-3 py-2 text-right font-medium">Latest</th>
+                </tr>
+              </thead>
+              <tbody>
+                {board.searches.map((s) => (
+                  <tr key={s.query} className="border-b border-border/60 last:border-0">
+                    <td className="px-3 py-2 text-foreground">&ldquo;{s.query}&rdquo;</td>
+                    <td className="px-3 py-2 text-xs tabular-nums text-muted-foreground">{s.sizes.join(", ") || "any"}</td>
+                    <td className="px-3 py-2 text-right font-semibold tabular-nums">{s.waiting}</td>
+                    <td className="px-3 py-2 text-right text-xs text-muted-foreground">
+                      {new Date(s.latest).toLocaleDateString()}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            Search entries aren&rsquo;t tied to a style yet, so they aren&rsquo;t auto-matched. Reach out from the
+            customer&rsquo;s profile when you get one.
+          </p>
+        </section>
       )}
     </div>
   );

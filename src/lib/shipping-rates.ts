@@ -1,6 +1,8 @@
 import "server-only";
 import { z } from "zod";
 import { createSupabasePublicClient } from "@/lib/supabase/public";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { offerUnlocks } from "@/lib/hunt/matching";
 import {
   SHIP_PACKAGES,
   STORE,
@@ -210,7 +212,22 @@ function fallbackQuotes(signature: boolean): ShippingQuote[] {
 /** The pair's public price + category, only while it's for sale. */
 export async function loadSellableUnit(
   unitId: string,
+  huntToken?: string | null,
 ): Promise<{ priceUsd: number; category: Category } | null> {
+  // A Hunt List early-access pair is hidden from the public views until its
+  // window ends; a valid private link unlocks it.
+  if (huntToken && (await offerUnlocks(huntToken, unitId))) {
+    const admin = createSupabaseAdminClient();
+    const { data: u } = await admin
+      .from("units")
+      .select("product_id, asking_price, status")
+      .eq("id", unitId)
+      .maybeSingle();
+    if (!u || u.status !== "available") return null;
+    const { data: p } = await admin.from("products").select("category, status").eq("id", u.product_id).maybeSingle();
+    if (!p || p.status !== "live") return null;
+    return { priceUsd: Number(u.asking_price), category: p.category };
+  }
   const supabase = createSupabasePublicClient();
   const { data: unit } = await supabase
     .from("units_public")

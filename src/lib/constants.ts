@@ -272,3 +272,25 @@ export const BRAND = {
   instagramHandle: "@shoeboxxhouston",
   email: "shoeboxxhouston@gmail.com",
 } as const;
+
+/**
+ * Hunt List (0018). A matching new listing is visible ONLY through private
+ * links for this long, then goes public. Entries expire after HUNT_EXPIRY_DAYS
+ * (renewal email HUNT_RENEWAL_NOTICE_DAYS before).
+ */
+export const HUNT_EARLY_ACCESS_MINUTES = 30;
+export const HUNT_EXPIRY_DAYS = 90;
+export const HUNT_RENEWAL_NOTICE_DAYS = 7;
+
+/** MUST match waitlist_condition_pref_check (0018). */
+export const HUNT_CONDITION_PREFS = ["any", "new", "used"] as const;
+export type HuntConditionPref = (typeof HUNT_CONDITION_PREFS)[number];
+export const HUNT_CONDITION_LABELS: Record<HuntConditionPref, string> = {
+  any: "New or used",
+  new: "New (DS) only",
+  used: "Used is fine",
+};
+
+/** MUST match waitlist_source_check (0018). */
+export const HUNT_SOURCES = ["product_page", "sold_page", "search", "swipe", "account", "manual", "legacy"] as const;
+export type HuntSource = (typeof HUNT_SOURCES)[number];

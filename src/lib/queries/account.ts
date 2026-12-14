@@ -123,3 +123,47 @@ export async function getMyCustomer(): Promise<MyCustomer | null> {
     smsOptIn: data.sms_opt_in,
   };
 }
+
+export interface MyHunt {
+  id: string;
+  title: string;
+  slug: string | null;
+  size: string | null;
+  conditionPref: "any" | "new" | "used";
+  maxPrice: number | null;
+  expiresAt: string | null;
+  lastOfferedAt: string | null;
+}
+
+/** The signed-in customer's open Hunt List entries (RLS: waitlist_self_read). */
+export async function getMyHunts(): Promise<MyHunt[]> {
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return [];
+  const { data } = await supabase
+    .from("waitlist_entries")
+    .select("id, product_id, query, size, condition_pref, max_price, expires_at, last_offered_at")
+    .eq("status", "open")
+    .order("created_at", { ascending: false });
+  const rows = data ?? [];
+  const ids = [...new Set(rows.map((r) => r.product_id).filter((x): x is string => !!x))];
+  const { data: products } = ids.length
+    ? await supabase.from("products_public").select("id, brand, model, colorway, slug").in("id", ids)
+    : { data: [] as { id: string; brand: string; model: string; colorway: string | null; slug: string }[] };
+  const byId = new Map((products ?? []).map((p) => [p.id, p]));
+  return rows.map((r) => {
+    const p = r.product_id ? byId.get(r.product_id) : undefined;
+    return {
+      id: r.id,
+      title: p ? `${p.brand} ${p.model}${p.colorway ? ` "${p.colorway}"` : ""}` : r.query ? `“${r.query}”` : "Pair",
+      slug: p?.slug ?? null,
+      size: r.size,
+      conditionPref: r.condition_pref,
+      maxPrice: r.max_price != null ? Number(r.max_price) : null,
+      expiresAt: r.expires_at,
+      lastOfferedAt: r.last_offered_at,
+    };
+  });
+}

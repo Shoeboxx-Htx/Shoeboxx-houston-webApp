@@ -22,8 +22,16 @@ import {
 import { CONDITION_META } from "@/lib/constants";
 import { DeliveryPicker, type Delivery } from "@/components/product/delivery-picker";
 import { track } from "@/lib/track";
+import { SizeRunHunt } from "@/components/hunt/size-run-hunt";
 
-export function ProductView({ product }: { product: ProductWithUnits }) {
+export function ProductView({
+  product,
+  huntToken,
+}: {
+  product: ProductWithUnits;
+  /** Private Hunt List early-access link token (unlocks a members-only pair). */
+  huntToken?: string;
+}) {
   const options = useMemo(() => unitOptions(product), [product]);
   const [selectedId, setSelectedId] = useState<string>(options[0]?.unitId ?? "");
   const selected = options.find((o) => o.unitId === selectedId) ?? options[0];
@@ -51,6 +59,7 @@ export function ProductView({ product }: { product: ProductWithUnits }) {
     startTransition(async () => {
       const res = await createCheckoutAction({
         unitId: selected.unitId,
+        huntToken,
         fulfillment:
           delivery.method === "ship"
             ? { method: "ship", to: delivery.to!, token: delivery.quote!.token }
@@ -135,6 +144,14 @@ export function ProductView({ product }: { product: ProductWithUnits }) {
           </div>
         </div>
 
+        {!huntToken && (
+          <SizeRunHunt
+            productId={product.id}
+            category={product.category}
+            inStockSizes={options.map((o) => o.size)}
+          />
+        )}
+
         {/* Pickup or ship — re-mounted per pair (price decides signature) */}
         {selected && (
           <DeliveryPicker
@@ -143,6 +160,7 @@ export function ProductView({ product }: { product: ProductWithUnits }) {
             price={selected.price}
             value={delivery}
             onChange={setDelivery}
+            huntToken={huntToken}
           />
         )}
 

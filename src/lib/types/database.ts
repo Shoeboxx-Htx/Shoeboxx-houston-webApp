@@ -41,6 +41,9 @@ type ProductsRow = {
   hero_images: string[];
   status: ProductStatus;
   featured: boolean;
+  /** What we'd list it at if it came back (swipe cards; 0019). */
+  comeback_price_new: number | null;
+  comeback_price_used: number | null;
 }
 
 type UnitsRow = {
@@ -66,6 +69,8 @@ type UnitsRow = {
   hold_id: string | null;
   /** Who bought it, online or in store (0016). */
   buyer_id: string | null;
+  /** Hunt List early-access window end (0018); hidden from the public until then. */
+  early_access_until: string | null;
 }
 
 type OrdersRow = {
@@ -181,14 +186,60 @@ type DealRow = {
   sold: boolean;
 };
 
+export type HuntConditionPref = "new" | "used" | "any";
+export type HuntSource = "product_page" | "sold_page" | "search" | "swipe" | "account" | "manual" | "legacy";
+export type HuntStatus = "open" | "fulfilled" | "expired" | "cancelled";
+
+/** Hunt List entry (waitlist_entries, extended in 0018). */
 type WaitlistRow = {
   id: string;
   created_at: string;
-  email: string;
-  product_id: string;
+  updated_at: string;
+  email: string | null;
+  product_id: string | null;
   size: string | null;
   notified_at: string | null;
+  customer_id: string | null;
+  condition_pref: HuntConditionPref;
+  max_price: number | null;
+  source: HuntSource;
+  status: HuntStatus;
+  expires_at: string | null;
+  renewal_sent_at: string | null;
+  last_offered_at: string | null;
+  query: string | null;
 }
+
+type HuntOfferRow = {
+  id: string;
+  created_at: string;
+  token_hash: string;
+  entry_id: string;
+  unit_id: string;
+  customer_id: string | null;
+  expires_at: string;
+  emailed: boolean;
+  opened_at: string | null;
+  order_id: string | null;
+};
+
+export type SwipeAction = "pass" | "like" | "hunt";
+export type DeckSource = "in_stock" | "comeback" | "discovery" | "condition_pair";
+
+type SwipeRow = {
+  id: number;
+  created_at: string;
+  customer_id: string | null;
+  anon_id: string | null;
+  product_id: string;
+  unit_id: string | null;
+  size: string | null;
+  condition: "new" | "used";
+  shown_price: number | null;
+  action: SwipeAction;
+  dwell_ms: number | null;
+  deck_source: DeckSource;
+};
 
 type DropSubscriberRow = {
   id: string;
@@ -277,6 +328,31 @@ export type CustomerNoteRow = {
   body: string;
 };
 
+/** Admin view (0017): one row per customer with purchase/browse rollups. */
+export type CustomerSummaryRow = {
+  id: string;
+  created_at: string;
+  email: string | null;
+  phone: string | null;
+  full_name: string | null;
+  user_id: string | null;
+  shoe_sizes: string[];
+  apparel_sizes: string[];
+  email_opt_in: boolean;
+  sms_opt_in: boolean;
+  source: CustomerSourceDb;
+  purchases: number;
+  spend: number;
+  first_purchase_at: string | null;
+  last_purchase_at: string | null;
+  online_purchases: number;
+  in_store_purchases: number;
+  views_30d: number;
+  views_total: number;
+  last_seen_at: string | null;
+  sell_offers: number;
+};
+
 /** Public projection of products (live/archived only, no private fields). */
 export type ProductPublicRow = Omit<ProductsRow, "updated_at">;
 
@@ -334,7 +410,7 @@ export type Database = {
       };
       waitlist_entries: {
         Row: WaitlistRow;
-        Insert: Partial<WaitlistRow> & Pick<WaitlistRow, "email" | "product_id">;
+        Insert: Partial<WaitlistRow>;
         Update: Partial<WaitlistRow>;
         Relationships: [];
       };
@@ -406,6 +482,19 @@ export type Database = {
         Update: Partial<EmailListMemberRow>;
         Relationships: [];
       };
+      hunt_offers: {
+        Row: HuntOfferRow;
+        Insert: Partial<HuntOfferRow> & Pick<HuntOfferRow, "token_hash" | "entry_id" | "unit_id" | "expires_at">;
+        Update: Partial<HuntOfferRow>;
+        Relationships: [];
+      };
+      swipes: {
+        Row: SwipeRow;
+        Insert: Partial<Omit<SwipeRow, "id">> &
+          Pick<SwipeRow, "product_id" | "condition" | "action" | "deck_source">;
+        Update: Partial<SwipeRow>;
+        Relationships: [];
+      };
       customers: {
         Row: CustomersRow;
         Insert: Partial<CustomersRow>;
@@ -447,12 +536,13 @@ export type Database = {
       products_public: { Row: ProductPublicRow; Relationships: [] };
       units_public: { Row: UnitPublicRow; Relationships: [] };
       units_financials: { Row: UnitFinancialsRow; Relationships: [] };
+      customer_summary: { Row: CustomerSummaryRow; Relationships: [] };
       releases_public: { Row: Omit<ReleaseRow, "updated_at">; Relationships: [] };
       deals_public: { Row: Omit<DealRow, "active">; Relationships: [] };
     };
     Functions: {
       reserve_unit_hold: {
-        Args: { p_unit_id: string; p_minutes?: number };
+        Args: { p_unit_id: string; p_minutes?: number; p_offer_token_hash?: string | null };
         Returns: string | null;
       };
       release_unit_hold: {

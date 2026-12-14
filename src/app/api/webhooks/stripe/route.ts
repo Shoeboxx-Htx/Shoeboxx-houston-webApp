@@ -5,6 +5,7 @@ import type { Json } from "@/lib/types/database";
 import { getStripe } from "@/lib/stripe";
 import { getStripeWebhookSecret } from "@/lib/env";
 import { logCustomerEvent } from "@/lib/customers/events";
+import { closeHuntsForPurchase, recordOfferPurchase } from "@/lib/hunt/matching";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { sendDisputeAlert, sendOrderConfirmation } from "@/lib/email/resend";
 import { CATALOG_TAG } from "@/lib/queries/products";
@@ -262,6 +263,8 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
   // The buyer's profile: find-or-create by email/phone/login, record who bought
   // the pair, and fold in their anonymous browsing. Best-effort.
   await attachBuyer(session, unitId, unit, product);
+  const huntOffer = session.metadata?.hunt_offer;
+  if (huntOffer && /^[0-9a-f]{64}$/.test(huntOffer)) await recordOfferPurchase(huntOffer, orderId);
 
   // Freeze the evidence: the pair exactly as sold, and how the card was
   // authenticated. Best-effort — a failure here must not block the sale.
@@ -495,6 +498,7 @@ async function attachBuyer(
     if (anonId && /^[0-9a-f-]{36}$/i.test(anonId)) {
       await admin.rpc("link_anon_to_customer", { p_anon_id: anonId, p_customer_id: customerId });
     }
+    await closeHuntsForPurchase(customerId, unit?.product_id ?? null, unit?.size ?? null);
     await logCustomerEvent({
       type: "purchase",
       customerId,

@@ -37,11 +37,13 @@ export function DeliveryPicker({
   price,
   value,
   onChange,
+  huntToken,
 }: {
   unitId: string;
   price: number;
   value: Delivery;
   onChange: (d: Delivery) => void;
+  huntToken?: string;
 }) {
   const [form, setForm] = useState<ShipTo>(value.method === "ship" && value.to ? value.to : EMPTY);
   const [quotes, setQuotes] = useState<ShippingQuote[] | null>(null);
@@ -57,7 +59,7 @@ export function DeliveryPicker({
     e.preventDefault();
     setError(null);
     startTransition(async () => {
-      const res = await getShippingQuotesAction({ unitId, to: form });
+      const res = await getShippingQuotesAction({ unitId, to: form, huntToken });
       if (!res.ok) {
         setQuotes(null);
         setError(res.error);

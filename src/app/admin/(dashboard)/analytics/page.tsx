@@ -71,7 +71,7 @@ export default async function AnalyticsPage() {
       <div className="rounded-xl border border-border bg-card p-4">
         <div className="mb-1 flex items-baseline justify-between">
           <h3 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Waitlist demand — what to source next
+            Hunt List demand — what to source next
           </h3>
           <Link href="/admin/waitlist" className="text-xs text-muted-foreground hover:text-foreground">
             Manage

@@ -13,7 +13,11 @@ export type QuotesActionResult =
   | { ok: true; quotes: ShippingQuote[]; testRates: boolean }
   | { ok: false; error: string; field?: string };
 
-const inputSchema = z.object({ unitId: z.string().uuid(), to: shipToSchema });
+const inputSchema = z.object({
+  unitId: z.string().uuid(),
+  to: shipToSchema,
+  huntToken: z.string().max(80).optional(),
+});
 
 /**
  * Live shipping options for one pair to the buyer's address: the cheapest
@@ -29,7 +33,7 @@ export async function getShippingQuotesAction(input: unknown): Promise<QuotesAct
   if (!(await allowPerHour("shipping_quote", 40))) {
     return { ok: false, error: "Too many shipping lookups. Try again in a bit, or choose pickup." };
   }
-  const unit = await loadSellableUnit(parsed.data.unitId);
+  const unit = await loadSellableUnit(parsed.data.unitId, parsed.data.huntToken);
   if (!unit) return { ok: false, error: "This pair isn't available anymore." };
 
   const res = await getShippingQuotes({

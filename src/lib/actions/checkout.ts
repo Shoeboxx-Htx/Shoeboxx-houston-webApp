@@ -15,6 +15,7 @@ import {
   shipToSchema,
   type ShippingQuote,
 } from "@/lib/shipping-rates";
+import { offerUnlocks } from "@/lib/hunt/matching";
 import { currentShopper, ensureAnonId } from "@/lib/customers/identity";
 import { logCustomerEvent } from "@/lib/customers/events";
 
@@ -24,6 +25,8 @@ export type CheckoutResult =
 
 const schema = z.object({
   unitId: z.string().uuid(),
+  /** Hunt List private link: unlocks a pair still in its early-access window. */
+  huntToken: z.string().max(80).optional(),
   fulfillment: z.discriminatedUnion("method", [
     z.object({ method: z.literal("pickup") }),
     z.object({ method: z.literal("ship"), to: shipToSchema, token: z.string().min(3).max(120) }),
@@ -45,13 +48,14 @@ export type CheckoutInput = z.input<typeof schema>;
 export async function createCheckoutAction(input: CheckoutInput): Promise<CheckoutResult> {
   const parsed = schema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Invalid request." };
-  const { unitId, fulfillment } = parsed.data;
+  const { unitId, fulfillment, huntToken } = parsed.data;
+  const offerHash = await offerUnlocks(huntToken, unitId);
 
   // 1) Shipping quote (before holding the pair, so a slow carrier API never
   //    keeps it off the market).
   let shipQuote: ShippingQuote | null = null;
   if (fulfillment.method === "ship") {
-    const sellable = await loadSellableUnit(unitId);
+    const sellable = await loadSellableUnit(unitId, huntToken);
     if (!sellable) {
       return { ok: false, soldOut: true, error: "Just sold — this pair was claimed moments ago." };
     }
@@ -76,6 +80,7 @@ export async function createCheckoutAction(input: CheckoutInput): Promise<Checko
   const { data: holdId, error: reserveErr } = await admin.rpc("reserve_unit_hold", {
     p_unit_id: unitId,
     p_minutes: RESERVATION_MINUTES,
+    p_offer_token_hash: offerHash,
   });
   if (reserveErr) return { ok: false, error: "Could not start checkout. Try again." };
   if (!holdId) {
@@ -220,6 +225,7 @@ export async function createCheckoutAction(input: CheckoutInput): Promise<Checko
         product_slug: product.slug,
         customer_id: user?.id ?? "",
         anon_id: anonId ?? "",
+        hunt_offer: offerHash ?? "",
         hold_id: holdId,
         fulfillment: fulfillment.method,
         ...(shipQuote && fulfillment.method === "ship"
@@ -242,7 +248,10 @@ export async function createCheckoutAction(input: CheckoutInput): Promise<Checko
         metadata: { unit_id: unitId, product_id: unit.product_id, hold_id: holdId },
       },
       success_url: `${site}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${site}/product/${product.slug}?canceled=1`,
+      cancel_url:
+        offerHash && huntToken
+          ? `${site}/hunt/${encodeURIComponent(huntToken)}?canceled=1`
+          : `${site}/product/${product.slug}?canceled=1`,
     });
 
     if (!session.url) {

@@ -476,3 +476,83 @@ export async function sendDisputeAlert(d: DisputeAlert): Promise<boolean> {
     return false;
   }
 }
+
+export interface HuntMatchEmail {
+  to: string;
+  productTitle: string;
+  size: string;
+  conditionGrade: string;
+  price: number;
+  /** Private early-access link. */
+  url: string;
+  /** When the private window ends (the pair goes public). */
+  until: Date;
+  /** One-click "stop alerts for this pair". */
+  stopUrl: string;
+}
+
+/** Hunt List match: a private early-access link. Never throws. */
+export async function sendHuntMatch(m: HuntMatchEmail): Promise<boolean> {
+  const cfg = tryGetResend();
+  if (!cfg) return false;
+  const until = m.until.toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "America/Chicago",
+  });
+  try {
+    await cfg.resend.emails.send({
+      from: cfg.from,
+      replyTo: BRAND.email,
+      to: m.to,
+      subject: `First dibs: ${m.productTitle} in ${m.size}`,
+      html: shell(
+        `
+      <h1 style="font-size:20px;margin:0 0 8px;">It landed in your size. 🎯</h1>
+      <p style="color:#c9c9c9;line-height:1.6;">A pair from your Hunt List just came in. Hunt List members get it before anyone else, until <b>${escapeHtml(until)}</b> (Houston time). After that it goes on the site for everyone.</p>
+      <p style="font-size:18px;font-weight:700;margin:12px 0 4px;">${escapeHtml(m.productTitle)}</p>
+      <p style="color:#c9c9c9;margin:0 0 12px;">Size ${escapeHtml(m.size)} · ${escapeHtml(m.conditionGrade)} · <span style="color:#c9a24b;font-weight:700;">${usd(m.price)}</span></p>
+      <p style="color:#c9c9c9;line-height:1.6;">It's one pair. Everyone on the list for it gets this email, and the first to pay gets it.</p>
+      <a href="${m.url}" style="display:inline-block;margin-top:12px;background:#c9a24b;color:#0a0a0a;text-decoration:none;font-weight:700;text-transform:uppercase;letter-spacing:1px;padding:12px 22px;border-radius:6px;">Get first dibs</a>
+    `,
+        `<p style="font-size:11px;color:#6a6a6a;">You asked us to hunt this pair for you. <a href="${m.stopUrl}" style="color:#8a8a8a;">Stop alerts for this pair</a>.</p>`,
+      ),
+    });
+    return true;
+  } catch (err) {
+    console.error("[email] failed to send hunt match:", err);
+    return false;
+  }
+}
+
+/** "Your Hunt List entry expires soon" with a one-click renew. Never throws. */
+export async function sendHuntRenewal(p: {
+  to: string;
+  productTitle: string;
+  size: string | null;
+  renewUrl: string;
+  stopUrl: string;
+}): Promise<boolean> {
+  const cfg = tryGetResend();
+  if (!cfg) return false;
+  try {
+    await cfg.resend.emails.send({
+      from: cfg.from,
+      replyTo: BRAND.email,
+      to: p.to,
+      subject: `Still hunting ${p.productTitle}?`,
+      html: shell(
+        `
+      <h1 style="font-size:20px;margin:0 0 8px;">Still on the hunt?</h1>
+      <p style="color:#c9c9c9;line-height:1.6;">Your Hunt List spot for <b>${escapeHtml(p.productTitle)}</b>${p.size ? ` in size <b>${escapeHtml(p.size)}</b>` : ""} expires in a week. Keep it and you'll still get first dibs if it comes in.</p>
+      <a href="${p.renewUrl}" style="display:inline-block;margin-top:12px;background:#c9a24b;color:#0a0a0a;text-decoration:none;font-weight:700;text-transform:uppercase;letter-spacing:1px;padding:12px 22px;border-radius:6px;">Keep hunting (90 more days)</a>
+    `,
+        `<p style="font-size:11px;color:#6a6a6a;"><a href="${p.stopUrl}" style="color:#8a8a8a;">Stop hunting this pair</a>.</p>`,
+      ),
+    });
+    return true;
+  } catch (err) {
+    console.error("[email] failed to send hunt renewal:", err);
+    return false;
+  }
+}

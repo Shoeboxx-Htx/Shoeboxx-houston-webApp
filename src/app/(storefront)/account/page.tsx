@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Package, LogOut, CalendarClock, Ruler } from "lucide-react";
+import { Package, LogOut, CalendarClock, Ruler, BellRing } from "lucide-react";
 import { getMyProfile, isStaff } from "@/lib/auth/profile";
-import { getMyOrders, getMyPreorders, getMyCustomer } from "@/lib/queries/account";
+import { getMyOrders, getMyPreorders, getMyCustomer, getMyHunts } from "@/lib/queries/account";
+import { MyHuntList } from "@/components/hunt/my-hunt-list";
 import { currentShopper } from "@/lib/customers/identity";
 import { ProfileForm } from "@/components/account/profile-form";
 import { AccountAuthForm } from "@/components/account/account-auth-form";
@@ -58,7 +59,12 @@ export default async function AccountPage({
 
   // Make sure a customer record exists for older logins.
   await currentShopper();
-  const [orders, preorders, me] = await Promise.all([getMyOrders(), getMyPreorders(), getMyCustomer()]);
+  const [orders, preorders, me, hunts] = await Promise.all([
+    getMyOrders(),
+    getMyPreorders(),
+    getMyCustomer(),
+    getMyHunts(),
+  ]);
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-12 sm:px-6">
@@ -104,6 +110,13 @@ export default async function AccountPage({
           <ProfileForm initial={me} />
         </section>
       )}
+
+      <section className="mt-10" id="hunt-list">
+        <h2 className="mb-3 flex items-center gap-2 font-display text-lg uppercase text-foreground">
+          <BellRing className="size-4 text-gold" /> My Hunt List
+        </h2>
+        <MyHuntList hunts={hunts} />
+      </section>
 
       <section className="mt-10">
         <h2 className="mb-3 flex items-center gap-2 font-display text-lg uppercase text-foreground">
