@@ -1,6 +1,6 @@
 import { normalizeSize } from "@/lib/sizes";
 import { cardPrice, type PriceableStyle } from "@/lib/swipe/pricing";
-import type { ConditionGrade } from "@/lib/constants";
+import type { Category, ConditionGrade } from "@/lib/constants";
 
 /**
  * Builds a swipe deck (Site v2 plan): sold styles ("if it came back"), pairs
@@ -13,6 +13,7 @@ export type DeckSourceKind = "in_stock" | "comeback" | "discovery" | "condition_
 
 export interface DeckStyle extends PriceableStyle {
   id: string;
+  category: Category;
   slug: string;
   brand: string;
   model: string;
@@ -39,6 +40,24 @@ export interface SwipeCard {
 }
 
 export const DECK_SIZE = 30;
+
+/** What the shopper chose to swipe on. */
+export const SWIPE_KINDS = ["shoes", "clothing"] as const;
+export type SwipeKind = (typeof SWIPE_KINDS)[number];
+
+/** Which catalog categories each swipe choice covers. */
+export const SWIPE_KIND_CATEGORIES: Record<SwipeKind, Category[]> = {
+  shoes: ["sneakers"],
+  clothing: ["apparel", "accessories"],
+};
+
+export interface DeckSizes {
+  shoe: string[];
+  apparel: string[];
+}
+
+/** One-size items (accessories) match any shopper. */
+const ONE_SIZE = new Set(["OS", "ONE SIZE", "O/S"]);
 const IN_STOCK_SHARE = 0.3;
 const DISCOVERY_SHARE = 0.2;
 const CONDITION_PAIR_SHARE = 0.15;
@@ -56,7 +75,9 @@ const isUsed = (g: ConditionGrade) => g !== "DS";
 
 export function buildDeck(opts: {
   styles: DeckStyle[];
-  sizes: string[];
+  /** Shoes, clothing or both. */
+  kinds: SwipeKind[];
+  sizes: DeckSizes;
   /** Styles this shopper swiped recently (skipped). */
   seen: Set<string>;
   rand?: () => number;
@@ -66,8 +87,17 @@ export function buildDeck(opts: {
   const rand = opts.rand ?? Math.random;
   const now = opts.now ?? new Date();
   const total = opts.size ?? DECK_SIZE;
-  const mySizes = new Set(opts.sizes.map(normalizeSize).filter(Boolean));
-  const primary = opts.sizes[0] ?? null;
+  const shoeSizes = new Set(opts.sizes.shoe.map(normalizeSize).filter(Boolean));
+  const apparelSizes = new Set(opts.sizes.apparel.map(normalizeSize).filter(Boolean));
+  const allowed = new Set(opts.kinds.flatMap((k) => SWIPE_KIND_CATEGORIES[k]));
+  const fits = (category: Category, size: string) => {
+    const n = normalizeSize(size);
+    if (category === "sneakers") return shoeSizes.has(n);
+    if (category === "apparel") return apparelSizes.has(n);
+    return ONE_SIZE.has(n.toUpperCase()) || apparelSizes.has(n);
+  };
+  const primaryFor = (category: Category): string | null =>
+    category === "sneakers" ? (opts.sizes.shoe[0] ?? null) : category === "apparel" ? (opts.sizes.apparel[0] ?? null) : null;
 
   const inStock: SwipeCard[] = [];
   const comeback: SwipeCard[] = [];
@@ -75,7 +105,8 @@ export function buildDeck(opts: {
   const pairs: SwipeCard[][] = [];
 
   for (const s of opts.styles) {
-    if (s.status === "draft" || opts.seen.has(s.id)) continue;
+    if (s.status === "draft" || opts.seen.has(s.id) || !allowed.has(s.category)) continue;
+    const primary = primaryFor(s.category);
     const base = {
       productId: s.id,
       slug: s.slug,
@@ -86,7 +117,7 @@ export function buildDeck(opts: {
     };
     const available = s.units.filter((u) => u.status === "available" && u.asking_price != null);
     const mine = available
-      .filter((u) => mySizes.has(normalizeSize(u.size)))
+      .filter((u) => fits(s.category, u.size))
       .sort((a, b) => Number(a.asking_price) - Number(b.asking_price));
 
     if (s.status === "live" && mine.length > 0) {

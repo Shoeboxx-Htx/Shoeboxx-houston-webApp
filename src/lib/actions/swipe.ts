@@ -8,55 +8,63 @@ import { currentShopper, ensureAnonId, identifyShopper } from "@/lib/customers/i
 import { logCustomerEvent } from "@/lib/customers/events";
 import { allowPerHour } from "@/lib/rate-limit";
 import { upsertHuntEntry } from "@/lib/hunt/matching";
-import { buildDeck, type DeckStyle, type SwipeCard } from "@/lib/swipe/deck-rules";
+import { buildDeck, SWIPE_KINDS, type DeckStyle, type SwipeCard, type SwipeKind } from "@/lib/swipe/deck-rules";
 import { cardPrice } from "@/lib/swipe/pricing";
 import { tasteProfile, type Signal, type TasteProfile } from "@/lib/customers/affinity";
 import { cleanSizeList, normalizeSize } from "@/lib/sizes";
+import { PREFS_COOKIE, parsePrefsCookie, prefsComplete, readSwipePrefs, type SwipePrefs } from "@/lib/swipe/prefs";
 
-const SIZES_COOKIE = "sbx_sizes";
-
-/** Sizes for the deck: the profile's, else the ones picked on this browser. */
-async function shopperSizes(customerId: string | null): Promise<string[]> {
-  if (customerId) {
-    const { data } = await createSupabaseAdminClient()
-      .from("customers")
-      .select("shoe_sizes")
-      .eq("id", customerId)
-      .maybeSingle();
-    if (data?.shoe_sizes?.length) return data.shoe_sizes;
-  }
-  const raw = (await cookies()).get(SIZES_COOKIE)?.value ?? "";
-  return cleanSizeList(raw.split(","));
-}
+const prefsSchema = z.object({
+  kinds: z.array(z.enum(SWIPE_KINDS)).min(1, "Pick shoes, clothing or both.").max(2),
+  shoeSizes: z.array(z.string().max(12)).max(12),
+  apparelSizes: z.array(z.string().max(12)).max(12),
+});
 
 export interface DeckState {
-  sizes: string[];
+  prefs: SwipePrefs;
+  ready: boolean;
   identified: boolean;
   cards: SwipeCard[];
   swipedBefore: number;
 }
 
-/** Start (or continue) the deck. Saves sizes when given. */
-export async function getDeckAction(input?: { sizes?: string[] }): Promise<DeckState> {
+/** Start (or continue) the deck. Saves preferences when given. */
+export async function getDeckAction(input?: z.input<typeof prefsSchema>): Promise<DeckState> {
   const anonId = await ensureAnonId();
   const shopper = await currentShopper();
   const admin = createSupabaseAdminClient();
 
-  let sizes = await shopperSizes(shopper.customerId);
-  if (input?.sizes) {
-    const parsed = z.array(z.string().max(12)).max(12).safeParse(input.sizes);
-    sizes = parsed.success ? cleanSizeList(parsed.data) : sizes;
-    (await cookies()).set(SIZES_COOKIE, sizes.join(","), {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-      maxAge: 60 * 60 * 24 * 365,
-    });
-    if (shopper.customerId && sizes.length) {
-      await admin.from("customers").update({ shoe_sizes: sizes }).eq("id", shopper.customerId);
+  let prefs = await readSwipePrefs(shopper.customerId);
+  if (input) {
+    const parsed = prefsSchema.safeParse(input);
+    if (parsed.success) {
+      const kinds = [...new Set(parsed.data.kinds)];
+      prefs = {
+        kinds,
+        // Sizes for a kind they didn't pick are kept, just not used.
+        shoeSizes: cleanSizeList(parsed.data.shoeSizes),
+        apparelSizes: cleanSizeList(parsed.data.apparelSizes),
+      };
+      (await cookies()).set(
+        PREFS_COOKIE,
+        `k=${kinds.join(",")}|s=${prefs.shoeSizes.join(",")}|a=${prefs.apparelSizes.join(",")}`,
+        {
+          httpOnly: true,
+          sameSite: "lax",
+          secure: process.env.NODE_ENV === "production",
+          path: "/",
+          maxAge: 60 * 60 * 24 * 365,
+        },
+      );
+      if (shopper.customerId) {
+        const update: { shoe_sizes?: string[]; apparel_sizes?: string[] } = {};
+        if (prefs.shoeSizes.length) update.shoe_sizes = prefs.shoeSizes;
+        if (prefs.apparelSizes.length) update.apparel_sizes = prefs.apparelSizes;
+        if (Object.keys(update).length) await admin.from("customers").update(update).eq("id", shopper.customerId);
+      }
     }
   }
+  const ready = prefsComplete(prefs);
 
   // Styles swiped in the last 30 days are skipped.
   const since = new Date(Date.now() - 30 * 86_400_000).toISOString();
@@ -96,9 +104,17 @@ export async function getDeckAction(input?: { sizes?: string[] }): Promise<DeckS
   }));
 
   return {
-    sizes,
+    prefs,
+    ready,
     identified: !!shopper.customerId && !!shopper.email,
-    cards: sizes.length ? buildDeck({ styles, sizes, seen }) : [],
+    cards: ready
+      ? buildDeck({
+          styles,
+          kinds: prefs.kinds,
+          sizes: { shoe: prefs.kinds.includes("shoes") ? prefs.shoeSizes : [], apparel: prefs.kinds.includes("clothing") ? prefs.apparelSizes : [] },
+          seen,
+        })
+      : [],
     swipedBefore: seen.size,
   };
 }
@@ -125,7 +141,7 @@ export interface SwipeResult {
 
 /**
  * Record one swipe. The price is recomputed here from the card (the browser's
- * price is never trusted). "Hunt it" joins the Hunt List with the card price
+ * price is never trusted). "Notify me" joins the Hunt List with the card price
  * as the max price; plain likes never trigger alerts.
  */
 export async function recordSwipeAction(input: z.input<typeof swipeSchema>): Promise<SwipeResult> {
@@ -220,7 +236,7 @@ const identifySchema = z.object({
 
 /**
  * "Save your hunt list and get first dibs": attach this browser's swipes to a
- * profile and turn its "Hunt it" swipes into Hunt List entries.
+ * profile and turn its "Notify me" swipes into Hunt List entries.
  */
 export async function identifyFromSwipeAction(
   input: z.input<typeof identifySchema>,
@@ -237,10 +253,13 @@ export async function identifyFromSwipeAction(
   if (parsed.data.emailOptIn) await admin.from("customers").update({ email_opt_in: true }).eq("id", customerId);
 
   // Sizes picked in the deck become profile sizes if they had none.
-  const { data: c } = await admin.from("customers").select("shoe_sizes").eq("id", customerId).maybeSingle();
-  const deckSizes = cleanSizeList(((await cookies()).get(SIZES_COOKIE)?.value ?? "").split(","));
-  if (c && c.shoe_sizes.length === 0 && deckSizes.length) {
-    await admin.from("customers").update({ shoe_sizes: deckSizes }).eq("id", customerId);
+  const { data: c } = await admin.from("customers").select("shoe_sizes, apparel_sizes").eq("id", customerId).maybeSingle();
+  const deck = parsePrefsCookie((await cookies()).get(PREFS_COOKIE)?.value);
+  if (c && deck) {
+    const update: { shoe_sizes?: string[]; apparel_sizes?: string[] } = {};
+    if (c.shoe_sizes.length === 0 && deck.shoeSizes.length) update.shoe_sizes = deck.shoeSizes;
+    if (c.apparel_sizes.length === 0 && deck.apparelSizes.length) update.apparel_sizes = deck.apparelSizes;
+    if (Object.keys(update).length) await admin.from("customers").update(update).eq("id", customerId);
   }
 
   // Hunts from before they identified -> Hunt List entries.
@@ -275,7 +294,7 @@ export async function identifyFromSwipeAction(
     ok: true,
     hunts: made,
     message: made
-      ? `Saved. ${made} pair${made === 1 ? "" : "s"} on your Hunt List. You'll get first dibs if they land.`
+      ? `Saved. We'll email you first if ${made === 1 ? "that one comes" : `any of those ${made} come`} in.`
       : "Saved. Your swipes are on your profile now.",
   };
 }

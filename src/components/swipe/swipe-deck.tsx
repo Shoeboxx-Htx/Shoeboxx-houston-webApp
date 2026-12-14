@@ -10,7 +10,7 @@ import {
   useTransform,
   type PanInfo,
 } from "motion/react";
-import { BellRing, Heart, Share2, X } from "lucide-react";
+import { BellRing, Footprints, Heart, Shirt, ShoppingBag, Share2, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   getDeckAction,
@@ -19,11 +19,12 @@ import {
   recordSwipeAction,
   type DeckState,
 } from "@/lib/actions/swipe";
-import type { SwipeCard } from "@/lib/swipe/deck-rules";
+import type { SwipeCard, SwipeKind } from "@/lib/swipe/deck-rules";
+import type { SwipePrefs } from "@/lib/swipe/prefs";
 import type { TasteProfile } from "@/lib/customers/affinity";
 import { ProductImage } from "@/components/product/product-image";
 import { SizeChips } from "@/components/account/profile-form";
-import { SNEAKER_SIZE_RUN } from "@/lib/sizes";
+import { APPAREL_SIZE_RUN, MAX_SAVED_SIZES, SNEAKER_SIZE_RUN } from "@/lib/sizes";
 import { cn } from "@/lib/utils";
 
 type Action = "pass" | "like" | "hunt";
@@ -38,17 +39,33 @@ function usd(n: number) {
 
 function priceLine(c: SwipeCard): string {
   if (c.kind === "in_stock") return `In stock in ${c.size} · ${c.price != null ? usd(c.price) : ""}`;
-  const cond = c.condition === "used" ? "used" : "deadstock";
-  const where = c.size ? `in your size ${c.size}` : "in your size";
+  const cond = c.condition === "used" ? "used" : "new";
+  const where = c.size ? `in your size ${c.size}` : "";
   if (c.price == null) return `If it came back ${where} (${cond}), would you cop?`;
   return c.kind === "discovery"
     ? `If we got it ${where}, ${cond}: ${usd(c.price)}`
-    : `Back ${where}, ${cond}, at ${usd(c.price)}. Want it?`;
+    : `If it came back ${where}, ${cond}: ${usd(c.price)}`;
 }
 
-export function SwipeDeck({ initialSizes, identified: initiallyIdentified }: { initialSizes: string[]; identified: boolean }) {
-  const [sizes, setSizes] = useState<string[]>(initialSizes);
-  const [stage, setStage] = useState<"onboarding" | "loading" | "deck">(initialSizes.length ? "loading" : "onboarding");
+const KIND_LABEL: Record<SwipeKind, string> = { shoes: "Shoes", clothing: "Clothing" };
+
+function prefsReady(p: SwipePrefs): boolean {
+  if (!p.kinds.length) return false;
+  if (p.kinds.includes("shoes") && !p.shoeSizes.length) return false;
+  if (p.kinds.includes("clothing") && !p.apparelSizes.length) return false;
+  return true;
+}
+
+function prefsLine(p: SwipePrefs): string {
+  return p.kinds
+    .map((k) => `${KIND_LABEL[k]} ${(k === "shoes" ? p.shoeSizes : p.apparelSizes).join(", ")}`)
+    .join(" · ");
+}
+
+export function SwipeDeck({ initialPrefs, identified: initiallyIdentified }: { initialPrefs: SwipePrefs; identified: boolean }) {
+  const initiallyReady = prefsReady(initialPrefs);
+  const [prefs, setPrefs] = useState<SwipePrefs>(initialPrefs);
+  const [stage, setStage] = useState<"onboarding" | "loading" | "deck">(initiallyReady ? "loading" : "onboarding");
   const [cards, setCards] = useState<SwipeCard[]>([]);
   const [count, setCount] = useState(0);
   const [identified, setIdentified] = useState(initiallyIdentified);
@@ -62,20 +79,20 @@ export function SwipeDeck({ initialSizes, identified: initiallyIdentified }: { i
   const [, startTransition] = useTransition();
 
   const apply = useCallback((res: DeckState) => {
-    setSizes(res.sizes);
+    setPrefs(res.prefs);
     setIdentified(res.identified);
     setCards(res.cards);
-    setStage(res.sizes.length ? "deck" : "onboarding");
+    setStage(res.ready ? "deck" : "onboarding");
     shownAt.current = Date.now();
   }, []);
 
-  const load = (pick: string[]) => {
+  const load = (pick: SwipePrefs) => {
     setStage("loading");
-    startTransition(async () => apply(await getDeckAction({ sizes: pick })));
+    startTransition(async () => apply(await getDeckAction(pick)));
   };
 
   useEffect(() => {
-    if (!initialSizes.length) return;
+    if (!initiallyReady) return;
     let live = true;
     getDeckAction().then((res) => {
       if (live) apply(res);
@@ -83,7 +100,7 @@ export function SwipeDeck({ initialSizes, identified: initiallyIdentified }: { i
     return () => {
       live = false;
     };
-  }, [initialSizes.length, apply]);
+  }, [initiallyReady, apply]);
 
   const top = cards[0];
 
@@ -108,7 +125,7 @@ export function SwipeDeck({ initialSizes, identified: initiallyIdentified }: { i
       });
       if (!res.ok) return;
       if (res.buyUrl) setBuy({ url: res.buyUrl, card });
-      if (res.hunted) toast.success("On your Hunt List. First dibs if it lands.");
+      if (res.hunted) toast.success("Got it. We'll email you first if it comes in.");
       if (res.huntNeedsEmail) {
         setPendingHunts((n) => n + 1);
         setPromptOpen(true);
@@ -134,27 +151,7 @@ export function SwipeDeck({ initialSizes, identified: initiallyIdentified }: { i
   });
 
   if (stage === "onboarding") {
-    return (
-      <div className="mx-auto max-w-md space-y-6 text-center">
-        <div>
-          <h2 className="font-display text-2xl uppercase text-foreground">First, your size</h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            We&rsquo;ll show pairs in your size first. Pick up to six.
-          </p>
-        </div>
-        <div className="flex justify-center">
-          <SizeChips options={SNEAKER_SIZE_RUN} value={sizes} onChange={setSizes} />
-        </div>
-        <button
-          type="button"
-          disabled={sizes.length === 0}
-          onClick={() => load(sizes)}
-          className="w-full rounded-md bg-metallic px-6 py-3 font-display text-sm uppercase tracking-widest text-black disabled:opacity-50"
-        >
-          Start swiping
-        </button>
-      </div>
-    );
+    return <Onboarding initial={prefs} onStart={load} />;
   }
 
   if (stage === "loading") {
@@ -165,7 +162,7 @@ export function SwipeDeck({ initialSizes, identified: initiallyIdentified }: { i
     <div className="mx-auto w-full max-w-sm">
       <div className="mb-3 flex items-center justify-between text-xs text-muted-foreground">
         <span>
-          Your size{sizes.length > 1 ? "s" : ""}: <span className="tabular-nums text-foreground">{sizes.join(", ")}</span>{" "}
+          <span className="tabular-nums text-foreground">{prefsLine(prefs)}</span>{" "}
           <button type="button" onClick={() => setStage("onboarding")} className="text-gold hover:underline">
             change
           </button>
@@ -211,21 +208,28 @@ export function SwipeDeck({ initialSizes, identified: initiallyIdentified }: { i
       </div>
 
       {top && (
-        <div className="mt-5 flex items-center justify-center gap-4">
-          <ActionButton label="Pass" onClick={() => swipe("pass")} className="text-muted-foreground">
+        <div className="mt-5 grid grid-cols-3 items-start gap-2">
+          <ActionButton label="Pass" hint="Not for me" onClick={() => swipe("pass")} className="text-muted-foreground">
             <X className="size-6" />
           </ActionButton>
-          <ActionButton label="Hunt it" onClick={() => swipe("hunt")} className="text-gold" big>
-            <BellRing className="size-6" />
-          </ActionButton>
-          <ActionButton label="Want it" onClick={() => swipe("like")} className="text-foreground">
+          {top.kind === "in_stock" ? (
+            <ActionButton label="Buy it" hint="It's here now" onClick={() => swipe("like")} className="text-gold" big>
+              <ShoppingBag className="size-6" />
+            </ActionButton>
+          ) : (
+            <ActionButton label="Notify me" hint="Email me first if it comes in" onClick={() => swipe("hunt")} className="text-gold" big>
+              <BellRing className="size-6" />
+            </ActionButton>
+          )}
+          <ActionButton label="I'd buy it" hint="At this price" onClick={() => swipe("like")} className="text-foreground">
             <Heart className="size-6" />
           </ActionButton>
         </div>
       )}
-      <p className="mt-3 text-center text-[11px] text-muted-foreground">
-        Swipe right = you&rsquo;d buy at that price · left = pass · up or <BellRing className="inline size-3" /> = hunt it
-        (first dibs if it lands). Arrow keys work too.
+      <p className="mt-4 text-center text-xs text-muted-foreground">
+        <span className="text-gold">Notify me</span> means we look for this pair in your size and email you first when
+        one comes in, with 30 minutes to buy it before anyone else. Swipe left to pass, right if you&rsquo;d buy it, up to
+        get notified. Arrow keys work too.
       </p>
 
       {buy && (
@@ -269,30 +273,32 @@ export function SwipeDeck({ initialSizes, identified: initiallyIdentified }: { i
 
 function ActionButton({
   label,
+  hint,
   onClick,
   className,
   big,
   children,
 }: {
   label: string;
+  hint: string;
   onClick: () => void;
   className?: string;
   big?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-      className={cn(
-        "flex items-center justify-center rounded-full border border-border bg-card/60 transition-transform hover:scale-105 active:scale-95",
-        big ? "size-16 border-gold/50" : "size-14",
-        className,
-      )}
-    >
-      {children}
+    <button type="button" onClick={onClick} className="group flex flex-col items-center gap-1.5 text-center">
+      <span
+        className={cn(
+          "flex items-center justify-center rounded-full border border-border bg-card/60 transition-transform group-hover:scale-105 group-active:scale-95",
+          big ? "size-16 border-gold/50" : "size-14",
+          className,
+        )}
+      >
+        {children}
+      </span>
+      <span className={cn("text-sm font-medium", big ? "text-gold" : "text-foreground")}>{label}</span>
+      <span className="text-[11px] leading-tight text-muted-foreground">{hint}</span>
     </button>
   );
 }
@@ -339,13 +345,13 @@ function DeckCard({ card, isTop, onSwipe }: { card: SwipeCard; isTop: boolean; o
       {isTop && (
         <>
           <motion.span style={{ opacity: likeOpacity }} className="absolute left-4 top-4 rotate-[-12deg] rounded border-2 border-gold px-2 py-1 font-display text-lg uppercase text-gold">
-            Want
+            I&rsquo;d buy
           </motion.span>
           <motion.span style={{ opacity: passOpacity }} className="absolute right-4 top-4 rotate-[12deg] rounded border-2 border-muted-foreground px-2 py-1 font-display text-lg uppercase text-muted-foreground">
             Pass
           </motion.span>
           <motion.span style={{ opacity: huntOpacity }} className="absolute left-1/2 top-4 -translate-x-1/2 rounded border-2 border-gold bg-black/60 px-2 py-1 font-display text-lg uppercase text-gold">
-            Hunt it
+            {card.kind === "in_stock" ? "Buy it" : "Notify me"}
           </motion.span>
         </>
       )}
@@ -359,7 +365,7 @@ function DeckCard({ card, isTop, onSwipe }: { card: SwipeCard; isTop: boolean; o
                 card.condition === "new" ? "bg-gold/15 text-gold" : "bg-secondary text-foreground",
               )}
             >
-              {card.kind === "in_stock" && card.grade ? card.grade : card.condition === "new" ? "Deadstock" : "Used"}
+              {card.kind === "in_stock" && card.grade ? card.grade : card.condition === "new" ? "New" : "Used"}
             </span>
             {card.kind === "in_stock" && (
               <span className="rounded-full bg-gold px-2 py-0.5 text-[10px] font-semibold uppercase text-black">In stock</span>
@@ -415,11 +421,13 @@ function SignupPrompt({
   };
   return (
     <Overlay onClose={onDismiss}>
-      <p className="font-display text-2xl uppercase text-foreground">Save your hunt list</p>
+      <p className="font-display text-2xl uppercase text-foreground">
+        {pendingHunts > 0 ? "Where should we email you?" : "Save your picks"}
+      </p>
       <p className="mt-2 text-sm text-muted-foreground">
         {pendingHunts > 0
-          ? `Add your email and we'll hunt ${pendingHunts === 1 ? "that pair" : `those ${pendingHunts} pairs`} for you: first dibs before they go public.`
-          : "Add your email to keep your swipes and get first dibs when pairs you hunt land in your size."}
+          ? `Add your email and we'll let you know first when ${pendingHunts === 1 ? "that one comes" : `any of those ${pendingHunts} come`} in, with 30 minutes to buy before anyone else.`
+          : "Add your email to keep your picks and get notified first when what you want comes in, in your size."}
       </p>
       <form onSubmit={submit} className="mt-4 space-y-3 text-left">
         <input
@@ -440,7 +448,7 @@ function SignupPrompt({
           disabled={pending}
           className="w-full rounded-md bg-metallic px-5 py-3 font-display text-sm uppercase tracking-widest text-black disabled:opacity-60"
         >
-          {pending ? "…" : "Save & get first dibs"}
+          {pending ? "…" : "Save & notify me"}
         </button>
         <button type="button" onClick={onDismiss} className="w-full text-center text-xs text-muted-foreground hover:text-foreground">
           Keep swiping without saving
@@ -507,5 +515,88 @@ function TasteCard({ taste, onClose }: { taste: TasteProfile; onClose: () => voi
         </button>
       </div>
     </Overlay>
+  );
+}
+
+const STEP_KINDS: { value: SwipeKind[]; label: string; icon: React.ReactNode }[] = [
+  { value: ["shoes"], label: "Shoes", icon: <Footprints className="size-6" /> },
+  { value: ["clothing"], label: "Clothing", icon: <Shirt className="size-6" /> },
+  {
+    value: ["shoes", "clothing"],
+    label: "Both",
+    icon: (
+      <span className="flex gap-0.5">
+        <Footprints className="size-5" />
+        <Shirt className="size-5" />
+      </span>
+    ),
+  },
+];
+
+function Onboarding({ initial, onStart }: { initial: SwipePrefs; onStart: (p: SwipePrefs) => void }) {
+  const [kinds, setKinds] = useState<SwipeKind[]>(initial.kinds);
+  const [shoe, setShoe] = useState<string[]>(initial.shoeSizes);
+  const [apparel, setApparel] = useState<string[]>(initial.apparelSizes);
+  const draft: SwipePrefs = { kinds, shoeSizes: shoe, apparelSizes: apparel };
+  const same = (a: SwipeKind[], b: SwipeKind[]) => a.length === b.length && a.every((k) => b.includes(k));
+
+  return (
+    <div className="mx-auto max-w-md space-y-7">
+      <section className="space-y-3 text-center">
+        <h2 className="font-display text-2xl uppercase text-foreground">What do you want to swipe?</h2>
+        <div className="grid grid-cols-3 gap-2">
+          {STEP_KINDS.map((k) => {
+            const on = same(kinds, k.value);
+            return (
+              <button
+                key={k.label}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setKinds(k.value)}
+                className={cn(
+                  "flex flex-col items-center gap-2 rounded-xl border px-3 py-4 text-sm font-medium transition-colors",
+                  on ? "border-gold bg-gold/10 text-gold" : "border-border text-foreground hover:border-gold/40",
+                )}
+              >
+                {k.icon}
+                {k.label}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {kinds.includes("shoes") && (
+        <section className="space-y-2">
+          <h3 className="font-display text-lg uppercase text-foreground">Your shoe sizes</h3>
+          <p className="text-xs text-muted-foreground">
+            Brands fit differently, so pick every size you wear (up to {MAX_SAVED_SIZES}).
+          </p>
+          <SizeChips options={SNEAKER_SIZE_RUN} value={shoe} onChange={setShoe} />
+        </section>
+      )}
+
+      {kinds.includes("clothing") && (
+        <section className="space-y-2">
+          <h3 className="font-display text-lg uppercase text-foreground">Your clothing sizes</h3>
+          <p className="text-xs text-muted-foreground">
+            Pick every size you wear. Some brands run small, so it&rsquo;s fine to pick two or three.
+          </p>
+          <SizeChips options={APPAREL_SIZE_RUN} value={apparel} onChange={setApparel} />
+        </section>
+      )}
+
+      <button
+        type="button"
+        disabled={!prefsReady(draft)}
+        onClick={() => onStart(draft)}
+        className="w-full rounded-md bg-metallic px-6 py-3 font-display text-sm uppercase tracking-widest text-black disabled:opacity-50"
+      >
+        Start swiping
+      </button>
+      {!prefsReady(draft) && kinds.length > 0 && (
+        <p className="-mt-4 text-center text-xs text-muted-foreground">Pick at least one size for each.</p>
+      )}
+    </div>
   );
 }

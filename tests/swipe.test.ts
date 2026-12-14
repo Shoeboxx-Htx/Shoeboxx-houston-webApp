@@ -38,6 +38,7 @@ describe("swipe pricing", () => {
 function style(id: string, over: Partial<DeckStyle> = {}): DeckStyle {
   return {
     id,
+    category: "sneakers",
     slug: id,
     brand: "Nike",
     model: `Model ${id}`,
@@ -71,7 +72,7 @@ describe("buildDeck", () => {
   ];
 
   it("shows the cheapest pair in your size, skips drafts and seen styles", () => {
-    const deck = buildDeck({ styles, sizes: ["US 10"], seen: new Set(["seen"]), rand: seeded(1) });
+    const deck = buildDeck({ styles, kinds: ["shoes"], sizes: { shoe: ["US 10"], apparel: [] }, seen: new Set(["seen"]), rand: seeded(1) });
     const ids = deck.map((c) => c.productId);
     expect(ids).not.toContain("draft");
     expect(ids).not.toContain("seen");
@@ -82,7 +83,7 @@ describe("buildDeck", () => {
   });
 
   it("turns sold-out styles into comeback cards with computed prices, never sold prices", () => {
-    const deck = buildDeck({ styles, sizes: ["10"], seen: new Set(), rand: seeded(2) });
+    const deck = buildDeck({ styles, kinds: ["shoes"], sizes: { shoe: ["10"], apparel: [] }, seen: new Set(), rand: seeded(2) });
     for (const c of deck.filter((c) => c.productId.startsWith("sold"))) {
       expect(["comeback", "condition_pair"]).toContain(c.kind);
       expect(c.unitId).toBeNull();
@@ -94,7 +95,7 @@ describe("buildDeck", () => {
 
   it("keeps a condition pair together, new then used", () => {
     const many = Array.from({ length: 60 }, (_, i) => style(`s${i}`, { units: [unit(`x${i}`, "10", "sold")] }));
-    const deck = buildDeck({ styles: many, sizes: ["10"], seen: new Set(), rand: seeded(7) });
+    const deck = buildDeck({ styles: many, kinds: ["shoes"], sizes: { shoe: ["10"], apparel: [] }, seen: new Set(), rand: seeded(7) });
     const pairIdx = deck.findIndex((c) => c.kind === "condition_pair");
     expect(pairIdx).toBeGreaterThanOrEqual(0);
     expect(deck[pairIdx].condition).toBe("new");
@@ -103,9 +104,32 @@ describe("buildDeck", () => {
     expect(deck.length).toBeLessThanOrEqual(31);
   });
 
+  it("only shows the categories picked, matched to that category's sizes", () => {
+    const mixed: DeckStyle[] = [
+      style("shoe", { units: [unit("a", "10", "available")] }),
+      style("tee", { category: "apparel", units: [unit("b", "L", "available")] }),
+      style("hoodie", { category: "apparel", units: [unit("c", "XL", "available")] }),
+      style("cap", { category: "accessories", units: [unit("d", "OS", "available")] }),
+    ];
+    const clothes = buildDeck({ styles: mixed, kinds: ["clothing"], sizes: { shoe: ["10"], apparel: ["L", "M"] }, seen: new Set(), rand: seeded(4) });
+    expect(clothes.map((c) => c.productId).sort()).toEqual(["cap", "hoodie", "tee"]);
+    expect(clothes.find((c) => c.productId === "tee")!.kind).toBe("in_stock");
+    expect(clothes.find((c) => c.productId === "hoodie")!.kind).toBe("discovery");
+    expect(clothes.find((c) => c.productId === "cap")!.kind).toBe("in_stock");
+
+    const shoes = buildDeck({ styles: mixed, kinds: ["shoes"], sizes: { shoe: ["10"], apparel: ["L"] }, seen: new Set(), rand: seeded(4) });
+    expect(shoes.map((c) => c.productId)).toEqual(["shoe"]);
+
+    const both = buildDeck({ styles: mixed, kinds: ["shoes", "clothing"], sizes: { shoe: ["10"], apparel: ["L"] }, seen: new Set(), rand: seeded(4) });
+    expect(both).toHaveLength(4);
+    // A shoe size never matches a clothing pair and vice versa.
+    const tee = both.find((c) => c.productId === "tee")!;
+    expect(tee.size).toBe("L");
+  });
+
   it("is repeatable with a seed", () => {
-    const a = buildDeck({ styles, sizes: ["10"], seen: new Set(), rand: seeded(3) }).map((c) => c.key);
-    const b = buildDeck({ styles, sizes: ["10"], seen: new Set(), rand: seeded(3) }).map((c) => c.key);
+    const a = buildDeck({ styles, kinds: ["shoes"], sizes: { shoe: ["10"], apparel: [] }, seen: new Set(), rand: seeded(3) }).map((c) => c.key);
+    const b = buildDeck({ styles, kinds: ["shoes"], sizes: { shoe: ["10"], apparel: [] }, seen: new Set(), rand: seeded(3) }).map((c) => c.key);
     expect(a).toEqual(b);
   });
 });
