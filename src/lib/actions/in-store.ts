@@ -335,7 +335,7 @@ export async function recordInStoreSaleAction(input: z.input<typeof recordSchema
   }
 
   refreshCaches();
-  revalidatePath("/admin/register");
+  revalidatePath("/admin/daily-check");
   return {
     ok: true,
     saleId,

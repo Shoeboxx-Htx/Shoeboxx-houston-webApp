@@ -6,8 +6,8 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { ChargeMatch, RegisterDay } from "@/lib/register";
-import { linkTapSale, saveCloseout, voidSale } from "@/lib/actions/register";
+import type { ChargeMatch, RegisterDay } from "@/lib/daily-check";
+import { linkTapSale, saveCloseout, voidSale } from "@/lib/actions/daily-check";
 
 function usd(n: number) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n);
@@ -57,18 +57,18 @@ export function RegisterDayView({ day, today }: { day: RegisterDay; today: strin
   return (
     <div className="space-y-5">
       <div className="flex items-center gap-2">
-        <Link href={`/admin/register?date=${shift(day.date, -1)}`} className="rounded-md border border-border p-2 hover:bg-secondary" aria-label="Previous day">
+        <Link href={`/admin/daily-check?date=${shift(day.date, -1)}`} className="rounded-md border border-border p-2 hover:bg-secondary" aria-label="Previous day">
           <ChevronLeft className="size-4" />
         </Link>
         <input
           type="date"
           value={day.date}
           max={today}
-          onChange={(e) => e.target.value && router.push(`/admin/register?date=${e.target.value}`)}
+          onChange={(e) => e.target.value && router.push(`/admin/daily-check?date=${e.target.value}`)}
           className="rounded-md border border-input bg-background px-3 py-2 text-sm"
         />
         {day.date < today && (
-          <Link href={`/admin/register?date=${shift(day.date, 1)}`} className="rounded-md border border-border p-2 hover:bg-secondary" aria-label="Next day">
+          <Link href={`/admin/daily-check?date=${shift(day.date, 1)}`} className="rounded-md border border-border p-2 hover:bg-secondary" aria-label="Next day">
             <ChevronRight className="size-4" />
           </Link>
         )}

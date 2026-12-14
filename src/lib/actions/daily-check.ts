@@ -4,7 +4,7 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { requireStaffPermission, refreshCaches } from "@/lib/admin-guard";
 import { getShopSettings } from "@/lib/shop-settings";
-import { getRegisterDay } from "@/lib/register";
+import { getRegisterDay } from "@/lib/daily-check";
 import type { Json } from "@/lib/types/database";
 
 type Result = { ok: boolean; message?: string };
@@ -27,7 +27,7 @@ export async function linkTapSale(saleId: string, paymentIntent: string): Promis
     .maybeSingle();
   if (error) return { ok: false, message: error.message };
   if (!data) return { ok: false, message: "Only tap sales can be linked to a charge." };
-  revalidatePath("/admin/register");
+  revalidatePath("/admin/daily-check");
   return { ok: true, message: "Linked." };
 }
 
@@ -45,7 +45,7 @@ export async function voidSale(saleId: string, reason: string): Promise<Result> 
   if (error) return { ok: false, message: error.message };
   if (!data) return { ok: false, message: "Couldn't void it (already voided, or a QR checkout — refund those in Stripe)." };
   refreshCaches();
-  revalidatePath("/admin/register");
+  revalidatePath("/admin/daily-check");
   return { ok: true, message: "Voided. The pair is back on sale." };
 }
 
@@ -96,7 +96,7 @@ export async function saveCloseout(input: z.input<typeof closeSchema>): Promise<
     { onConflict: "business_date" },
   );
   if (error) return { ok: false, message: error.message };
-  revalidatePath("/admin/register");
+  revalidatePath("/admin/daily-check");
   const variance = parsed.data.countedCash == null ? null : parsed.data.countedCash - expected;
   return {
     ok: true,

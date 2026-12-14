@@ -1,8 +1,8 @@
 import { requirePermission } from "@/lib/auth/profile";
 import { getShopSettings } from "@/lib/shop-settings";
 import { shopDate } from "@/lib/shop";
-import { getRegisterDay } from "@/lib/register";
-import { RegisterDayView } from "@/components/admin/in-store/register-day";
+import { getRegisterDay } from "@/lib/daily-check";
+import { RegisterDayView } from "@/components/admin/in-store/daily-check-view";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +17,7 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
   return (
     <div className="mx-auto max-w-4xl space-y-5">
       <div>
-        <h1 className="font-display text-2xl uppercase tracking-wide text-foreground">Register</h1>
+        <h1 className="font-display text-2xl uppercase tracking-wide text-foreground">Daily check</h1>
         <p className="text-sm text-muted-foreground">
           The daily check: every in-store sale logged here vs. what Stripe charged, and the cash drawer.
           Unmatched Stripe charges usually mean a tap sale wasn&rsquo;t logged — log it, or the pair could

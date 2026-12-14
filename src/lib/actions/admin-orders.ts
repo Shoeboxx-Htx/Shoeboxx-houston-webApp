@@ -154,8 +154,8 @@ export async function markReadyForPickup(orderId: string): Promise<Result> {
     .eq("id", parsed.data)
     .eq("fulfillment_method", "pickup")
     .eq("payment_status", "paid")
-    .in("fulfillment_status", ["unfulfilled", "ready_for_pickup"])
-    .select("id, customer_email, customer_name, units!orders_unit_fk(size, products(brand, model, colorway))")
+    .in("fulfillment_status", ["unfulfilled", "packed", "ready_for_pickup"])
+    .select("id, customer_email, customer_name, pickup_token, units!orders_unit_fk(size, products(brand, model, colorway))")
     .maybeSingle();
   if (error) return { ok: false, message: error.message };
   if (!order) return { ok: false, message: "Only paid pickup orders that haven't been handed over can be marked ready." };
@@ -172,6 +172,7 @@ export async function markReadyForPickup(orderId: string): Promise<Result> {
     productTitle: p ? `${p.brand} ${p.model}${p.colorway ? ` "${p.colorway}"` : ""}` : "Your order",
     size: unit?.size ?? null,
     orderId: order.id,
+    pickupToken: order.pickup_token,
   });
   return {
     ok: true,
@@ -214,11 +215,35 @@ export async function completePickup(input: unknown): Promise<Result> {
     .eq("id", parsed.data.orderId)
     .eq("fulfillment_method", "pickup")
     .eq("payment_status", "paid")
-    .in("fulfillment_status", ["unfulfilled", "ready_for_pickup"])
+    .in("fulfillment_status", ["unfulfilled", "packed", "ready_for_pickup"])
     .select("id")
     .maybeSingle();
   if (error) return { ok: false, message: error.message };
   if (!data) return { ok: false, message: "This order can't be handed over (not a paid pickup, or already picked up)." };
   refresh();
   return { ok: true, message: "Handed over — ID check logged." };
+}
+
+/** Queue step: the pair is boxed (New -> Packed). Ship and pickup orders. */
+export async function markOrderPacked(orderId: string, packed = true): Promise<Result> {
+  const parsed = z.object({ orderId: z.string().uuid(), packed: z.boolean() }).safeParse({ orderId, packed });
+  if (!parsed.success) return { ok: false, message: "Invalid order." };
+  const supabase = await requireOrders();
+  const { data, error } = await supabase
+    .from("orders")
+    .update(
+      parsed.data.packed
+        ? { fulfillment_status: "packed" as const, packed_at: new Date().toISOString() }
+        : { fulfillment_status: "unfulfilled" as const, packed_at: null },
+    )
+    .eq("id", parsed.data.orderId)
+    .eq("payment_status", "paid")
+    .in("fulfillment_method", ["ship", "pickup"])
+    .eq("fulfillment_status", parsed.data.packed ? "unfulfilled" : "packed")
+    .select("id")
+    .maybeSingle();
+  if (error) return { ok: false, message: error.message };
+  if (!data) return { ok: false, message: "This order isn't at that step any more." };
+  refresh();
+  return { ok: true, message: parsed.data.packed ? "Packed." : "Moved back to New." };
 }

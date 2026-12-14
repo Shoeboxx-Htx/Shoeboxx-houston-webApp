@@ -45,7 +45,7 @@ const NAV: NavDef[] = [
   { label: "Add", href: "/admin/products/new", icon: Plus, perm: "manage_inventory" },
   { label: "Inbox", href: "/admin/inquiries", icon: Inbox, perm: "manage_inquiries" },
   { label: "Orders", href: "/admin/orders", icon: Receipt, perm: "manage_orders" },
-  { label: "Register", href: "/admin/register", icon: Wallet, perm: "mark_sold" },
+  { label: "Daily check", href: "/admin/daily-check", icon: Wallet, perm: "mark_sold" },
   { label: "Labels", href: "/admin/labels", icon: QrCode, perm: "manage_inventory" },
   { label: "Drops", href: "/admin/drops", icon: CalendarClock, perm: "manage_preorders" },
   { label: "Deals", href: "/admin/deals", icon: Tag, perm: "manage_deals" },
