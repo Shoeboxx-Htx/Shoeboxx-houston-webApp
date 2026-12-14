@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { can, getMyProfile, isStaff } from "@/lib/auth/profile";
 import { getOpenInquiryCount, getToShipCount } from "@/lib/queries/admin";
 import { AdminShell } from "@/components/admin/admin-shell";
+import { OrderAlertsListener } from "@/components/admin/orders/order-alerts";
 
 export default async function DashboardLayout({
   children,
@@ -26,6 +27,7 @@ export default async function DashboardLayout({
       permissions={profile.permissions}
       badges={{ Inbox: openInquiries, Orders: toShip }}
     >
+      {can(profile, "manage_orders") && <OrderAlertsListener />}
       {children}
     </AdminShell>
   );

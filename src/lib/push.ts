@@ -1,5 +1,5 @@
 import "server-only";
-import webpush from "web-push";
+import { sendNotification, setVapidDetails } from "web-push";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -21,7 +21,7 @@ let configured = false;
 function setup(): boolean {
   if (configured) return true;
   if (!pushConfigured()) return false;
-  webpush.setVapidDetails(
+  setVapidDetails(
     process.env.VAPID_SUBJECT!.trim(),
     process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!.trim(),
     process.env.VAPID_PRIVATE_KEY!.trim(),
@@ -63,7 +63,7 @@ export async function notifyStaff(n: StaffNotice): Promise<number> {
     await Promise.all(
       subs.map(async (s) => {
         try {
-          await webpush.sendNotification(
+          await sendNotification(
             { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
             payload,
             { TTL: 3600, urgency: "high", timeout: 8000 },

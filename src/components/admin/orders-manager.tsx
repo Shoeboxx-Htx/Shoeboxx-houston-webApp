@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
-import { BadgeCheck, Copy, ExternalLink, Mail, Phone, PackageCheck, RotateCcw, Store, Truck } from "lucide-react";
+import { BadgeCheck, Clock, Copy, ExternalLink, Mail, Package, Phone, PackageCheck, Printer, RotateCcw, Store, Tag, Truck } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { FULFILLMENT_LABELS } from "@/lib/constants";
@@ -17,12 +17,21 @@ import {
   trackingUrl,
   type Carrier,
 } from "@/lib/shipping";
-import { completePickup, markOrderShipped, markReadyForPickup, setOrderFulfillment } from "@/lib/actions/admin-orders";
-import type { AdminOrder } from "@/lib/queries/admin";
+import {
+  completePickup,
+  markOrderPacked,
+  markOrderShipped,
+  markReadyForPickup,
+  setOrderFulfillment,
+} from "@/lib/actions/admin-orders";
+import { buyShippingLabel, type LabelRate } from "@/lib/actions/shipping-labels";
+import { releaseHoldAction } from "@/lib/actions/in-store";
+import type { AdminHold, AdminOrder } from "@/lib/queries/admin";
 import { resolveImageUrl } from "@/lib/images";
 import { THREE_DS_THRESHOLD_USD } from "@/lib/constants";
 
-type View = "to_ship" | "pickup" | "done" | "all";
+export type QueueView = "new" | "packed" | "ready" | "holds" | "done" | "all";
+type View = QueueView;
 
 const field =
   "rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:border-ring focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
@@ -37,46 +46,69 @@ function day(iso: string) {
 
 const isPaid = (o: AdminOrder) => o.payment_status === "paid";
 const isPickup = (o: AdminOrder) => o.fulfillment_method === "pickup";
-const needsShipping = (o: AdminOrder) =>
-  isPaid(o) && !isPickup(o) && o.fulfillment_status === "unfulfilled";
+const isNew = (o: AdminOrder) => isPaid(o) && o.fulfillment_status === "unfulfilled" && o.fulfillment_method !== "in_store";
+const isPacked = (o: AdminOrder) => isPaid(o) && o.fulfillment_status === "packed";
+const isReady = (o: AdminOrder) => isPaid(o) && o.fulfillment_status === "ready_for_pickup";
 const awaitingPickup = (o: AdminOrder) =>
-  isPaid(o) && isPickup(o) && (o.fulfillment_status === "unfulfilled" || o.fulfillment_status === "ready_for_pickup");
+  isPaid(o) &&
+  isPickup(o) &&
+  (o.fulfillment_status === "unfulfilled" || o.fulfillment_status === "packed" || o.fulfillment_status === "ready_for_pickup");
 const isDone = (o: AdminOrder) =>
   o.fulfillment_status === "shipped" || o.fulfillment_status === "delivered" || o.fulfillment_status === "picked_up";
 
-export function OrdersManager({ orders }: { orders: AdminOrder[] }) {
-  const [view, setView] = useState<View>("to_ship");
+/**
+ * The order queue: New -> Packed -> Ready (pickup) -> Picked up / Shipped,
+ * plus pairs on hold. One list for pickup and shipped orders.
+ */
+export function OrdersManager({
+  orders,
+  holds = [],
+  initialView = "new",
+}: {
+  orders: AdminOrder[];
+  holds?: AdminHold[];
+  initialView?: View;
+}) {
+  const [view, setView] = useState<View>(initialView);
 
   const counts = useMemo(
     () => ({
-      to_ship: orders.filter(needsShipping).length,
-      pickup: orders.filter(awaitingPickup).length,
+      new: orders.filter(isNew).length,
+      packed: orders.filter(isPacked).length,
+      ready: orders.filter(isReady).length,
+      holds: holds.length,
       done: orders.filter(isDone).length,
       all: orders.length,
     }),
-    [orders],
+    [orders, holds],
   );
 
   const shown = orders.filter((o) =>
     view === "all"
       ? true
-      : view === "to_ship"
-        ? needsShipping(o)
-        : view === "pickup"
-          ? awaitingPickup(o)
-          : isDone(o),
+      : view === "new"
+        ? isNew(o)
+        : view === "packed"
+          ? isPacked(o)
+          : view === "ready"
+            ? isReady(o)
+            : view === "holds"
+              ? false
+              : isDone(o),
   );
 
   const views: { id: View; label: string }[] = [
-    { id: "to_ship", label: "To ship" },
-    { id: "pickup", label: "Pickup" },
+    { id: "new", label: "New" },
+    { id: "packed", label: "Packed" },
+    { id: "ready", label: "Ready" },
+    { id: "holds", label: "Holds" },
     { id: "done", label: "Done" },
     { id: "all", label: "All" },
   ];
 
   return (
     <div className="space-y-4">
-      <div className="inline-flex rounded-lg border border-border p-0.5">
+      <div className="inline-flex max-w-full flex-wrap rounded-lg border border-border p-0.5">
         {views.map((v) => (
           <button
             key={v.id}
@@ -92,15 +124,19 @@ export function OrdersManager({ orders }: { orders: AdminOrder[] }) {
         ))}
       </div>
 
-      {shown.length === 0 ? (
+      {view === "holds" ? (
+        <HoldsList holds={holds} />
+      ) : shown.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border py-20 text-center text-sm text-muted-foreground">
           {orders.length === 0
-            ? "No online orders yet."
-            : view === "to_ship"
-              ? "Nothing to ship — you're all caught up."
-              : view === "pickup"
-                ? "No pickups waiting."
-                : "Nothing here."}
+            ? "No orders yet."
+            : view === "new"
+              ? "No new orders — you're all caught up."
+              : view === "packed"
+                ? "Nothing packed and waiting."
+                : view === "ready"
+                  ? "No pickups waiting at the counter."
+                  : "Nothing here."}
         </div>
       ) : (
         <ul className="space-y-3">
@@ -160,7 +196,8 @@ function OrderCard({ order: o }: { order: AdminOrder }) {
     }
   };
 
-  const showForm = isPaid(o) && !isPickup(o) && (o.fulfillment_status === "unfulfilled" || editing);
+  const toShip = isPaid(o) && o.fulfillment_method === "ship" && (o.fulfillment_status === "unfulfilled" || o.fulfillment_status === "packed");
+  const showForm = toShip || (isPaid(o) && !isPickup(o) && editing);
 
   return (
     <li className={cn("rounded-xl border border-border bg-card p-4", refunded && "opacity-70")}>
@@ -254,7 +291,54 @@ function OrderCard({ order: o }: { order: AdminOrder }) {
       </div>
 
       {/* Shipped info */}
-      {!isPickup(o) && o.fulfillment_status !== "unfulfilled" && !editing && (
+      {o.fulfillment_method === "in_store" && (
+        <p className="mt-3 text-sm text-muted-foreground">
+          <Store className="mr-1.5 inline size-4" /> Paid by the customer&rsquo;s phone at the counter and handed over.
+        </p>
+      )}
+
+      {/* Queue: New -> Packed, and the shipping label */}
+      {isPaid(o) && o.fulfillment_method !== "in_store" && (o.fulfillment_status === "unfulfilled" || o.fulfillment_status === "packed") && (
+        <div className="mt-3 flex flex-wrap gap-2 border-t border-border/60 pt-3">
+          {o.fulfillment_status === "unfulfilled" ? (
+            <button
+              disabled={isPending}
+              onClick={() => run(() => markOrderPacked(o.id, true))}
+              className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-secondary disabled:opacity-60"
+            >
+              <Package className="size-4" /> Packed
+            </button>
+          ) : (
+            <button
+              disabled={isPending}
+              onClick={() => run(() => markOrderPacked(o.id, false))}
+              className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground hover:bg-secondary disabled:opacity-60"
+            >
+              <RotateCcw className="size-4" /> Back to New
+            </button>
+          )}
+          {o.fulfillment_method === "ship" && !o.label && <BuyLabel order={o} />}
+          {o.label && (
+            <a
+              href={o.label.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:opacity-90"
+            >
+              <Printer className="size-4" /> Print label
+            </a>
+          )}
+          {o.label && (
+            <span className="self-center text-xs text-muted-foreground">
+              {o.label.carrier} {o.label.service}
+              {o.label.cost != null ? ` · ${usd(Number(o.label.cost))}` : ""}
+              {o.label.signature ? " · signature" : ""}
+            </span>
+          )}
+        </div>
+      )}
+
+      {!isPickup(o) && o.fulfillment_method !== "in_store" && o.fulfillment_status !== "unfulfilled" && o.fulfillment_status !== "packed" && !editing && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3">
           <p className="text-sm text-foreground">
             <Truck className="mr-1.5 inline size-4 text-muted-foreground" />
@@ -490,13 +574,16 @@ function StatusChip({ order: o }: { order: AdminOrder }) {
       className={cn(
         "rounded-full px-2 py-0.5 text-[11px] font-medium",
         s === "unfulfilled" && "bg-blue-600/15 text-blue-700",
+        s === "packed" && "bg-sky-600/15 text-sky-700",
         s === "shipped" && "bg-violet-600/15 text-violet-700",
         s === "delivered" && "bg-green-600/15 text-green-700",
         s === "ready_for_pickup" && "bg-amber-500/15 text-amber-700",
         s === "picked_up" && "bg-green-600/15 text-green-700",
       )}
     >
-      {s === "unfulfilled" && o.fulfillment_method === "pickup" ? "Pickup · to prep" : FULFILLMENT_LABELS[s]}
+      {o.fulfillment_method === "in_store"
+        ? "Sold in store"
+        : `${o.fulfillment_method === "pickup" ? "Pickup · " : ""}${FULFILLMENT_LABELS[s]}`}
     </span>
   );
 }
@@ -548,7 +635,7 @@ function PickupActions({ order: o }: { order: AdminOrder }) {
     <div className="mt-3 border-t border-border/60 pt-3">
       {!handing ? (
         <div className="flex flex-wrap gap-2">
-          {o.fulfillment_status === "unfulfilled" && (
+          {(o.fulfillment_status === "unfulfilled" || o.fulfillment_status === "packed") && (
             <button
               disabled={isPending}
               onClick={() => run(() => markReadyForPickup(o.id))}
@@ -607,5 +694,132 @@ function PickupActions({ order: o }: { order: AdminOrder }) {
         </form>
       )}
     </div>
+  );
+}
+
+/** Buy the Shippo label for the service the customer paid for. */
+function BuyLabel({ order: o }: { order: AdminOrder }) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [rates, setRates] = useState<LabelRate[] | null>(null);
+
+  const buy = (rateToken?: string, confirmAddressMismatch = false) =>
+    startTransition(async () => {
+      const res = await buyShippingLabel({ orderId: o.id, rateToken, confirmAddressMismatch });
+      if (res.ok) {
+        toast.success(res.message);
+        window.open(res.labelUrl, "_blank", "noopener");
+        setRates(null);
+        router.refresh();
+        return;
+      }
+      if (res.needsAddressConfirm) {
+        if (confirm(`${res.message}\n\nBuy the label anyway?`)) buy(rateToken, true);
+        return;
+      }
+      if (res.rates?.length) setRates(res.rates);
+      toast.error(res.message);
+    });
+
+  return (
+    <>
+      <button
+        disabled={isPending}
+        onClick={() => buy()}
+        className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-60"
+      >
+        <Tag className="size-4" /> {isPending ? "Buying…" : "Buy label"}
+      </button>
+      {rates && (
+        <select
+          defaultValue=""
+          disabled={isPending}
+          onChange={(e) => e.target.value && buy(e.target.value)}
+          className={field}
+        >
+          <option value="">Pick a service…</option>
+          {rates.map((r) => (
+            <option key={r.token} value={r.token}>
+              {r.carrier} {r.service} · {usd(r.amount)}
+              {r.days ? ` · ~${r.days}d` : ""}
+            </option>
+          ))}
+        </select>
+      )}
+    </>
+  );
+}
+
+/** Pairs on hold: paid deposits (from the site) and holds staff placed. */
+function HoldsList({ holds }: { holds: AdminHold[] }) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  if (holds.length === 0) {
+    return (
+      <div className="rounded-xl border border-dashed border-border py-20 text-center text-sm text-muted-foreground">
+        No pairs on hold.
+      </div>
+    );
+  }
+  const when = (iso: string) =>
+    new Date(iso).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit", month: "short", day: "numeric" });
+  return (
+    <ul className="space-y-3">
+      {holds.map((h) => (
+        <li key={h.id} className="rounded-xl border border-border bg-card p-4">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="font-medium text-foreground">
+                {h.item}
+                {h.size && <span className="text-muted-foreground"> · {h.size}</span>}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                {h.customer ?? "Customer"}
+                {h.customer_phone ? ` · ${formatPhone(h.customer_phone)}` : ""}
+              </p>
+            </div>
+            <span
+              className={cn(
+                "rounded-full px-2 py-0.5 text-[11px] font-medium",
+                h.paid ? "bg-amber-500/15 text-amber-700" : "bg-secondary text-foreground",
+              )}
+            >
+              {h.paid ? `Deposit ${usd(h.deposit)}` : "Staff hold"}
+            </span>
+          </div>
+          <p className="mt-2 flex items-center gap-1.5 text-sm text-foreground">
+            <Clock className="size-4 text-muted-foreground" /> Held until {when(h.expires_at)}
+            {h.pickup_at ? ` · coming ${when(h.pickup_at)}` : ""}
+          </p>
+          {h.staff_note && <p className="mt-1 text-sm text-muted-foreground">{h.staff_note}</p>}
+          <div className="mt-3 flex flex-wrap gap-2">
+            {h.unit_id && (
+              <Link
+                href={`/admin/units/${h.unit_id}`}
+                className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:opacity-90"
+              >
+                Sell · {usd(Math.max(h.price_at_hold - h.deposit, 0))} left
+              </Link>
+            )}
+            <button
+              disabled={isPending}
+              onClick={() => {
+                if (!confirm("Release this hold? The pair goes back on sale." + (h.paid ? " The deposit is not refunded automatically." : ""))) return;
+                startTransition(async () => {
+                  const res = await releaseHoldAction(h.id);
+                  if (res.ok) {
+                    toast.success(res.message ?? "Released.");
+                    router.refresh();
+                  } else toast.error(res.message ?? "Failed.");
+                });
+              }}
+              className="rounded-md border border-border px-3 py-1.5 text-sm text-muted-foreground hover:bg-secondary disabled:opacity-60"
+            >
+              Release
+            </button>
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -181,6 +181,27 @@ function buildSections(shop: ShopSettings): LegalSection[] {
       ),
     },
     {
+      id: "holds",
+      title: "Holds and in-store purchases",
+      body: (
+        <ul>
+          {shop.holdsEnabled && (
+            <li>
+              You can pay a deposit on a product page to hold a pair for pickup for{" "}
+              {days(shop.holdHours, "hour")}. The deposit counts toward the price when you pick it up.
+              If you don&rsquo;t pick it up before the hold ends, the pair goes back on sale and the
+              deposit is <strong>not refunded</strong>.
+            </li>
+          )}
+          <li>
+            In store you can pay on your own phone by scanning the payment code we show you, by card,
+            or in cash. Sales tax is added at the register. Give us a phone number or email if you want
+            a receipt; we use it only for your receipt and your purchase history, not for marketing.
+          </li>
+        </ul>
+      ),
+    },
+    {
       id: "final",
       title: "All sales final",
       body: (

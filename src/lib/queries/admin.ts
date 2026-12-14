@@ -325,6 +325,9 @@ export interface AdminOrder {
   address_changed: boolean;
   ready_at: string | null;
   picked_up_at: string | null;
+  packed_at: string | null;
+  /** Shippo label bought from the queue (0022). */
+  label: { url: string; carrier: string | null; service: string | null; cost: number | null; signature: boolean | null } | null;
   evidence: OrderEvidence;
 }
 
@@ -356,7 +359,7 @@ export async function getAdminOrders(): Promise<AdminOrder[]> {
     // Disambiguate: orders<->units has two FKs (orders.unit_id and
     // units.order_id). Hint the one we want (orders.unit_id -> units.id).
     .select(
-      "id, created_at, customer_email, amount, currency, payment_status, stripe_session_id, shipping, customer_name, customer_phone, fulfillment_status, carrier, tracking_number, shipped_at, delivered_at, billing_address, client_ip, user_agent, terms_accepted_at, three_d_secure, card, item_snapshot, tax_amount, shipping_amount, dispute_status, dispute_reason, dispute_amount, dispute_due_by, fulfillment_method, shipping_service, address_changed, ready_at, picked_up_at, pickup_id_name, pickup_id_matches, pickup_note, units!orders_unit_fk(size, products(brand, model, colorway, slug))",
+      "id, created_at, customer_email, amount, currency, payment_status, stripe_session_id, shipping, customer_name, customer_phone, fulfillment_status, carrier, tracking_number, shipped_at, delivered_at, billing_address, client_ip, user_agent, terms_accepted_at, three_d_secure, card, item_snapshot, tax_amount, shipping_amount, dispute_status, dispute_reason, dispute_amount, dispute_due_by, fulfillment_method, shipping_service, address_changed, ready_at, picked_up_at, pickup_id_name, pickup_id_matches, pickup_note, packed_at, label_url, label_carrier, label_service, label_cost, label_signature, units!orders_unit_fk(size, products(brand, model, colorway, slug))",
     )
     .order("created_at", { ascending: false });
   if (error) throw new Error(`admin orders: ${error.message}`);
@@ -390,6 +393,16 @@ export async function getAdminOrders(): Promise<AdminOrder[]> {
       address_changed: o.address_changed,
       ready_at: o.ready_at,
       picked_up_at: o.picked_up_at,
+      packed_at: o.packed_at,
+      label: o.label_url
+        ? {
+            url: o.label_url,
+            carrier: o.label_carrier,
+            service: o.label_service,
+            cost: o.label_cost,
+            signature: o.label_signature,
+          }
+        : null,
       evidence: {
         billingAddress: o.billing_address,
         clientIp: o.client_ip,
@@ -675,6 +688,59 @@ export async function getToShipCount(): Promise<number> {
     .from("orders")
     .select("id", { count: "exact", head: true })
     .eq("payment_status", "paid")
-    .eq("fulfillment_status", "unfulfilled");
+    .in("fulfillment_status", ["unfulfilled", "packed"]);
   return count ?? 0;
+}
+
+export interface AdminHold {
+  id: string;
+  created_at: string;
+  unit_id: string | null;
+  item: string;
+  size: string | null;
+  customer: string | null;
+  customer_phone: string | null;
+  deposit: number;
+  price_at_hold: number;
+  pickup_at: string | null;
+  expires_at: string;
+  staff_note: string | null;
+  paid: boolean;
+}
+
+/** Holds still in force (paid deposits and staff holds), soonest to end first. */
+export async function getActiveHolds(): Promise<AdminHold[]> {
+  const supabase = await createSupabaseServerClient();
+  const { data } = await supabase
+    .from("unit_holds")
+    .select("id, created_at, unit_id, product_id, customer_name, customer_email, customer_phone, deposit, price_at_hold, pickup_at, expires_at, staff_note")
+    .eq("status", "active")
+    .gt("expires_at", new Date().toISOString())
+    .order("expires_at", { ascending: true });
+  const rows = data ?? [];
+  const productIds = [...new Set(rows.map((r) => r.product_id).filter((x): x is string => !!x))];
+  const unitIds = [...new Set(rows.map((r) => r.unit_id).filter((x): x is string => !!x))];
+  const [{ data: products }, { data: units }] = await Promise.all([
+    productIds.length
+      ? supabase.from("products").select("id, brand, model, colorway").in("id", productIds)
+      : Promise.resolve({ data: [] as { id: string; brand: string; model: string; colorway: string | null }[] }),
+    unitIds.length ? supabase.from("units").select("id, size").in("id", unitIds) : Promise.resolve({ data: [] as { id: string; size: string }[] }),
+  ]);
+  const p = new Map((products ?? []).map((x) => [x.id, `${x.brand} ${x.model}${x.colorway ? ` "${x.colorway}"` : ""}`]));
+  const u = new Map((units ?? []).map((x) => [x.id, x.size]));
+  return rows.map((r) => ({
+    id: r.id,
+    created_at: r.created_at,
+    unit_id: r.unit_id,
+    item: (r.product_id && p.get(r.product_id)) || "Item",
+    size: (r.unit_id && u.get(r.unit_id)) || null,
+    customer: r.customer_name ?? r.customer_email,
+    customer_phone: r.customer_phone,
+    deposit: Number(r.deposit),
+    price_at_hold: Number(r.price_at_hold),
+    pickup_at: r.pickup_at,
+    expires_at: r.expires_at,
+    staff_note: r.staff_note,
+    paid: Number(r.deposit) > 0,
+  }));
 }
