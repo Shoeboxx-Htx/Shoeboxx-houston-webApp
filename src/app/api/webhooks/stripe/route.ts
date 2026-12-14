@@ -30,9 +30,13 @@ export async function POST(req: NextRequest) {
   try {
     switch (event.type) {
       case "checkout.session.completed":
+      // Delayed payment methods report success later. Checkout is card-only
+      // now, but handle it anyway so a paid session can never be dropped.
+      case "checkout.session.async_payment_succeeded":
         await handleCompleted(event.data.object);
         break;
       case "checkout.session.expired":
+      case "checkout.session.async_payment_failed":
         await handleExpired(event.data.object);
         break;
       default:
@@ -144,12 +148,22 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
     orderId = order!.id;
   }
 
-  // Atomic reserved -> sold. Only succeeds if still reserved for us.
-  const { data: confirmed, error: confirmErr } = await admin.rpc("confirm_unit_sale", {
-    p_unit_id: unitId,
-    p_sold_price: amount,
-    p_order_id: orderId,
-  });
+  // Atomic -> sold. With a hold token (0013) it only succeeds for OUR hold
+  // (or if the lapsed unit is still free). Sessions created before 0013 carry
+  // no token and use the original reserved -> sold check.
+  const holdId = session.metadata?.hold_id;
+  const { data: confirmed, error: confirmErr } = holdId
+    ? await admin.rpc("confirm_unit_sale_hold", {
+        p_unit_id: unitId,
+        p_sold_price: amount,
+        p_order_id: orderId,
+        p_hold_id: holdId,
+      })
+    : await admin.rpc("confirm_unit_sale", {
+        p_unit_id: unitId,
+        p_sold_price: amount,
+        p_order_id: orderId,
+      });
   if (confirmErr) throw new Error(`confirm_unit_sale: ${confirmErr.message}`);
 
   if (!confirmed) {
@@ -245,11 +259,24 @@ async function handleExpired(session: Stripe.Checkout.Session) {
   const unitId = session.metadata?.unit_id;
   if (!unitId) return;
   const admin = createSupabaseAdminClient();
-  // Free the hold immediately (only if still reserved and unsold).
-  await admin
-    .from("units")
-    .update({ status: "available", reserved_until: null })
-    .eq("id", unitId)
-    .eq("status", "reserved");
+  const holdId = session.metadata?.hold_id;
+  if (holdId) {
+    // Free the hold only if it is still THIS session's hold — a later buyer
+    // may already have reserved the unit after ours lapsed (0013).
+    const { error } = await admin.rpc("release_unit_hold", {
+      p_unit_id: unitId,
+      p_hold_id: holdId,
+    });
+    if (error) throw new Error(`release_unit_hold: ${error.message}`);
+  } else {
+    // Pre-0013 session (no token): only release a hold that has lapsed, so a
+    // fresh hold by another buyer is never freed.
+    await admin
+      .from("units")
+      .update({ status: "available", reserved_until: null })
+      .eq("id", unitId)
+      .eq("status", "reserved")
+      .lt("reserved_until", new Date().toISOString());
+  }
   revalidateTag(CATALOG_TAG, "max");
 }

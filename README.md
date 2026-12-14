@@ -41,18 +41,32 @@ the server or check the caller's permission (`0007_security_hardening.sql`).
 
 ### Race safety (never oversell)
 
-Enforced in Postgres, not JS (see `supabase/migrations/0001_init.sql`):
+Enforced in Postgres, not JS (see `supabase/migrations/0001_init.sql` and
+`0013_launch_blockers.sql`):
 
-- `reserve_unit` — atomic conditional UPDATE; succeeds only if the unit is
-  available (or its hold has lapsed) **and** the product is live. Concurrent
-  buyers: exactly one wins.
-- `confirm_unit_sale` — `reserved → sold`, atomic, called only from the
+- `reserve_unit_hold` — atomic conditional UPDATE; succeeds only if the unit is
+  available (or its hold has lapsed) **and** the product is live, and returns a
+  random **hold token**. Concurrent buyers: exactly one wins. The token rides in
+  the Checkout Session metadata (`hold_id`).
+- `release_unit_hold` — frees a hold only if it is still *that* token's hold, so
+  a late `checkout.session.expired` can never free a newer buyer's hold.
+- `confirm_unit_sale_hold` — `reserved → sold` for the matching hold (or a
+  lapsed hold whose unit nobody else took), atomic, called only from the
   signature-verified webhook.
 - The reservation hold is **30 minutes** to match Stripe Checkout's 30-minute
   minimum session expiry, so the hold and the payable session lapse together. A
   `checkout.session.expired` webhook frees the hold immediately, and if a
   completed payment ever can't claim its unit it is **auto-refunded** and the
   order flagged `refunded_oversell`.
+
+### Private prices
+
+`cost_basis` and `sold_price` are not selectable by API users at all (column
+grants). Staff with the `view_financials` permission read them through the
+`units_financials` view; a trigger stops anyone else from writing them. The
+public `units_public` view shows a price only for **available** units, so sold
+prices never reach the browser. Each admin area's tables require that area's
+permission in RLS, not just in the app.
 
 ---
 
@@ -164,11 +178,15 @@ Use test card `4242 4242 4242 4242`, any future expiry / CVC.
 
 ### Stripe
 1. Add a webhook endpoint: `https://<your-domain>/api/webhooks/stripe`, events
-   `checkout.session.completed` and `checkout.session.expired`. Test and live
-   mode have **different** signing secrets.
+   `checkout.session.completed`, `checkout.session.expired`,
+   `checkout.session.async_payment_succeeded` and
+   `checkout.session.async_payment_failed`. Test and live mode have
+   **different** signing secrets.
 2. Put that endpoint's signing secret in `STRIPE_WEBHOOK_SECRET` on Vercel.
-3. Only enable **instant** payment methods (cards, Apple/Google Pay, Link).
-   Delayed methods (ACH etc.) don't fit the 30-minute hold.
+3. Checkout asks for **card** only (Apple Pay / Google Pay ride on card).
+   Delayed methods (ACH etc.) don't fit the 30-minute hold; add other instant
+   methods (e.g. Klarna) in `payment_method_types` deliberately, after
+   enabling them in the Stripe Dashboard.
 
 ### Resend
 Verify a sending domain (SPF/DKIM + DMARC), set `RESEND_API_KEY` +

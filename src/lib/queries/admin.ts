@@ -104,14 +104,27 @@ export async function getAdminProduct(id: string) {
   if (error) throw new Error(`admin product: ${error.message}`);
   if (!product) return null;
 
-  const { data: units, error: uErr } = await supabase
-    .from("units")
-    .select("*")
-    .eq("product_id", id)
-    .order("created_at", { ascending: true });
+  // cost_basis / sold_price aren't selectable from units (0013): they come
+  // from units_financials, which returns rows only for view_financials staff.
+  const [{ data: units, error: uErr }, { data: fin }] = await Promise.all([
+    supabase
+      .from("units")
+      .select(
+        "id, size, condition_grade, condition_notes, unit_photos, asking_price, acquired_at, status, reserved_until, sale_channel, sold_price_estimated, sold_at",
+      )
+      .eq("product_id", id)
+      .order("created_at", { ascending: true }),
+    supabase.from("units_financials").select("unit_id, cost_basis, sold_price").eq("product_id", id),
+  ]);
   if (uErr) throw new Error(`admin product units: ${uErr.message}`);
 
-  return { product, units: (units ?? []) as AdminUnit[] };
+  const finById = new Map((fin ?? []).map((f) => [f.unit_id, f]));
+  const merged: AdminUnit[] = (units ?? []).map((u) => ({
+    ...u,
+    cost_basis: finById.get(u.id)?.cost_basis ?? null,
+    sold_price: finById.get(u.id)?.sold_price ?? null,
+  }));
+  return { product, units: merged };
 }
 
 export interface Analytics {
@@ -141,12 +154,14 @@ export interface Analytics {
 export async function getAnalytics(): Promise<Analytics> {
   const supabase = await createSupabaseServerClient();
 
-  const [{ data: units }, { data: waitlist }] = await Promise.all([
+  const [{ data: unitRows }, { data: fin }, { data: waitlist }] = await Promise.all([
     supabase
       .from("units")
       .select(
-        "size, asking_price, cost_basis, acquired_at, status, sale_channel, sold_price, sold_price_estimated, sold_at, products(brand)",
+        "id, size, asking_price, acquired_at, status, sale_channel, sold_price_estimated, sold_at, products(brand)",
       ),
+    // Private prices (0013): only returned to view_financials staff.
+    supabase.from("units_financials").select("unit_id, cost_basis, sold_price"),
     supabase
       .from("waitlist_entries")
       .select("product_id, size, products(brand, model, colorway)")
@@ -165,7 +180,14 @@ export async function getAnalytics(): Promise<Analytics> {
     sold_at: string | null;
     products?: { brand: string } | null;
   };
-  const rows = (units ?? []) as unknown as Row[];
+  const finById = new Map((fin ?? []).map((f) => [f.unit_id, f]));
+  const rows: Row[] = ((unitRows ?? []) as unknown as (Omit<Row, "cost_basis" | "sold_price"> & { id: string })[]).map(
+    (u) => ({
+      ...u,
+      cost_basis: finById.get(u.id)?.cost_basis ?? null,
+      sold_price: finById.get(u.id)?.sold_price ?? null,
+    }),
+  );
   const sold = rows.filter((u) => u.status === "sold");
   const available = rows.filter((u) => u.status === "available");
 

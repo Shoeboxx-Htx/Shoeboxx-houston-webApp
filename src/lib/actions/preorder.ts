@@ -49,6 +49,9 @@ export async function createPreorderCheckoutAction(input: {
     const stripe = getStripe();
     const session = await stripe.checkout.sessions.create({
       mode: "payment",
+      // Card only: delayed bank payments are confirmed days later and are
+      // not handled by the webhook.
+      payment_method_types: ["card"],
       expires_at: Math.floor(Date.now() / 1000) + RESERVATION_MINUTES * 60,
       line_items: [
         {

@@ -32,13 +32,14 @@ export async function createCheckoutAction(input: {
   // directly through the REST API — only via this action.
   const admin = createSupabaseAdminClient();
 
-  // 1) Race-safe reservation.
-  const { data: reserved, error: reserveErr } = await admin.rpc("reserve_unit", {
+  // 1) Race-safe reservation. The hold token ties this hold to this checkout,
+  //    so releasing/confirming can never touch a later buyer's hold (0013).
+  const { data: holdId, error: reserveErr } = await admin.rpc("reserve_unit_hold", {
     p_unit_id: unitId,
     p_minutes: RESERVATION_MINUTES,
   });
   if (reserveErr) return { ok: false, error: "Could not start checkout. Try again." };
-  if (!reserved) {
+  if (!holdId) {
     return {
       ok: false,
       soldOut: true,
@@ -53,7 +54,7 @@ export async function createCheckoutAction(input: {
     .eq("id", unitId)
     .maybeSingle();
   if (!unit) {
-    await releaseReservation(unitId);
+    await releaseReservation(unitId, holdId);
     return { ok: false, error: "This item is no longer available." };
   }
   const { data: product } = await admin
@@ -62,7 +63,7 @@ export async function createCheckoutAction(input: {
     .eq("id", unit.product_id)
     .maybeSingle();
   if (!product) {
-    await releaseReservation(unitId);
+    await releaseReservation(unitId, holdId);
     return { ok: false, error: "This item is no longer available." };
   }
 
@@ -82,6 +83,9 @@ export async function createCheckoutAction(input: {
   try {
     const session = await stripe.checkout.sessions.create({
       mode: "payment",
+      // Card only (Apple Pay / Google Pay ride on card). Delayed methods such
+      // as bank debits confirm days later, after the hold has lapsed.
+      payment_method_types: ["card"],
       // Session expiry == reservation hold, so they lapse together.
       expires_at: Math.floor(Date.now() / 1000) + RESERVATION_MINUTES * 60,
       line_items: [
@@ -114,35 +118,32 @@ export async function createCheckoutAction(input: {
         product_id: unit.product_id,
         product_slug: product.slug,
         customer_id: user?.id ?? "",
+        hold_id: holdId,
       },
       payment_intent_data: {
-        metadata: { unit_id: unitId, product_id: unit.product_id },
+        metadata: { unit_id: unitId, product_id: unit.product_id, hold_id: holdId },
       },
       success_url: `${site}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${site}/product/${product.slug}?canceled=1`,
     });
 
     if (!session.url) {
-      await releaseReservation(unitId);
+      await releaseReservation(unitId, holdId);
       return { ok: false, error: "Could not start checkout. Try again." };
     }
     return { ok: true, url: session.url };
   } catch {
     // Stripe failed — free the hold so the unit isn't stuck reserved.
-    await releaseReservation(unitId);
+    await releaseReservation(unitId, holdId);
     return { ok: false, error: "Payment could not be started. Try again." };
   }
 }
 
-/** Best-effort release of a hold we just placed (only if still reserved). */
-async function releaseReservation(unitId: string) {
+/** Best-effort release of the hold we just placed (only if it's still ours). */
+async function releaseReservation(unitId: string, holdId: string) {
   try {
     const admin = createSupabaseAdminClient();
-    await admin
-      .from("units")
-      .update({ status: "available", reserved_until: null })
-      .eq("id", unitId)
-      .eq("status", "reserved");
+    await admin.rpc("release_unit_hold", { p_unit_id: unitId, p_hold_id: holdId });
   } catch {
     // swallow — the reservation will lapse on its own.
   }

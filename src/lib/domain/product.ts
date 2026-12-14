@@ -1,4 +1,8 @@
-import type { ProductPublicRow, UnitPublicRow } from "@/lib/types/database";
+import type {
+  AvailableUnitPublicRow,
+  ProductPublicRow,
+  UnitPublicRow,
+} from "@/lib/types/database";
 import {
   CONDITION_META,
   type ConditionGrade,
@@ -10,8 +14,13 @@ export interface ProductWithUnits extends ProductPublicRow {
   units: UnitPublicRow[];
 }
 
-export function availableUnits(p: ProductWithUnits): UnitPublicRow[] {
-  return p.units.filter((u) => u.status === "available");
+function isAvailable(u: UnitPublicRow): u is AvailableUnitPublicRow {
+  return u.status === "available" && u.asking_price != null;
+}
+
+/** Units for sale (the only ones that carry a public price). */
+export function availableUnits(p: ProductWithUnits): AvailableUnitPublicRow[] {
+  return p.units.filter(isAvailable);
 }
 
 /** Sold out = live product with zero available units (vanishes from browsing). */

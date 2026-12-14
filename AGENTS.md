@@ -42,13 +42,18 @@ Sold prices are NEVER shown publicly.
   `service_role` only or check the caller's role inside (see 0007). Never grant
   one to `anon`/`authenticated` without a check.
 
-## Race safety (see supabase/migrations/0001_init.sql)
-DB enforces it, not JS. `reserve_unit` = SECURITY DEFINER conditional UPDATE
-(succeeds only if available OR reservation expired, AND product live). Racers
-match 0 rows. `confirm_unit_sale` = reserved→sold from webhook.
+## Race safety (see supabase/migrations/0001_init.sql, 0013)
+DB enforces it, not JS. `reserve_unit_hold` = SECURITY DEFINER conditional
+UPDATE (succeeds only if available OR reservation expired, AND product live)
+that returns a hold token; racers match 0 rows. The token goes in the Checkout
+Session metadata (`hold_id`). `release_unit_hold` / `confirm_unit_sale_hold`
+only act on the matching hold (never release a hold by unit id alone).
 `mark_unit_sold_instore` (asking-price fallback flagged estimated).
 `release_expired_reservations` = lazy cleanup (Vercel Hobby cron is daily only,
-so expiry is enforced inline in `reserve_unit`, not by a timed job).
+so expiry is enforced inline in `reserve_unit_hold`, not by a timed job).
+`cost_basis`/`sold_price` are column-revoked from `authenticated`; read them via
+`units_financials` (view_financials only). Never `select("*")` from `units`
+with a user client — list columns.
 
 ## Conventions
 - TS strict, no `any`. Zod-validate every server action + the webhook payload.

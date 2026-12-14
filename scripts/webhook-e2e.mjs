@@ -28,7 +28,10 @@ const SLUG = "__test_webhook_e2e__";
 
 const pool = new pg.Pool({
   connectionString: env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },
+  // Local throwaway Postgres has no TLS; Supabase needs it.
+  ssl: /@(localhost|127\.0\.0\.1)[:/]/.test(env.DATABASE_URL ?? "")
+    ? false
+    : { rejectUnauthorized: false },
 });
 
 let pass = 0;
@@ -51,7 +54,7 @@ async function post(payload, { badSig = false } = {}) {
   return res.status;
 }
 
-function completedEvent(unitId, productId, sessionId) {
+function completedEvent(unitId, productId, sessionId, holdId) {
   return JSON.stringify({
     id: "evt_" + Date.now(),
     object: "event",
@@ -65,7 +68,7 @@ function completedEvent(unitId, productId, sessionId) {
         currency: "usd",
         payment_intent: "pi_test_e2e",
         customer_details: { email: "buyer@example.com", name: "Test Buyer" },
-        metadata: { unit_id: unitId, product_id: productId, product_slug: SLUG },
+        metadata: { unit_id: unitId, product_id: productId, product_slug: SLUG, hold_id: holdId },
       },
     },
   });
@@ -85,9 +88,9 @@ try {
   const unitId = u.rows[0].id;
 
   // Reserve (as checkout would) then fire the signed completed event.
-  await pool.query("select reserve_unit($1,30)", [unitId]);
+  const holdId = (await pool.query("select reserve_unit_hold($1,30) h", [unitId])).rows[0].h;
   const sessionId = "cs_test_e2e_" + Date.now();
-  const status1 = await post(completedEvent(unitId, productId, sessionId));
+  const status1 = await post(completedEvent(unitId, productId, sessionId, holdId));
   check("signed completed webhook -> 200", status1 === 200, `status ${status1}`);
 
   const row = (await pool.query("select * from units where id=$1", [unitId])).rows[0];
@@ -101,14 +104,14 @@ try {
   check("customer email captured", ord.rows[0]?.customer_email === "buyer@example.com");
 
   // Idempotency: replay the same event -> still 200, no duplicate order.
-  const status2 = await post(completedEvent(unitId, productId, sessionId));
+  const status2 = await post(completedEvent(unitId, productId, sessionId, holdId));
   const ordCount = (
     await pool.query("select count(*)::int c from orders where stripe_session_id=$1", [sessionId])
   ).rows[0].c;
   check("retry is idempotent (200, no duplicate order)", status2 === 200 && ordCount === 1, `count ${ordCount}`);
 
   // Bad signature -> 400.
-  const statusBad = await post(completedEvent(unitId, productId, "cs_bad"), { badSig: true });
+  const statusBad = await post(completedEvent(unitId, productId, "cs_bad", holdId), { badSig: true });
   check("invalid signature rejected (400)", statusBad === 400, `status ${statusBad}`);
 
   // cleanup

@@ -55,6 +55,8 @@ type UnitsRow = {
   sold_price_estimated: boolean;
   sold_at: string | null;
   order_id: string | null;
+  /** Token of the current checkout hold (0013); null when not reserved. */
+  hold_id: string | null;
 }
 
 type OrdersRow = {
@@ -184,7 +186,10 @@ type InquiryRow = {
 /** Public projection of products (live/archived only, no private fields). */
 export type ProductPublicRow = Omit<ProductsRow, "updated_at">;
 
-/** Public projection of units — never includes cost_basis or sold_price. */
+/**
+ * Public projection of units — never includes cost_basis or sold_price, and
+ * asking_price is null unless the unit is available (sold prices stay private).
+ */
 export type UnitPublicRow = Pick<
   UnitsRow,
   | "id"
@@ -194,10 +199,22 @@ export type UnitPublicRow = Pick<
   | "condition_grade"
   | "condition_notes"
   | "unit_photos"
-  | "asking_price"
   | "status"
-  | "acquired_at"
->;
+> & { asking_price: number | null };
+
+/** A public unit that is for sale: always has a price. */
+export type AvailableUnitPublicRow = UnitPublicRow & {
+  status: "available";
+  asking_price: number;
+};
+
+/** Private prices, readable only by staff with view_financials (0013). */
+export type UnitFinancialsRow = {
+  unit_id: string;
+  product_id: string;
+  cost_basis: number | null;
+  sold_price: number | null;
+};
 
 export type Database = {
   public: {
@@ -305,10 +322,23 @@ export type Database = {
     Views: {
       products_public: { Row: ProductPublicRow; Relationships: [] };
       units_public: { Row: UnitPublicRow; Relationships: [] };
+      units_financials: { Row: UnitFinancialsRow; Relationships: [] };
       releases_public: { Row: Omit<ReleaseRow, "updated_at">; Relationships: [] };
       deals_public: { Row: Omit<DealRow, "active">; Relationships: [] };
     };
     Functions: {
+      reserve_unit_hold: {
+        Args: { p_unit_id: string; p_minutes?: number };
+        Returns: string | null;
+      };
+      release_unit_hold: {
+        Args: { p_unit_id: string; p_hold_id: string };
+        Returns: boolean;
+      };
+      confirm_unit_sale_hold: {
+        Args: { p_unit_id: string; p_sold_price: number; p_order_id: string; p_hold_id: string };
+        Returns: boolean;
+      };
       reserve_unit: {
         Args: { p_unit_id: string; p_minutes?: number };
         Returns: boolean;
