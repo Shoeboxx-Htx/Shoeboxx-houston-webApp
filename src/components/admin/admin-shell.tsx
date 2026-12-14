@@ -21,6 +21,7 @@ import {
   Contact,
   Layers,
   Wallet,
+  Megaphone,
   Repeat,
   TrendingDown,
 } from "lucide-react";
@@ -53,6 +54,7 @@ const NAV: NavDef[] = [
   { label: "Swipes", href: "/admin/swipes", icon: Layers, perm: "manage_customers" },
   { label: "Trade-ins", href: "/admin/trade-ins", icon: Repeat, perm: "manage_credit" },
   { label: "Credit", href: "/admin/credit", icon: Wallet, perm: "manage_credit" },
+  { label: "Stories", href: "/admin/stories", icon: Megaphone, perm: "manage_marketing" },
   { label: "Import", href: "/admin/import", icon: Upload, perm: "manage_inventory" },
   { label: "Team", href: "/admin/team", icon: Users, ownerOnly: true },
 ];

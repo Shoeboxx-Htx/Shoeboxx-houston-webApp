@@ -88,7 +88,41 @@ export type MarkdownReviewRow = {
   model: string;
 };
 
+export type StoryPostRow = {
+  id: string;
+  created_at: string;
+  created_by: string | null;
+  code: string;
+  template: "single" | "multi" | "price_drop";
+  headline: string | null;
+  product_ids: string[];
+  unit_ids: string[];
+  target_path: string;
+  was_price: number | null;
+  archived: boolean;
+};
+
+export type StoryClickRow = {
+  id: number;
+  created_at: string;
+  post_id: string;
+  visitor_hash: string | null;
+  anon_id: string | null;
+};
+
 export type CommerceTables = {
+  story_posts: {
+    Row: StoryPostRow;
+    Insert: Partial<StoryPostRow> & Pick<StoryPostRow, "code" | "template" | "target_path">;
+    Update: Partial<StoryPostRow>;
+    Relationships: [];
+  };
+  story_clicks: {
+    Row: StoryClickRow;
+    Insert: Partial<Omit<StoryClickRow, "id">> & Pick<StoryClickRow, "post_id">;
+    Update: Partial<StoryClickRow>;
+    Relationships: [];
+  };
   unit_price_changes: {
     Row: UnitPriceChangeRow;
     Insert: Partial<UnitPriceChangeRow> & Pick<UnitPriceChangeRow, "unit_id" | "old_price" | "new_price">;
@@ -122,6 +156,10 @@ export type CommerceTables = {
 };
 
 export type CommerceViews = {
+  story_post_stats: {
+    Row: { post_id: string; clicks: number; visitors: number; orders: number; revenue: number | null };
+    Relationships: [];
+  };
   credit_balances: {
     Row: { customer_id: string; posted_cents: number; pending_in_cents: number; last_activity_at: string };
     Relationships: [];

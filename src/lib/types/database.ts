@@ -126,6 +126,8 @@ type OrdersRow = {
   // Store credit (0030).
   credit_applied: number;
   payment_method: "card" | "card_and_credit" | "store_credit";
+  /** Story post whose short link brought the buyer (0033). */
+  story_post_id: string | null;
 }
 
 export type ReleaseStatus = "upcoming" | "open" | "closed";

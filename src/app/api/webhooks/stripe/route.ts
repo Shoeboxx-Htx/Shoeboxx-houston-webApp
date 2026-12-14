@@ -9,6 +9,7 @@ import { closeHuntsForPurchase, recordOfferPurchase } from "@/lib/hunt/matching"
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { sendDisputeAlert, sendOrderConfirmation } from "@/lib/email/resend";
 import { CATALOG_TAG } from "@/lib/queries/products";
+import { storyPostIdForCode } from "@/lib/stories/attribution";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -165,6 +166,8 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
       // Store credit spent through a one-time coupon (0030).
       credit_applied: creditCents / 100,
       payment_method: creditCents > 0 ? "card_and_credit" : "card",
+      // The story post whose short link brought the buyer (0033).
+      story_post_id: await storyPostIdForCode(session.metadata?.story_code),
       shipping_amount: cents(session.total_details?.amount_shipping),
     })
     .select("id")

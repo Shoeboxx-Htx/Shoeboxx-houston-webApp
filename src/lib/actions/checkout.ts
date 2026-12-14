@@ -26,6 +26,7 @@ import {
   voidCreditHold,
 } from "@/lib/credit/ledger";
 import { finishCreditOrder } from "@/lib/credit/orders";
+import { attributeOrderToStory, readStoryCode } from "@/lib/stories/attribution";
 
 export type CheckoutResult =
   | { ok: true; url: string }
@@ -176,6 +177,7 @@ export async function createCheckoutAction(input: CheckoutInput): Promise<Checko
               anonId,
               email: user.email ?? null,
             });
+            await attributeOrderToStory(orderId, await readStoryCode());
             return { ok: true, url: `${site}/checkout/success?paid=credit` };
           }
         }
@@ -315,6 +317,7 @@ export async function createCheckoutAction(input: CheckoutInput): Promise<Checko
         hunt_offer: offerHash ?? "",
         hold_id: holdId,
         fulfillment: fulfillment.method,
+        story_code: (await readStoryCode()) ?? "",
         ...(credit
           ? { credit_entry_id: credit.entryId, credit_cents: String(credit.amountCents), credit_coupon: couponId ?? "" }
           : {}),
