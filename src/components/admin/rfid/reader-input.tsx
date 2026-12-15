@@ -119,11 +119,11 @@ export function ReaderInput({
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           <span className="text-muted-foreground">Reader:</span>
           <ModeButton on={mode === "keyboard"} onClick={() => connect("keyboard")}>
-            Bluetooth (keyboard mode)
+            Keyboard mode
           </ModeButton>
           {serialOk && (
             <ModeButton on={mode === "serial"} onClick={() => connect("serial")}>
-              {mode === "serial" && conn ? "USB/serial ✓" : "USB/serial"}
+              {mode === "serial" && conn ? "Fast link ✓" : "Fast link"}
             </ModeButton>
           )}
           {hidOk && (

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DeviceCheck } from "@/components/admin/rfid/device-check";
 
 export const metadata = { title: "RFID setup" };
 
@@ -15,7 +16,7 @@ const READERS = [
   },
   {
     name: "Chainway R6",
-    why: "Budget sled with iOS and Android SDKs. Reads and writes. No confirmed keyboard mode, so on iPhone it needs the native app path.",
+    why: "Budget sled with iOS and Android SDKs. Reads and writes. No confirmed keyboard mode, so it may not work from iPhone at all. Check before buying.",
     price: "Quote only, usually the cheapest",
   },
 ];
@@ -48,24 +49,40 @@ export default function RfidSetupPage() {
       </section>
 
       <section className="space-y-2">
+        <h2 className="font-semibold">No app to install</h2>
+        <p className="text-muted-foreground">
+          RFID runs right here in the admin dashboard, in the browser. Updates ship with the website, so there&rsquo;s
+          nothing to download and no app store to wait on. To open it like an app, add the admin to your home screen
+          (Safari: Share, Add to Home Screen. Chrome: menu, Install app).
+        </p>
+        <DeviceCheck />
+      </section>
+
+      <section className="space-y-2">
         <h2 className="font-semibold">Connect it</h2>
         <ol className="list-decimal space-y-1.5 pl-5 text-muted-foreground">
           <li>
-            <b className="text-foreground">iPhone, iPad or any computer:</b> pair the reader over Bluetooth in{" "}
-            <b>keyboard (HID) mode</b>. Set it to send the <b>EPC only</b>, then <b>Enter</b>. Pick &ldquo;Bluetooth
-            (keyboard mode)&rdquo; on the RFID page and keep the scan box focused. About 1–2 tags a second: perfect for
-            receiving, selling and lookups.
+            <b className="text-foreground">Everyday (iPhone, iPad, any computer):</b> pair the reader over Bluetooth in{" "}
+            <b>keyboard (HID) mode</b>. Set it to send the <b>EPC only</b>, then <b>Enter</b>. Keep{" "}
+            <b>Keyboard mode</b> picked under the scan box. About 1–2 tags a second: perfect for receiving, selling and
+            look-ups.
           </li>
           <li>
-            <b className="text-foreground">Fast full-store counts:</b> use Chrome or Edge on the MacBook or laptop with
-            the reader on USB (or its Bluetooth serial port) and pick &ldquo;USB/serial&rdquo;. Hundreds of tags a
-            second.
+            <b className="text-foreground">Full-store counts:</b> open this page in <b>Chrome</b> on the MacBook, a
+            Windows laptop or an <b>Android phone</b> (Chrome 137 or newer). Pair the reader over Bluetooth (or plug it
+            in on a computer), tap <b>Fast link</b> and pick it. Hundreds of tags a second.
           </li>
           <li>
-            For counts in keyboard mode, turn on the reader&rsquo;s duplicate filter so it doesn&rsquo;t type the same tag
-            again and again.
+            Counting in keyboard mode? Turn on the reader&rsquo;s duplicate filter so it doesn&rsquo;t type the same
+            tag again and again.
           </li>
         </ol>
+        <p className="text-muted-foreground">
+          Why not fast counts on iPhone? Apple doesn&rsquo;t let iPhone or iPad browsers talk to Bluetooth or USB
+          devices directly (no Web Bluetooth, Web Serial or WebHID in Safari, and every iPhone browser uses Safari&rsquo;s
+          engine). The only way around that is a native app, which we&rsquo;re skipping on purpose. A basic Android
+          phone kept at the shop works as the counting device.
+        </p>
       </section>
 
       <section className="space-y-2">
@@ -76,14 +93,6 @@ export default function RfidSetupPage() {
         </p>
       </section>
 
-      <section className="space-y-2">
-        <h2 className="font-semibold">Coming next: fast counts on iPhone</h2>
-        <p className="text-muted-foreground">
-          iPhone browsers can&rsquo;t talk to a reader directly at full speed. Once a reader is chosen, a small iPhone app
-          (this same admin inside a Capacitor wrapper, plus the reader&rsquo;s SDK) adds full-speed counting and one-tap
-          tag writing. Details are in <code>docs/rfid.md</code> in the code.
-        </p>
-      </section>
     </div>
   );
 }

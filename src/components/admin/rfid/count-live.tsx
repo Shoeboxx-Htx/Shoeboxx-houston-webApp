@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ReaderInput } from "@/components/admin/rfid/reader-input";
+import { DeviceCheck } from "@/components/admin/rfid/device-check";
 import { closeCountAction, recordReadsAction, reopenCountAction, startCountAction } from "@/lib/actions/rfid";
 import { cleanEpc } from "@/lib/rfid/epc";
 
@@ -113,6 +114,7 @@ export function CountLive({
   return (
     <div className="space-y-3 rounded-xl border border-border bg-card p-4">
       <ReaderInput onCodes={onCodes} keepFocus big placeholder="Reads appear here. Walk the store with the reader." />
+      <DeviceCheck compact />
       <div className="grid grid-cols-3 gap-3 text-center">
         <Stat label="Pairs found" value={`${found.toLocaleString()} / ${taggedExpected.toLocaleString()}`} />
         <Stat label="Tags seen" value={count.toLocaleString()} />
