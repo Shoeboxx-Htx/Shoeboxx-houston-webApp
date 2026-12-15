@@ -1,5 +1,5 @@
 /**
- * Database types for store credit, trade-ins, pricing and story posts
+ * Database types for store credit, trade-ins, price history and story posts
  * (migrations 0030-0039). Hand-authored in the Supabase codegen shape and
  * merged into `Database` in ./database.ts.
  */
@@ -64,30 +64,6 @@ export type UnitPriceChangeRow = {
   source: "manual" | "markdown" | "ai" | "import";
 };
 
-export type PricingSuggestionRow = {
-  id: string;
-  created_at: string;
-  kind: "listing" | "markdown" | "trade_in" | "label";
-  unit_id: string | null;
-  product_id: string | null;
-  trade_in_id: string | null;
-  input: Json;
-  output: Json;
-  model: string;
-  created_by: string | null;
-  applied: boolean;
-  applied_at: string | null;
-};
-
-export type MarkdownReviewRow = {
-  id: string;
-  created_at: string;
-  week_of: string;
-  summary: string | null;
-  items: Json;
-  model: string;
-};
-
 export type StoryPostRow = {
   id: string;
   created_at: string;
@@ -127,18 +103,6 @@ export type CommerceTables = {
     Row: UnitPriceChangeRow;
     Insert: Partial<UnitPriceChangeRow> & Pick<UnitPriceChangeRow, "unit_id" | "old_price" | "new_price">;
     Update: Partial<UnitPriceChangeRow>;
-    Relationships: [];
-  };
-  pricing_suggestions: {
-    Row: PricingSuggestionRow;
-    Insert: Partial<PricingSuggestionRow> & Pick<PricingSuggestionRow, "kind" | "model">;
-    Update: Partial<PricingSuggestionRow>;
-    Relationships: [];
-  };
-  markdown_reviews: {
-    Row: MarkdownReviewRow;
-    Insert: Partial<MarkdownReviewRow> & Pick<MarkdownReviewRow, "week_of" | "model">;
-    Update: Partial<MarkdownReviewRow>;
     Relationships: [];
   };
   credit_ledger: {
@@ -213,8 +177,4 @@ export type CommerceFunctions = {
   };
   cancel_trade_in: { Args: { p_trade_in_id: string }; Returns: string };
   expire_trade_offers: { Args: Record<string, never>; Returns: number };
-  set_unit_price: {
-    Args: { p_unit_id: string; p_price: number; p_source: string; p_staff_id: string | null };
-    Returns: boolean;
-  };
 };

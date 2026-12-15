@@ -3,8 +3,8 @@
 import { useRef, useTransition } from "react";
 import { ScanLine } from "lucide-react";
 import { toast } from "sonner";
-import { readLabelAction } from "@/lib/actions/admin-pricing";
-import type { LabelRead } from "@/lib/pricing/engine";
+import { readLabelAction } from "@/lib/actions/labels";
+import type { LabelRead } from "@/lib/labels/read-label";
 
 /** Claude reads images best at about this long edge; also keeps the upload small. */
 const MAX_EDGE = 1568;

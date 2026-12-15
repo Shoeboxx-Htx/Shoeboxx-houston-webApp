@@ -19,7 +19,6 @@ export interface AdminUnit {
   sold_price_estimated: boolean;
   sold_at: string | null;
   /** Owner-entered resale market comp (0032). */
-  market_comp?: number | null;
 }
 
 export interface AdminProductSummary {
@@ -112,7 +111,7 @@ export async function getAdminProduct(id: string) {
     supabase
       .from("units")
       .select(
-        "id, size, condition_grade, condition_notes, unit_photos, asking_price, acquired_at, status, reserved_until, sale_channel, sold_price_estimated, sold_at, market_comp",
+        "id, size, condition_grade, condition_notes, unit_photos, asking_price, acquired_at, status, reserved_until, sale_channel, sold_price_estimated, sold_at",
       )
       .eq("product_id", id)
       .order("created_at", { ascending: true }),
