@@ -704,7 +704,7 @@ export async function getOpenInquiryCount(): Promise<number> {
 }
 
 /**
- * Menu pages the owner switched off for the whole shop (0060). Empty if the
+ * Menu pages the owner switched off for the whole shop (0061). Empty if the
  * column isn't there yet, so the menu keeps working before the migration.
  */
 export async function getAdminHiddenPages(): Promise<string[]> {

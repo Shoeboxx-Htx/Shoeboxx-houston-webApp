@@ -37,7 +37,7 @@ export async function getMyProfile(): Promise<MyProfile | null> {
   };
 }
 
-/** Owner paused this staff account (0060): no admin access until resumed. */
+/** Owner paused this staff account (0061): no admin access until resumed. */
 export function isPaused(p: Pick<MyProfile, "role" | "permissions"> | null): boolean {
   return !!p && p.role === "staff" && p.permissions.paused === true;
 }
@@ -58,7 +58,7 @@ export function can(p: MyProfile | null, perm: StaffPermission): boolean {
   return false;
 }
 
-/** Seeing products is implied by selling or editing them (0060). */
+/** Seeing products is implied by selling or editing them (0061). */
 export const INVENTORY_VIEW_PERMS: StaffPermission[] = ["view_inventory", "manage_inventory", "mark_sold"];
 
 export function canAny(p: MyProfile | null, perms: readonly StaffPermission[]): boolean {

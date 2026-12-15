@@ -137,7 +137,7 @@ const pauseSchema = z.object({ id: z.string().uuid(), paused: z.boolean() });
 /**
  * Pause or resume a staff account without deleting it. Paused: the login is
  * banned (no new sessions) and the database stops treating them as staff
- * right away (0060), so even an open tab loses access on its next request.
+ * right away (0061), so even an open tab loses access on its next request.
  */
 export async function setStaffPaused(input: unknown): Promise<Result> {
   const gate = await requireOwner();
@@ -221,7 +221,7 @@ export async function setHiddenPages(input: unknown): Promise<Result> {
     return {
       ok: false,
       message: /admin_hidden_pages/.test(error.message)
-        ? "Run the latest database update (0060) first."
+        ? "Run the latest database update (0061) first."
         : error.message,
     };
   }

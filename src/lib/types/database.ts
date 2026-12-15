@@ -188,7 +188,7 @@ export type ShopSettingsRow = {
   auto_emails_enabled: boolean;
   /** 0042: min days between automatic emails to one person (7-90). */
   email_gap_days: number;
-  /** Admin menu pages the owner switched off for everyone (0060). */
+  /** Admin menu pages the owner switched off for everyone (0061). */
   admin_hidden_pages: string[];
 };
 
