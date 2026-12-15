@@ -98,6 +98,10 @@ export interface MyCustomer {
   apparelSizes: string[];
   emailOptIn: boolean;
   smsOptIn: boolean;
+  personalize: boolean;
+  alertNewInSize: boolean;
+  alertPriceDrops: boolean;
+  sendHour: number | null;
 }
 
 /** The signed-in customer's own profile row (RLS: customers_self_read). */
@@ -109,7 +113,7 @@ export async function getMyCustomer(): Promise<MyCustomer | null> {
   if (!user) return null;
   const { data } = await supabase
     .from("customers")
-    .select("id, full_name, phone, shoe_sizes, apparel_sizes, email_opt_in, sms_opt_in")
+    .select("id, full_name, phone, shoe_sizes, apparel_sizes, email_opt_in, sms_opt_in, personalize, alert_new_in_size, alert_price_drops, preferred_send_hour")
     .eq("user_id", user.id)
     .maybeSingle();
   if (!data) return null;
@@ -121,6 +125,10 @@ export async function getMyCustomer(): Promise<MyCustomer | null> {
     apparelSizes: data.apparel_sizes ?? [],
     emailOptIn: data.email_opt_in,
     smsOptIn: data.sms_opt_in,
+    personalize: data.personalize,
+    alertNewInSize: data.alert_new_in_size,
+    alertPriceDrops: data.alert_price_drops,
+    sendHour: data.preferred_send_hour,
   };
 }
 

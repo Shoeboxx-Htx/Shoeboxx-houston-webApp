@@ -295,6 +295,73 @@ export type CustomersRow = {
   sms_opt_in: boolean;
   sms_opt_in_at: string | null;
   source: CustomerSourceDb;
+  /** Personalization switches (0040). */
+  personalize: boolean;
+  alert_new_in_size: boolean;
+  alert_price_drops: boolean;
+  /** Fixed send hour 0-23 (store time); null = learned from browsing. */
+  preferred_send_hour: number | null;
+};
+
+export type PriceDropRow = {
+  id: number;
+  created_at: string;
+  unit_id: string;
+  product_id: string;
+  old_price: number;
+  new_price: number;
+};
+
+export type PersonalEmailKind = "new_in_size" | "price_drop";
+export type PersonalEmailRow = {
+  id: number;
+  created_at: string;
+  customer_id: string;
+  kind: PersonalEmailKind;
+  scheduled_for: string;
+  unit_ids: string[];
+  provider_id: string | null;
+};
+
+export type RfidTagRow = {
+  id: string;
+  created_at: string;
+  updated_at: string;
+  epc: string;
+  unit_id: string | null;
+  kind: "brand" | "ours";
+  scheme: string | null;
+  gtin: string | null;
+  serial: string | null;
+  status: "active" | "retired";
+  linked_by: string | null;
+  linked_at: string | null;
+  last_seen_at: string | null;
+  note: string | null;
+};
+
+export type RfidCountRow = {
+  id: string;
+  created_at: string;
+  started_by: string | null;
+  status: "open" | "closed";
+  zone: string | null;
+  note: string | null;
+  closed_at: string | null;
+  expected_units: number | null;
+  found_units: number | null;
+  missing_units: number | null;
+  untagged_units: number | null;
+  unexpected_tags: number | null;
+  unknown_tags: number | null;
+};
+
+export type RfidCountReadRow = {
+  count_id: string;
+  epc: string;
+  first_seen_at: string;
+  last_seen_at: string;
+  reads: number;
 };
 
 export type CustomerConsentRow = {
@@ -525,6 +592,36 @@ export type Database = {
         Update: Partial<CustomerNoteRow>;
         Relationships: [];
       };
+      price_drops: {
+        Row: PriceDropRow;
+        Insert: Omit<PriceDropRow, "id" | "created_at">;
+        Update: Partial<PriceDropRow>;
+        Relationships: [];
+      };
+      personal_emails: {
+        Row: PersonalEmailRow;
+        Insert: Partial<PersonalEmailRow> & Pick<PersonalEmailRow, "customer_id" | "kind">;
+        Update: Partial<PersonalEmailRow>;
+        Relationships: [];
+      };
+      rfid_tags: {
+        Row: RfidTagRow;
+        Insert: Partial<RfidTagRow> & Pick<RfidTagRow, "epc">;
+        Update: Partial<RfidTagRow>;
+        Relationships: [];
+      };
+      rfid_counts: {
+        Row: RfidCountRow;
+        Insert: Partial<RfidCountRow>;
+        Update: Partial<RfidCountRow>;
+        Relationships: [];
+      };
+      rfid_count_reads: {
+        Row: RfidCountReadRow;
+        Insert: Partial<RfidCountReadRow> & Pick<RfidCountReadRow, "count_id" | "epc">;
+        Update: Partial<RfidCountReadRow>;
+        Relationships: [];
+      };
       email_campaigns: {
         Row: EmailCampaignRow;
         Insert: Partial<EmailCampaignRow> & Pick<EmailCampaignRow, "subject" | "body" | "audience">;
@@ -541,6 +638,14 @@ export type Database = {
       deals_public: { Row: Omit<DealRow, "active">; Relationships: [] };
     };
     Functions: {
+      record_rfid_reads: {
+        Args: { p_count_id: string; p_epcs: string[] };
+        Returns: number;
+      };
+      next_rfid_serial: {
+        Args: Record<string, never>;
+        Returns: number;
+      };
       reserve_unit_hold: {
         Args: { p_unit_id: string; p_minutes?: number; p_offer_token_hash?: string | null };
         Returns: string | null;

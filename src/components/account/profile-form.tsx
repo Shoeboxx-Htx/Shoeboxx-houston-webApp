@@ -16,7 +16,14 @@ export interface ProfileFormValues {
   apparelSizes: string[];
   emailOptIn: boolean;
   smsOptIn: boolean;
+  personalize: boolean;
+  alertNewInSize: boolean;
+  alertPriceDrops: boolean;
+  sendHour: number | null;
 }
+
+const HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21];
+const hourLabel = (h: number) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? "AM" : "PM"}`;
 
 const field =
   "w-full rounded-md border border-input bg-background/60 px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus-visible:border-gold focus-visible:outline-none";
@@ -130,6 +137,48 @@ export function ProfileForm({ initial }: { initial: ProfileFormValues }) {
           </span>
         </label>
       </div>
+      <fieldset id="personalization" className="space-y-2 border-t border-border/60 pt-4 text-sm">
+        <legend className="mb-2 text-sm font-medium text-foreground">Personalization &amp; alerts</legend>
+        <label className="flex items-start gap-2">
+          <input type="checkbox" name="personalize" value="1" defaultChecked={initial.personalize} className="mt-1" />
+          <span className="text-foreground">
+            Sort the shop for me.{" "}
+            <span className="text-muted-foreground">
+              Your sizes and the brands you look at come first. Nothing is hidden and prices are the same for
+              everyone.
+            </span>
+          </span>
+        </label>
+        <label className="flex items-start gap-2">
+          <input type="checkbox" name="alertNewInSize" value="1" defaultChecked={initial.alertNewInSize} className="mt-1" />
+          <span className="text-foreground">
+            Weekly email: new this week in my size.{" "}
+            <span className="text-muted-foreground">Only when there&rsquo;s something new. Needs email updates on.</span>
+          </span>
+        </label>
+        <label className="flex items-start gap-2">
+          <input type="checkbox" name="alertPriceDrops" value="1" defaultChecked={initial.alertPriceDrops} className="mt-1" />
+          <span className="text-foreground">
+            Markdown alerts on pairs I looked at, in my size.{" "}
+            <span className="text-muted-foreground">Store-wide markdowns, same price for everyone.</span>
+          </span>
+        </label>
+        <label className="flex flex-wrap items-center gap-2 pt-1">
+          <span className="text-muted-foreground">Send my emails</span>
+          <select
+            name="sendHour"
+            defaultValue={initial.sendHour == null ? "" : String(initial.sendHour)}
+            className="rounded-md border border-input bg-background px-2 py-1.5 text-sm text-foreground"
+          >
+            <option value="">when I&rsquo;m usually online</option>
+            {HOURS.map((h) => (
+              <option key={h} value={h}>
+                around {hourLabel(h)} (Houston time)
+              </option>
+            ))}
+          </select>
+        </label>
+      </fieldset>
       <Save />
     </form>
   );

@@ -11,6 +11,8 @@ import { Search } from "lucide-react";
 import { TrackOnMount } from "@/components/customers/track-on-mount";
 import { HuntJoinForm } from "@/components/hunt/hunt-join";
 import { SNEAKER_SIZE_RUN } from "@/lib/sizes";
+import { getShopperContext } from "@/lib/personalize/context";
+import { canPersonalize } from "@/lib/personalize/rank";
 
 export async function generateMetadata({
   searchParams,
@@ -38,7 +40,9 @@ export default async function ShopPage({
   searchParams: Promise<RawSearchParams>;
 }) {
   const filters = parseShopParams(await searchParams);
-  const { products, facets } = await getShop(filters);
+  const ctx = await getShopperContext();
+  const { products, facets, sort } = await getShop(filters, ctx);
+  const forYou = canPersonalize(ctx);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
@@ -53,7 +57,7 @@ export default async function ShopPage({
             return (
               <Link
                 key={tab.label}
-                href={`/shop${buildShopQuery({ category: tab.category, sort: "newest" })}`}
+                href={`/shop${buildShopQuery({ category: tab.category })}`}
                 className={cn(
                   "rounded-full border px-4 py-1.5 font-display text-xs uppercase tracking-widest transition-colors",
                   active
@@ -98,7 +102,16 @@ export default async function ShopPage({
       </header>
 
       <div className="mb-6 border-y border-border/60 py-3">
-        <ShopToolbar filters={filters} facets={facets} count={products.length} />
+        <ShopToolbar filters={filters} facets={facets} count={products.length} sort={sort} forYou={forYou} />
+        {sort === "for-you" && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            Sorted for you: your sizes and the brands you look at come first. Everything is still here, and
+            prices are the same for everyone.{" "}
+            <Link href="/account#personalization" className="underline underline-offset-2 hover:text-foreground">
+              Change this
+            </Link>
+          </p>
+        )}
       </div>
 
       <div className="flex gap-8">

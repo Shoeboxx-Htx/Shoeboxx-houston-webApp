@@ -16,6 +16,11 @@ const schema = z.object({
   apparelSizes: z.array(z.string().trim().max(12)).max(12),
   emailOptIn: z.boolean(),
   smsOptIn: z.boolean(),
+  personalize: z.boolean(),
+  alertNewInSize: z.boolean(),
+  alertPriceDrops: z.boolean(),
+  /** "" = learn from when I browse. */
+  sendHour: z.union([z.literal(""), z.coerce.number().int().min(8).max(21)]),
 });
 
 /**
@@ -34,6 +39,10 @@ export async function updateMyProfileAction(
     apparelSizes: formData.getAll("apparelSizes").map(String),
     emailOptIn: formData.get("emailOptIn") === "1",
     smsOptIn: formData.get("smsOptIn") === "1",
+    personalize: formData.get("personalize") === "1",
+    alertNewInSize: formData.get("alertNewInSize") === "1",
+    alertPriceDrops: formData.get("alertPriceDrops") === "1",
+    sendHour: String(formData.get("sendHour") ?? ""),
   });
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? "Check your details." };
 
@@ -54,6 +63,10 @@ export async function updateMyProfileAction(
       apparel_sizes: cleanSizeList(parsed.data.apparelSizes),
       email_opt_in: parsed.data.emailOptIn,
       sms_opt_in: parsed.data.smsOptIn,
+      personalize: parsed.data.personalize,
+      alert_new_in_size: parsed.data.alertNewInSize,
+      alert_price_drops: parsed.data.alertPriceDrops,
+      preferred_send_hour: parsed.data.sendHour === "" ? null : parsed.data.sendHour,
     })
     .eq("id", shopper.customerId);
   if (error) {

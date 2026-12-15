@@ -4,7 +4,7 @@ import { getResendEnv } from "@/lib/env";
 import { BRAND, STORE, storeAddressLine } from "@/lib/constants";
 import { unsubscribeOneClickUrl, unsubscribePageUrl } from "@/lib/email/unsubscribe";
 
-function tryGetResend(): { resend: Resend; from: string } | null {
+export function tryGetResend(): { resend: Resend; from: string } | null {
   try {
     const { RESEND_API_KEY, RESEND_FROM_EMAIL } = getResendEnv();
     return { resend: new Resend(RESEND_API_KEY), from: RESEND_FROM_EMAIL };
@@ -13,7 +13,7 @@ function tryGetResend(): { resend: Resend; from: string } | null {
   }
 }
 
-function usd(n: number) {
+export function usd(n: number) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n);
 }
 
@@ -74,7 +74,7 @@ export async function sendBackInStock(params: {
   }
 }
 
-function escapeHtml(s: string): string {
+export function escapeHtml(s: string): string {
   return s
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -142,7 +142,7 @@ export async function sendCampaign(params: {
   return { sent, failed };
 }
 
-function shell(inner: string, footerExtra = "") {
+export function shell(inner: string, footerExtra = "") {
   return `<!doctype html><html><body style="margin:0;background:#0a0a0a;color:#f5f3ef;font-family:Arial,Helvetica,sans-serif;">
   <div style="max-width:520px;margin:0 auto;padding:32px 24px;">
     <div style="font-size:26px;font-weight:800;letter-spacing:1px;text-transform:uppercase;">

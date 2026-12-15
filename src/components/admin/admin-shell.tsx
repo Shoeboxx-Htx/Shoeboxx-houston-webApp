@@ -20,6 +20,8 @@ import {
   MoreHorizontal,
   Contact,
   Layers,
+  UserSearch,
+  RadioTower,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Wordmark } from "@/components/brand/wordmark";
@@ -32,6 +34,8 @@ interface NavDef {
   icon: typeof LayoutGrid;
   exact?: boolean;
   perm?: StaffPermission;
+  /** Visible with any of these. */
+  anyPerm?: StaffPermission[];
   ownerOnly?: boolean;
 }
 
@@ -45,6 +49,8 @@ const NAV: NavDef[] = [
   { label: "Email", href: "/admin/email", icon: Mail, perm: "manage_email" },
   { label: "Analytics", href: "/admin/analytics", icon: BarChart3, perm: "view_financials" },
   { label: "Hunt List", href: "/admin/waitlist", icon: ClipboardList, perm: "manage_orders" },
+  { label: "Register", href: "/admin/register", icon: UserSearch, anyPerm: ["mark_sold", "manage_customers"] },
+  { label: "RFID", href: "/admin/rfid", icon: RadioTower },
   { label: "Customers", href: "/admin/customers", icon: Contact, perm: "manage_customers" },
   { label: "Swipes", href: "/admin/swipes", icon: Layers, perm: "manage_customers" },
   { label: "Import", href: "/admin/import", icon: Upload, perm: "manage_inventory" },
@@ -74,6 +80,7 @@ export function AdminShell({
 
   const canSee = (n: NavDef) => {
     if (n.ownerOnly) return role === "owner";
+    if (n.anyPerm) return role === "owner" || n.anyPerm.some((p) => permissions[p] === true);
     if (!n.perm) return true;
     return role === "owner" || permissions[n.perm] === true;
   };

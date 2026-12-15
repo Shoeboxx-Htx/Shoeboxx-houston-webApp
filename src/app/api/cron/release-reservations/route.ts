@@ -3,13 +3,14 @@ import { revalidateTag } from "next/cache";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { CATALOG_TAG } from "@/lib/queries/products";
 import { runHuntMaintenance } from "@/lib/hunt/matching";
+import { runPersonalEmails } from "@/lib/personalize/run";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
  * Daily job: releases expired reservations, runs Hunt List expiry/renewals,
- * and prunes old anonymous browsing.
+ * schedules personal emails, and prunes old anonymous browsing.
  * Releasing: a backstop that returns any expired reservations to available.
  * The Stripe checkout.session.expired webhook handles this promptly in the
  * normal flow; this catches anything the webhook missed (Vercel Hobby cron is
@@ -38,7 +39,18 @@ export async function GET(req: NextRequest) {
     await admin.from("customer_events").delete().is("customer_id", null).lt("created_at", cutoff);
     await admin.from("swipes").delete().is("customer_id", null).lt("created_at", cutoff);
 
-    return NextResponse.json({ released: data ?? 0, hunt });
+    // Personal emails (new in your size, markdown alerts), scheduled for the
+    // hour each customer is usually online. Isolated so a failure here
+    // doesn't fail the reservation cleanup.
+    let personal: unknown = null;
+    try {
+      personal = await runPersonalEmails();
+    } catch (err) {
+      console.error("[cron] personal emails failed:", err);
+      personal = { error: "failed" };
+    }
+
+    return NextResponse.json({ released: data ?? 0, hunt, personal });
   } catch (err) {
     console.error("[cron] release-reservations failed:", err);
     return NextResponse.json({ error: "Failed" }, { status: 500 });
