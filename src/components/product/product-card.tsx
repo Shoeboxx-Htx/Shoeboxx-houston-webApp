@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { ProductImage } from "@/components/product/product-image";
-import { ConditionBadgeRow } from "@/components/product/condition-badge";
-import { ScarcityTag } from "@/components/product/scarcity-tag";
 import { Price } from "@/components/product/price";
+import { isUsedGrade } from "@/lib/constants";
 import {
   type ProductWithUnits,
   availableGrades,
@@ -11,9 +10,17 @@ import {
   fromPrice,
   hasMultiplePrices,
   isOneOfOne,
+  productName,
   productTitle,
 } from "@/lib/domain/product";
 
+const JUST_IN_DAYS = 7;
+
+/**
+ * Product tile: the photo does the work. Below it, one quiet status line
+ * (1 of 1 / Just in), the name, the colorway, condition and size count, then
+ * the price. No borders, no badges on the photo.
+ */
 export function ProductCard({
   product,
   priority = false,
@@ -25,76 +32,60 @@ export function ProductCard({
 }) {
   const price = fromPrice(product);
   const sizes = availableSizes(product);
-  const grades = availableGrades(product);
-  const title = product.colorway ?? product.model;
+  const status = statusLine(product);
+  const name = productName(product);
 
   return (
     <Link
       href={`/product/${product.slug}`}
       className={cn(
-        "group relative flex flex-col rounded-xl border border-border/60 bg-card/40 p-2 transition-colors duration-300 hover:border-gold/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold",
+        "group flex flex-col focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold",
         className,
       )}
     >
-      <div className="relative overflow-hidden rounded-lg">
+      <div className="overflow-hidden rounded-md">
         <ProductImage
           path={product.hero_images?.[0]}
           alt={productTitle(product)}
           brand={product.brand}
           label={product.model}
           priority={priority}
-          className="transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+          className="transition-transform duration-500 ease-out group-hover:scale-[1.03]"
         />
-        <div className="pointer-events-none absolute inset-0 rounded-lg opacity-0 shadow-[0_20px_40px_-12px_rgba(0,0,0,0.7)] transition-opacity duration-500 group-hover:opacity-100" />
-        {isOneOfOne(product) && (
-          <ScarcityTag className="absolute left-2 top-2" />
-        )}
-        {product.featured && (
-          <span className="absolute right-2 top-2 rounded-full bg-metallic px-2 py-0.5 font-display text-[10px] uppercase tracking-widest text-black">
-            Heat
-          </span>
-        )}
       </div>
 
-      <div className="flex flex-1 flex-col gap-2 px-1 pb-1 pt-3">
-        <div className="min-w-0">
-          <p className="truncate font-display text-xs uppercase tracking-[0.15em] text-muted-foreground">
-            {product.brand}
-          </p>
-          <h3 className="mt-0.5 line-clamp-2 text-sm font-medium leading-snug text-foreground">
-            {title}
-          </h3>
-        </div>
-
-        <ConditionBadgeRow grades={grades} />
-
-        <div className="mt-auto flex flex-wrap items-end justify-between gap-x-2 gap-y-1.5 pt-1">
-          {price != null && (
-            <Price amount={price} from={hasMultiplePrices(product)} metallic size="md" />
-          )}
-          <SizeAvailability sizes={sizes} />
-        </div>
+      <div className="flex flex-1 flex-col pt-3">
+        {status && <p className="text-[13px] font-medium text-gold">{status}</p>}
+        <h3 className="line-clamp-2 text-[15px] font-medium leading-snug text-foreground">{name}</h3>
+        {product.colorway && (
+          <p className="line-clamp-1 text-[15px] leading-snug text-muted-foreground">{product.colorway}</p>
+        )}
+        <p className="text-[15px] leading-snug text-muted-foreground">
+          {conditionLabel(product)}
+          {sizes.length > 1 && ` · ${sizes.length} sizes`}
+          {sizes.length === 1 && product.category !== "accessories" && ` · Size ${sizes[0].replace(/^M\s/, "")}`}
+        </p>
+        {price != null && (
+          <div className="mt-2">
+            <Price amount={price} from={hasMultiplePrices(product)} size="md" />
+          </div>
+        )}
       </div>
     </Link>
   );
 }
 
-function SizeAvailability({ sizes }: { sizes: string[] }) {
-  if (sizes.length === 0) return null;
-  const shown = sizes.slice(0, 3);
-  const extra = sizes.length - shown.length;
-  return (
-    <div className="flex items-center gap-1 text-[11px] tabular-nums text-muted-foreground">
-      <span className="sr-only">Available sizes:</span>
-      {shown.map((s) => (
-        <span
-          key={s}
-          className="rounded border border-border/70 px-1 py-px leading-none"
-        >
-          {s.replace(/^M\s/, "")}
-        </span>
-      ))}
-      {extra > 0 && <span className="text-muted-foreground/70">+{extra}</span>}
-    </div>
-  );
+function statusLine(p: ProductWithUnits): string | null {
+  if (isOneOfOne(p)) return "1 of 1";
+  if (Date.now() - +new Date(p.created_at) < JUST_IN_DAYS * 86_400_000) return "Just in";
+  if (p.featured) return "Staff pick";
+  return null;
+}
+
+function conditionLabel(p: ProductWithUnits): string {
+  const grades = availableGrades(p);
+  const used = grades.filter(isUsedGrade);
+  if (!used.length) return "New";
+  if (used.length === grades.length) return used.length === 1 ? `Used · ${used[0]}` : "Used";
+  return "New & used";
 }

@@ -16,23 +16,20 @@ export default async function DropsPage() {
   const releases = await getOpenReleases();
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-      <header className="mb-8 max-w-2xl">
-        <p className="font-display text-xs uppercase tracking-[0.3em] text-gold">
-          Pre-order
-        </p>
-        <h1 className="mt-3 font-display text-4xl uppercase leading-none text-foreground sm:text-5xl">
+    <div className="mx-auto max-w-[1440px] px-4 pb-12 pt-6 sm:px-6 lg:px-10">
+      <header className="mb-6 max-w-2xl">
+        <h1 className="text-2xl font-medium tracking-tight text-foreground sm:text-[1.75rem]">
           Upcoming drops
         </h1>
-        <p className="mt-4 text-muted-foreground">
+        <p className="mt-2 text-[15px] text-muted-foreground">
           Lock in your size before it releases. Pay in full now, we secure the
           pair, and you pick it up in store on drop day.
         </p>
       </header>
 
       {releases.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border py-24 text-center">
-          <p className="font-display text-2xl uppercase text-foreground">No drops right now</p>
+        <div className="py-24 text-center">
+          <p className="text-2xl font-medium text-foreground">No drops right now</p>
           <p className="mt-2 text-sm text-muted-foreground">
             Check back soon — or get on the list from the home page for drop alerts.
           </p>
@@ -43,7 +40,7 @@ export default async function DropsPage() {
             <StaggerItem key={r.id}>
               <Link
                 href={`/drops/${r.slug}`}
-                className="group flex flex-col overflow-hidden rounded-xl border border-border/60 bg-card/40 transition-colors hover:border-gold/30"
+                className="group flex flex-col overflow-hidden"
               >
                 <div className="relative overflow-hidden">
                   <ProductImage

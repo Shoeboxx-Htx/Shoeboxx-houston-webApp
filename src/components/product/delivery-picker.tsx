@@ -80,15 +80,13 @@ export function DeliveryPicker({
 
   return (
     <div id="delivery" className="mt-7 scroll-mt-24">
-      <h2 className="mb-3 font-display text-sm uppercase tracking-widest text-foreground">
-        Get it — Pickup or Ship
-      </h2>
+      <h2 className="mb-3 text-base font-medium text-foreground">Pickup or ship</h2>
       <div className="grid gap-2">
         <button
           type="button"
           onClick={() => onChange({ method: "pickup" })}
           className={cn(
-            "flex items-start gap-3 rounded-lg border px-4 py-3 text-left transition-colors",
+            "flex items-start gap-3 rounded-md border px-4 py-3 text-left transition-colors",
             !shipping ? "border-gold bg-gold/10" : "border-border hover:border-foreground/40",
           )}
           aria-pressed={!shipping}
@@ -97,7 +95,7 @@ export function DeliveryPicker({
           <span className="min-w-0 flex-1">
             <span className="flex flex-wrap items-center gap-2">
               <span className="font-medium text-foreground">Pick up in store</span>
-              <span className="rounded-full bg-gold px-2 py-0.5 font-display text-[10px] uppercase tracking-widest text-black">
+              <span className="rounded-full bg-gold px-2 py-0.5 text-[11px] font-semibold text-black">
                 Fastest
               </span>
               <span className="text-sm text-muted-foreground">Free</span>
@@ -118,7 +116,7 @@ export function DeliveryPicker({
             !shipping && onChange({ method: "ship", to: quotes ? form : null, quote: quotes?.[0] ?? null })
           }
           className={cn(
-            "flex items-start gap-3 rounded-lg border px-4 py-3 text-left transition-colors",
+            "flex items-start gap-3 rounded-md border px-4 py-3 text-left transition-colors",
             shipping ? "border-gold bg-gold/10" : "border-border hover:border-foreground/40",
           )}
           aria-pressed={shipping}

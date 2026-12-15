@@ -115,6 +115,16 @@ export function retailDelta(
   };
 }
 
+/**
+ * Brand + model without saying the brand twice ("Jordan" + "Air Jordan 1"
+ * reads "Air Jordan 1"; "Nike" + "Dunk Low" reads "Nike Dunk Low").
+ */
+export function productName(p: Pick<ProductPublicRow, "brand" | "model">): string {
+  const brandWords = p.brand.toLowerCase().split(/\s+x\s+|\s+/).filter(Boolean);
+  const model = p.model.toLowerCase();
+  return brandWords.some((w) => w.length > 2 && model.includes(w)) ? p.model : `${p.brand} ${p.model}`;
+}
+
 export function productTitle(p: ProductPublicRow): string {
   return p.colorway ? `${p.brand} ${p.model} "${p.colorway}"` : `${p.brand} ${p.model}`;
 }

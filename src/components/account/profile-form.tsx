@@ -142,10 +142,10 @@ export function ProfileForm({ initial }: { initial: ProfileFormValues }) {
         <label className="flex items-start gap-2">
           <input type="checkbox" name="personalize" value="1" defaultChecked={initial.personalize} className="mt-1" />
           <span className="text-foreground">
-            Sort the shop for me.{" "}
+            Use my sizes in the shop.{" "}
             <span className="text-muted-foreground">
-              Your sizes and the brands you look at come first. Nothing is hidden and prices are the same for
-              everyone.
+              Adds a &ldquo;My size&rdquo; shortcut and a &ldquo;New in your size&rdquo; row, using only the
+              sizes you saved. Prices are the same for everyone.
             </span>
           </span>
         </label>

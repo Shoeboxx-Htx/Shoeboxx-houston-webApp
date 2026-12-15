@@ -61,7 +61,7 @@ export function TasteProfileCard({ deep }: { deep: DeepTaste | null }) {
       <section className="rounded-xl border border-border bg-card p-4">
         <h2 className="font-medium text-foreground">Taste profile</h2>
         <p className="text-sm text-muted-foreground">
-          No swipes, views or purchases yet. Send them to the Back Room (/back-room) to build one fast.
+          No swipes, views or purchases yet. Send them to Discover (/discover) to build one fast.
         </p>
       </section>
     );
