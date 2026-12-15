@@ -141,8 +141,8 @@ describe("what the shopper sees", () => {
   it("leads with the real reason, not the brand, and keeps it short", () => {
     const ins = shopperInsights(model, obs);
     expect(ins.length).toBeGreaterThan(0);
-    expect(ins.length).toBeLessThanOrEqual(3);
-    expect(ins[0].title).toBe("It's not really about Jordan");
+    expect(ins.length).toBeLessThanOrEqual(2);
+    expect(ins[0].title).toBe("Maybe it's not just the Jordan logo");
     expect(ins[0].body).toContain("suede");
     // Nothing that reads like a price ceiling or a pass count.
     for (const i of ins) expect(`${i.title} ${i.body}`).not.toMatch(/\$|passed|pass on/i);
@@ -204,5 +204,22 @@ describe("taste-ordered deck", () => {
     const deck = buildDeck({ styles, kinds: ["shoes"], sizes: { shoe: ["10"], apparel: [] }, seen: new Set(), rand: seeded(3), size: 40, score: (s) => (good.has(s.id) ? 1 : 0) });
     const firstTen = deck.slice(0, 10).filter((c) => good.has(c.productId)).length;
     expect(firstTen).toBeGreaterThanOrEqual(7);
+  });
+});
+
+describe("shopper copy never states a conclusion", () => {
+  it("hedges every insight", () => {
+    const products = new Map<string, TasteProduct>();
+    const swipes: { product_id: string; action: "pass" | "like"; shown_price: number; condition: "new"; dwell_ms: number; created_at: string }[] = [];
+    for (let i = 0; i < 24; i++) {
+      const suede = i % 2 === 0;
+      const id = `h${i}`;
+      products.set(id, product(id, ["Nike", "adidas", "Vans", "Asics"][i % 4], ["Dunk Low", "Samba", "Old Skool", "Gel-Lyte III"][i % 4], suede ? "Brown Suede" : "Volt Mesh"));
+      swipes.push({ product_id: id, action: suede ? "like" : "pass", shown_price: 150, condition: "new", dwell_ms: 1500, created_at: new Date(2026, 0, 2, 0, i).toISOString() });
+    }
+    const obs = buildObservations({ products, swipes });
+    const ins = shopperInsights(fitTaste(obs), obs);
+    expect(ins.length).toBeGreaterThan(0);
+    for (const i of ins) expect(i.title).toMatch(/seem|might|maybe|keeps coming up/i);
   });
 });

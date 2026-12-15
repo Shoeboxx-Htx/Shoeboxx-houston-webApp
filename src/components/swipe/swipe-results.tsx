@@ -4,11 +4,27 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { BellRing, Heart, Share2, Sparkles, Store } from "lucide-react";
 import { getResultsAction, type ResultItem, type SwipeResults as Results, type TastePick } from "@/lib/actions/swipe";
+import type { SwipeKind } from "@/lib/swipe/deck-rules";
 import { ProductImage } from "@/components/product/product-image";
 
 const usd = (n: number) => `$${n.toLocaleString()}`;
 
-export function SwipeResults({ onKeepSwiping, onChangeSizes }: { onKeepSwiping: () => void; onChangeSizes: () => void }) {
+const KIND_WORD: Record<SwipeKind, string> = { shoes: "shoes", clothing: "clothing" };
+
+export function SwipeResults({
+  exhausted,
+  current,
+  onKeepSwiping,
+  onSwitch,
+  onChangeSizes,
+}: {
+  /** Nothing left to show under their current picks. */
+  exhausted: boolean;
+  current: SwipeKind[];
+  onKeepSwiping: () => void;
+  onSwitch: (kind: SwipeKind) => void;
+  onChangeSizes: () => void;
+}) {
   const [data, setData] = useState<Results | null>(null);
 
   useEffect(() => {
@@ -30,31 +46,51 @@ export function SwipeResults({ onKeepSwiping, onChangeSizes }: { onKeepSwiping: 
   return (
     <div className="mx-auto w-full max-w-xl space-y-10">
       <header className="text-center">
-        <p className="font-display text-xs uppercase tracking-[0.3em] text-gold">Your results</p>
-        <p className="mt-2 text-sm text-muted-foreground">{data.swiped} swiped so far</p>
-        <div className="mt-4 flex flex-wrap justify-center gap-2">
-          <button
-            type="button"
-            onClick={onKeepSwiping}
-            className="rounded-md border border-gold/40 px-4 py-2 text-sm text-gold"
-          >
-            Keep swiping
-          </button>
-          <button type="button" onClick={onChangeSizes} className="rounded-md border border-border px-4 py-2 text-sm text-foreground">
-            Change what I swipe
-          </button>
-        </div>
+        <p className="font-display text-xs uppercase tracking-[0.3em] text-gold">Your picks</p>
+        <p className="mt-2 text-sm text-muted-foreground">{data.swiped} looked at so far</p>
+        {exhausted ? (
+          <div className="mx-auto mt-4 max-w-sm space-y-3 rounded-xl border border-border p-4">
+            <p className="text-sm text-foreground">
+              That&rsquo;s everything in {current.map((k) => KIND_WORD[k]).join(" and ")} in your size for now. New pairs
+              come in all the time.
+            </p>
+            <div className="flex flex-wrap justify-center gap-2">
+              {(current.length === 1 ? [current[0] === "shoes" ? ("clothing" as const) : ("shoes" as const)] : []).map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => onSwitch(k)}
+                    className="rounded-md border border-gold/40 px-4 py-2 text-sm text-gold"
+                  >
+                    Look at {KIND_WORD[k]} instead
+                  </button>
+                ))}
+              <Link href="/shop" className="rounded-md border border-border px-4 py-2 text-sm text-foreground">
+                Shop everything
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <button
+              type="button"
+              onClick={onKeepSwiping}
+              className="rounded-md border border-gold/40 px-4 py-2 text-sm text-gold"
+            >
+              Keep going
+            </button>
+            <button type="button" onClick={onChangeSizes} className="rounded-md border border-border px-4 py-2 text-sm text-foreground">
+              Change sizes or category
+            </button>
+          </div>
+        )}
       </header>
 
-      <TasteSection data={data} />
-
-      {data.picks.length > 0 && <PicksSection picks={data.picks} />}
-
       <section className="space-y-3">
-        <SectionTitle icon={<Store className="size-4" />} title="At the store in your size" />
+        <SectionTitle icon={<Store className="size-4" />} title="Here now, in your size" />
         {inStock.length ? (
           <>
-            <p className="text-sm text-muted-foreground">Things you said yes to that we have right now.</p>
+            <p className="text-sm text-muted-foreground">You said you&rsquo;d buy these, and they&rsquo;re here now.</p>
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               {inStock.map((u) => (
                 <li key={u.unitId}>
@@ -75,11 +111,15 @@ export function SwipeResults({ onKeepSwiping, onChangeSizes }: { onKeepSwiping: 
           </>
         ) : (
           <p className="text-sm text-muted-foreground">
-            Nothing you liked is in the store in your sizes right now. Tap Notify me on anything you want and we&rsquo;ll
-            email you first when it comes in.
+            Nothing you picked is here in your size right now. Tap &ldquo;Tell me when it&rsquo;s in my size&rdquo; on a
+            pair and we&rsquo;ll email you first.
           </p>
         )}
       </section>
+
+      {data.picks.length > 0 && <PicksSection picks={data.picks} />}
+
+      <TasteSection data={data} />
 
       {notify.length > 0 && (
         <section className="space-y-3">
@@ -142,17 +182,15 @@ function ItemList({ items }: { items: ResultItem[] }) {
 
 function TasteSection({ data }: { data: Results }) {
   const { identity, insights } = data;
-  const imageUrl = `/api/taste-card?${new URLSearchParams({
-    t: identity.title,
-    b: identity.traits.join(","),
-  }).toString()}`;
+  if (!insights.length && !identity.traits.length) return null;
+  const imageUrl = `/api/taste-card?${new URLSearchParams({ t: "", b: identity.traits.join(",") }).toString()}`;
 
   const share = async () => {
     try {
       const blob = await (await fetch(imageUrl)).blob();
       const file = new File([blob], "my-shoeboxx-taste.png", { type: "image/png" });
       if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], title: "My taste", text: "My Shoeboxx taste" });
+        await navigator.share({ files: [file], title: "My taste", text: "My Shoeboxx taste, so far" });
         return;
       }
     } catch {
@@ -162,40 +200,34 @@ function TasteSection({ data }: { data: Results }) {
   };
 
   return (
-    <section className="space-y-4 rounded-2xl border border-gold/30 bg-card/40 p-5">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Your taste</p>
-          <h2 className="font-display text-3xl uppercase leading-tight text-foreground">{identity.title}</h2>
-          {identity.traits.length > 0 && (
-            <p className="mt-1 text-sm text-muted-foreground">{identity.traits.join(" · ")}</p>
-          )}
-        </div>
-        {insights.length > 0 && (
-          <button
-            type="button"
-            onClick={share}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-gold/40 px-3 py-1.5 text-xs text-gold"
-          >
+    <section className="space-y-3 rounded-2xl border border-border/60 bg-card/40 p-4">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-sm font-semibold text-foreground">So far, you seem to like</h2>
+        {identity.traits.length > 0 && (
+          <button type="button" onClick={share} className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground hover:text-gold">
             <Share2 className="size-3.5" /> Share
           </button>
         )}
       </div>
-
-      {insights.length > 0 ? (
-        <ul className="space-y-3">
+      {identity.traits.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {identity.traits.map((t) => (
+            <span key={t} className="rounded-full border border-gold/40 px-2.5 py-1 text-xs text-gold">
+              {t}
+            </span>
+          ))}
+        </div>
+      )}
+      {insights.length > 0 && (
+        <ul className="space-y-2">
           {insights.map((i) => (
-            <li key={i.key}>
-              <p className="text-sm font-semibold text-foreground">{i.title}</p>
-              <p className="text-sm text-muted-foreground">{i.body}</p>
+            <li key={i.key} className="text-sm">
+              <span className="text-foreground">{i.title}.</span> <span className="text-muted-foreground">{i.body}</span>
             </li>
           ))}
         </ul>
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          Swipe a few more and we&rsquo;ll tell you something about your taste you didn&rsquo;t know.
-        </p>
       )}
+      <p className="text-[11px] text-muted-foreground">Just a guess from what you&rsquo;ve looked at. It gets sharper the more you look.</p>
     </section>
   );
 }
@@ -203,8 +235,8 @@ function TasteSection({ data }: { data: Results }) {
 function PicksSection({ picks }: { picks: TastePick[] }) {
   return (
     <section className="space-y-3">
-      <SectionTitle icon={<Sparkles className="size-4" />} title="Picked for your taste" />
-      <p className="text-sm text-muted-foreground">In your size and at the store now.</p>
+      <SectionTitle icon={<Sparkles className="size-4" />} title="You might also like" />
+      <p className="text-sm text-muted-foreground">In your size, here now.</p>
       <ul className="grid grid-cols-2 gap-3">
         {picks.map((u) => (
           <li key={u.unitId}>

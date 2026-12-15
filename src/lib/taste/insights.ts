@@ -27,57 +27,39 @@ function strongPositives(model: TasteModel): FeatureEffect[] {
   return model.effects.filter((e) => e.coef > 0.25 && e.yes >= MIN_YES && e.lift >= 1.15);
 }
 
-const oftener = (lift: number) => (lift >= 1.95 ? `${Math.round(lift)}× more often` : "more often");
 
 function insightFor(e: FeatureEffect): ShopperInsight | null {
   const p = phrase(e.feature);
+  const brands = e.yesBrands >= 2 ? `, from ${e.yesBrands} different brands` : "";
   switch (e.group) {
     case "materials":
-      return {
-        key: e.feature,
-        title: `You're a ${p} person`,
-        body:
-          e.yesBrands >= 2
-            ? `${capitalize(p)} keeps winning you over, from ${e.yesBrands} different brands. Most people never notice what texture they go for.`
-            : `${e.yes} of the ${e.seen} ${p} pairs you saw got a yes. Most people never notice what texture they go for.`,
-      };
+      return { key: e.feature, title: `You seem to go for ${p}`, body: `It came up in ${e.yes} of your picks${brands}.` };
     case "colors":
       return {
         key: e.feature,
-        title: e.yesBrands >= 3 ? "It's the colors, not the logo" : `Your colors: ${p}`,
-        body:
-          e.yesBrands >= 3
-            ? `You picked ${p} from ${e.yesBrands} different brands. That's your eye, not a brand habit.`
-            : `You go for ${p} ${oftener(e.lift)} than anything else.`,
+        title: `${capitalize(p)} seem to catch your eye`,
+        body: e.yesBrands >= 2 ? `They showed up in your picks${brands}.` : `They came up in ${e.yes} of your picks.`,
       };
     case "story":
       if (e.dim === "collab") {
-        return { key: e.feature, title: `${e.value} has your attention`, body: `You stopped for ${e.value} every time it came up. You know the story behind the pair.` };
+        return { key: e.feature, title: `${e.value} might be on your radar`, body: `You picked it ${e.yes === e.seen ? "each time" : `${e.yes} times`} it came up.` };
       }
-      return {
-        key: e.feature,
-        title: "You buy the story",
-        body: `${capitalize(p)} got your yes ${oftener(e.lift)} than everything else. You care where a pair comes from.`,
-      };
+      return { key: e.feature, title: `You might be into ${p}`, body: `They got more of your picks than the rest.` };
     case "era":
-      return {
-        key: e.feature,
-        title: `You've got an eye for ${e.value} design`,
-        body: `Shapes first drawn in the ${e.value} keep pulling you in, whatever the brand or color.`,
-      };
+      return { key: e.feature, title: `${capitalize(e.value)} designs seem to stand out to you`, body: `Whatever the brand or color.` };
     case "shape":
       if (e.dim === "silhouette") {
-        return { key: e.feature, title: "You know your shape", body: `The ${e.value} keeps getting your yes, whatever the colorway.` };
+        return { key: e.feature, title: `The ${e.value} keeps coming up`, body: `In ${e.yes} of your picks, across different colorways.` };
       }
-      return { key: e.feature, title: `${capitalize(p)} are your thing`, body: `You go for ${p} ${oftener(e.lift)} than other shapes.` };
+      return { key: e.feature, title: `You seem to lean toward ${p}`, body: `They got more of your picks than other shapes.` };
     case "hype":
       if (e.value === "near retail") {
-        return { key: e.feature, title: "You don't chase hype", body: "You pick the great pairs most people scroll past. That's how the good ones end up in your closet." };
+        return { key: e.feature, title: "You might have an eye for sleepers", body: "A lot of your picks are pairs most people scroll past." };
       }
-      return { key: e.feature, title: "You've got grail taste", body: "The pairs you stop for are the ones everyone else is hunting." };
+      return { key: e.feature, title: "You seem to stop for the big ones", body: "Your picks lean toward the pairs everyone's hunting." };
     case "condition":
       if (e.value === "used") {
-        return { key: e.feature, title: "You know a smart buy", body: "A clean used pair at the right price wins you over. Some of the best stuff here is pre-owned." };
+        return { key: e.feature, title: "A clean used pair seems fine by you", body: "Some of the best stuff here is pre-owned." };
       }
       return null;
     default:
@@ -88,7 +70,7 @@ function insightFor(e: FeatureEffect): ShopperInsight | null {
 /** Order of preference: the less obvious, the better. */
 const GROUP_RANK: Record<string, number> = { story: 0, materials: 1, colors: 2, era: 3, shape: 4, hype: 5, condition: 6 };
 
-export function shopperInsights(model: TasteModel, obs: TasteObservation[], limit = 3): ShopperInsight[] {
+export function shopperInsights(model: TasteModel, obs: TasteObservation[], limit = 2): ShopperInsight[] {
   if (model.confidence === "none") return [];
   const out: ShopperInsight[] = [];
 
@@ -101,8 +83,8 @@ export function shopperInsights(model: TasteModel, obs: TasteObservation[], limi
       .join(" and ");
     out.push({
       key: `standin:${check.brand}`,
-      title: `It's not really about ${check.brand}`,
-      body: `Your ${check.brand} picks had ${why} in common, and you went for the same thing from other brands too. That's what you actually go for.`,
+      title: `Maybe it's not just the ${check.brand} logo`,
+      body: `Your ${check.brand} picks had ${why} in common, and so did picks from other brands.`,
     });
   }
 
@@ -127,8 +109,8 @@ export function shopperInsights(model: TasteModel, obs: TasteObservation[], limi
     if (w > 0.4) {
       out.push({
         key: `loyal:${check.brand}`,
-        title: `${check.brand}, for real`,
-        body: `Even when the colors and shapes change, ${check.brand} still wins you over. That's real loyalty.`,
+        title: `${check.brand} seems to win you over`,
+        body: `Even when the colors and shapes change.`,
       });
     }
   }

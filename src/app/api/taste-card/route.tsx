@@ -37,7 +37,7 @@ export function GET(req: NextRequest) {
       >
         <div style={{ display: "flex", flexDirection: "column" }}>
           <div style={{ fontSize: 44, letterSpacing: 10, color: "#c9a24b", textTransform: "uppercase" }}>My taste</div>
-          <div style={{ fontSize: 30, color: "#9a9a9a", marginTop: 12 }}>according to the Shoeboxx swipe deck</div>
+          <div style={{ fontSize: 30, color: "#9a9a9a", marginTop: 12 }}>so far, from the Shoeboxx Back Room</div>
         </div>
 
         <div style={{ display: "flex", flexDirection: "column" }}>
@@ -63,7 +63,7 @@ export function GET(req: NextRequest) {
           <div style={{ fontSize: 64, fontWeight: 800, letterSpacing: 4, textTransform: "uppercase" }}>
             Shoe<span style={{ color: "#c9a24b" }}>boxx</span> Houston
           </div>
-          <div style={{ fontSize: 34, color: "#9a9a9a", marginTop: 12 }}>Swipe yours → @shoeboxxhouston</div>
+          <div style={{ fontSize: 34, color: "#9a9a9a", marginTop: 12 }}>Find yours in the Back Room · @shoeboxxhouston</div>
         </div>
       </div>
     ),
