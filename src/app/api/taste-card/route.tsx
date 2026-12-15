@@ -11,13 +11,14 @@ const clean = (v: string | null, max: number) => (v ?? "").replace(/[^\p{L}\p{N}
  */
 export function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
-  const brands = clean(sp.get("b"), 80)
+  // b = up to 3 taste traits ("Suede", "Earth tones", "Travis Scott"),
+  // t = their taste title ("Story collector").
+  const brands = clean(sp.get("b"), 120)
     .split(",")
     .map((b) => b.trim())
     .filter(Boolean)
     .slice(0, 3);
-  const price = clean(sp.get("p"), 20);
-  const vibe = clean(sp.get("v"), 40);
+  const vibe = clean(sp.get("t") ?? sp.get("v"), 40);
 
   return new ImageResponse(
     (
@@ -36,7 +37,7 @@ export function GET(req: NextRequest) {
       >
         <div style={{ display: "flex", flexDirection: "column" }}>
           <div style={{ fontSize: 44, letterSpacing: 10, color: "#c9a24b", textTransform: "uppercase" }}>My taste</div>
-          <div style={{ fontSize: 30, color: "#9a9a9a", marginTop: 12 }}>according to the Shoeboxx swipe deck</div>
+          <div style={{ fontSize: 30, color: "#9a9a9a", marginTop: 12 }}>so far, from the Shoeboxx Back Room</div>
         </div>
 
         <div style={{ display: "flex", flexDirection: "column" }}>
@@ -44,7 +45,7 @@ export function GET(req: NextRequest) {
             <div
               key={b}
               style={{
-                fontSize: i === 0 ? 150 : 96,
+                fontSize: b.length > 14 ? (i === 0 ? 96 : 72) : i === 0 ? 140 : 96,
                 fontWeight: 800,
                 textTransform: "uppercase",
                 lineHeight: 1,
@@ -56,14 +57,13 @@ export function GET(req: NextRequest) {
             </div>
           ))}
           {vibe && <div style={{ fontSize: 52, color: "#c9a24b", marginTop: 40 }}>{vibe}</div>}
-          {price && <div style={{ fontSize: 52, color: "#f5f3ef", marginTop: 16 }}>{price}</div>}
         </div>
 
         <div style={{ display: "flex", flexDirection: "column" }}>
           <div style={{ fontSize: 64, fontWeight: 800, letterSpacing: 4, textTransform: "uppercase" }}>
             Shoe<span style={{ color: "#c9a24b" }}>boxx</span> Houston
           </div>
-          <div style={{ fontSize: 34, color: "#9a9a9a", marginTop: 12 }}>Swipe yours → @shoeboxxhouston</div>
+          <div style={{ fontSize: 34, color: "#9a9a9a", marginTop: 12 }}>Find yours in the Back Room · @shoeboxxhouston</div>
         </div>
       </div>
     ),

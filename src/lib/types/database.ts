@@ -47,6 +47,16 @@ type ProductsRow = {
   /** What we'd list it at if it came back (swipe cards; 0019). */
   comeback_price_new: number | null;
   comeback_price_used: number | null;
+  /** Taste attributes (0050). Inferred at read time unless taste_source = 'staff'. */
+  silhouette: string | null;
+  cut: "low" | "mid" | "high" | null;
+  colors: string[];
+  materials: string[];
+  collaborator: string | null;
+  story_tags: string[];
+  style_tags: string[];
+  release_year: number | null;
+  taste_source: "staff" | null;
 }
 
 type UnitsRow = {

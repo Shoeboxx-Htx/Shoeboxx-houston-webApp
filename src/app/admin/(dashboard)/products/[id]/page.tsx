@@ -2,6 +2,8 @@ import { notFound } from "next/navigation";
 import { getAdminProduct } from "@/lib/queries/admin";
 import { ProductManager } from "@/components/admin/product-manager";
 import { can, getMyProfile } from "@/lib/auth/profile";
+import { TasteTagsEditor } from "@/components/admin/taste-tags-editor";
+import { styleAttributes, TASTE_SUGGESTIONS } from "@/lib/taste/attributes";
 
 export const dynamic = "force-dynamic";
 
@@ -29,5 +31,21 @@ export default async function AdminProductPage({
     ? data.units
     : data.units.map((u) => ({ ...u, cost_basis: null, sold_price: null }));
 
-  return <ProductManager product={data.product} units={units} perms={perms} />;
+  const p = data.product;
+  return (
+    <>
+      <ProductManager product={p} units={units} perms={perms} />
+      <div className="mx-auto mt-6 max-w-3xl">
+        <TasteTagsEditor
+          key={`${p.id}:${p.taste_source ?? "auto"}`}
+          productId={p.id}
+          initial={styleAttributes(p)}
+          releaseYear={p.release_year ?? null}
+          savedByStaff={p.taste_source === "staff"}
+          suggestions={TASTE_SUGGESTIONS}
+          readOnly={!perms.edit}
+        />
+      </div>
+    </>
+  );
 }

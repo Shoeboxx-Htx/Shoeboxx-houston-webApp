@@ -10,7 +10,7 @@ import {
   useTransform,
   type PanInfo,
 } from "motion/react";
-import { BellRing, Footprints, Heart, Shirt, Store, X } from "lucide-react";
+import { BellRing, Footprints, Heart, Shirt, X } from "lucide-react";
 import { toast } from "sonner";
 import { getDeckAction, identifyFromSwipeAction, recordSwipeAction, type DeckState } from "@/lib/actions/swipe";
 import type { SwipeCard, SwipeKind } from "@/lib/swipe/deck-rules";
@@ -31,14 +31,11 @@ function usd(n: number) {
   return `$${n.toLocaleString()}`;
 }
 
-function priceLine(c: SwipeCard): string {
-  if (c.kind === "in_stock") return `In stock in ${c.size} · ${c.price != null ? usd(c.price) : ""}`;
-  const cond = c.condition === "used" ? "used" : "new";
-  const where = c.size ? `in your size ${c.size}` : "";
-  if (c.price == null) return `If it came back ${where} (${cond}), would you cop?`;
-  return c.kind === "discovery"
-    ? `If we got it ${where}, ${cond}: ${usd(c.price)}`
-    : `If it came back ${where}, ${cond}: ${usd(c.price)}`;
+/** Short status above the price: where this pair stands for them. */
+function statusLine(c: SwipeCard): string {
+  if (c.kind === "in_stock") return `At the store · size ${c.size}`;
+  const size = c.size ? ` · size ${c.size}` : "";
+  return c.kind === "discovery" ? `Not in yet${size}` : `Sold out${size}`;
 }
 
 const KIND_LABEL: Record<SwipeKind, string> = { shoes: "Shoes", clothing: "Clothing" };
@@ -69,6 +66,9 @@ export function SwipeDeck({ initialPrefs, identified: initiallyIdentified }: { i
   const [promptDismissed, setPromptDismissed] = useState(false);
   const [tasteHinted, setTasteHinted] = useState(false);
   const [pendingHunts, setPendingHunts] = useState(0);
+  /** Nothing left to show under the current picks. */
+  const [exhausted, setExhausted] = useState(false);
+  const [draftPrefs, setDraftPrefs] = useState<SwipePrefs>(initialPrefs);
   const shownAt = useRef(0);
   const [, startTransition] = useTransition();
 
@@ -76,11 +76,13 @@ export function SwipeDeck({ initialPrefs, identified: initiallyIdentified }: { i
     setPrefs(res.prefs);
     setIdentified(res.identified);
     setCards(res.cards);
+    setExhausted(res.ready && res.cards.length === 0);
     setStage(!res.ready ? "onboarding" : res.cards.length ? "deck" : "results");
     shownAt.current = Date.now();
   }, []);
 
   const load = (pick: SwipePrefs) => {
+    setDraftPrefs(pick);
     setStage("loading");
     startTransition(async () => apply(await getDeckAction(pick)));
   };
@@ -134,7 +136,7 @@ export function SwipeDeck({ initialPrefs, identified: initiallyIdentified }: { i
     if (!identified && !promptDismissed && next === SIGNUP_AFTER) setPromptOpen(true);
     if (!tasteHinted && next === TASTE_AFTER) {
       setTasteHinted(true);
-      toast("Your taste is taking shape.", {
+      toast("We're starting to get a feel for what you like.", {
         duration: 5000,
         action: { label: "See it", onClick: () => setStage("results") },
       });
@@ -147,6 +149,7 @@ export function SwipeDeck({ initialPrefs, identified: initiallyIdentified }: { i
           setCards(more.cards);
           shownAt.current = Date.now();
         } else {
+          setExhausted(true);
           setStage("results");
         }
       });
@@ -165,23 +168,36 @@ export function SwipeDeck({ initialPrefs, identified: initiallyIdentified }: { i
   });
 
   if (stage === "onboarding") {
-    return <Onboarding initial={prefs} onStart={load} />;
+    return <Onboarding key={draftPrefs.kinds.join(",")} initial={draftPrefs} onStart={load} />;
   }
 
   if (stage === "results") {
     return (
       <SwipeResults
+        exhausted={exhausted}
+        current={prefs.kinds}
         onKeepSwiping={() => {
           setStage("loading");
           startTransition(async () => apply(await getDeckAction()));
         }}
-        onChangeSizes={() => setStage("onboarding")}
+        onSwitch={(kind) => {
+          const next: SwipePrefs = { ...prefs, kinds: [kind] };
+          if (prefsReady(next)) load(next);
+          else {
+            setDraftPrefs(next);
+            setStage("onboarding");
+          }
+        }}
+        onChangeSizes={() => {
+          setDraftPrefs(prefs);
+          setStage("onboarding");
+        }}
       />
     );
   }
 
   if (stage === "loading") {
-    return <div className="mx-auto aspect-[3/4] w-full max-w-sm animate-pulse rounded-2xl border border-border/60 bg-card/40" />;
+    return <div className="mx-auto h-[56svh] max-h-[32rem] min-h-[20rem] w-full max-w-sm animate-pulse rounded-2xl border border-border/60 bg-card/40" />;
   }
 
   return (
@@ -189,19 +205,25 @@ export function SwipeDeck({ initialPrefs, identified: initiallyIdentified }: { i
       <div className="mb-3 flex items-center justify-between text-xs text-muted-foreground">
         <span>
           <span className="tabular-nums text-foreground">{prefsLine(prefs)}</span>{" "}
-          <button type="button" onClick={() => setStage("onboarding")} className="text-gold hover:underline">
+          <button
+            type="button"
+            onClick={() => {
+              setDraftPrefs(prefs);
+              setStage("onboarding");
+            }}
+            className="text-gold hover:underline"
+          >
             change
           </button>
         </span>
         <span className="flex items-center gap-3">
-          <span className="tabular-nums">{count} swiped</span>
           <button type="button" onClick={() => setStage("results")} className="text-gold hover:underline">
-            My results
+            My picks{count ? ` (${count})` : ""}
           </button>
         </span>
       </div>
 
-      <div className="relative aspect-[3/4] w-full">
+      <div className="relative h-[56svh] max-h-[32rem] min-h-[20rem] w-full">
         <AnimatePresence>
           {top ? (
             cards
@@ -224,33 +246,28 @@ export function SwipeDeck({ initialPrefs, identified: initiallyIdentified }: { i
       </div>
 
       {top && (
-        <div className="mt-5 grid grid-cols-3 items-start gap-2">
-          <ActionButton label="Pass" hint="Not for me" onClick={() => swipe("pass")} className="text-muted-foreground">
-            <X className="size-6" />
-          </ActionButton>
-          {top.kind === "in_stock" ? (
-            <div className="flex flex-col items-center gap-1.5 pt-1 text-center">
-              <span className="flex size-14 items-center justify-center rounded-full border border-gold/30 text-gold">
-                <Store className="size-6" />
-              </span>
-              <span className="text-sm font-medium text-foreground">At the store</span>
-              <span className="text-[11px] leading-tight text-muted-foreground">In your size now</span>
-            </div>
-          ) : (
-            <ActionButton label="Notify me" hint="Email me first if it comes in" onClick={() => swipe("hunt")} className="text-gold" big>
-              <BellRing className="size-6" />
+        <>
+          <div className="mt-5 grid grid-cols-2 gap-3">
+            <ActionButton label="Not for me" onClick={() => swipe("pass")}>
+              <X className="size-5" />
             </ActionButton>
+            <ActionButton label="I'd buy it" onClick={() => swipe("like")} primary>
+              <Heart className="size-5" />
+            </ActionButton>
+          </div>
+          {top.kind !== "in_stock" && (
+            <button
+              type="button"
+              onClick={() => swipe("hunt")}
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-border px-4 py-3 text-sm text-foreground hover:border-gold/40"
+            >
+              <BellRing className="size-4 text-gold" />
+              Tell me when it&rsquo;s in my size
+            </button>
           )}
-          <ActionButton label="I'd buy it" hint="At this price" onClick={() => swipe("like")} className="text-foreground">
-            <Heart className="size-6" />
-          </ActionButton>
-        </div>
+          <p className="mt-3 text-center text-[11px] text-muted-foreground">Swipe or tap.<span className="hidden sm:inline"> Arrow keys work too.</span></p>
+        </>
       )}
-      <p className="mt-4 text-center text-xs text-muted-foreground">
-        <span className="text-gold">Notify me</span> means we look for this pair in your size and email you first when
-        one comes in, with 30 minutes to buy it before anyone else. Swipe left to pass, right if you&rsquo;d buy it, up to
-        get notified. Arrow keys work too.
-      </p>
 
       {promptOpen && !identified && (
         <SignupPrompt
@@ -274,32 +291,26 @@ export function SwipeDeck({ initialPrefs, identified: initiallyIdentified }: { i
 
 function ActionButton({
   label,
-  hint,
   onClick,
-  className,
-  big,
+  primary,
   children,
 }: {
   label: string;
-  hint: string;
   onClick: () => void;
-  className?: string;
-  big?: boolean;
+  primary?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <button type="button" onClick={onClick} className="group flex flex-col items-center gap-1.5 text-center">
-      <span
-        className={cn(
-          "flex items-center justify-center rounded-full border border-border bg-card/60 transition-transform group-hover:scale-105 group-active:scale-95",
-          big ? "size-16 border-gold/50" : "size-14",
-          className,
-        )}
-      >
-        {children}
-      </span>
-      <span className={cn("text-sm font-medium", big ? "text-gold" : "text-foreground")}>{label}</span>
-      <span className="text-[11px] leading-tight text-muted-foreground">{hint}</span>
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "flex items-center justify-center gap-2 rounded-xl border px-4 py-3.5 text-sm font-medium transition-transform active:scale-95",
+        primary ? "border-gold/60 text-gold" : "border-border text-foreground",
+      )}
+    >
+      {children}
+      {label}
     </button>
   );
 }
@@ -353,7 +364,7 @@ function DeckCard({ card, isTop, onSwipe }: { card: SwipeCard; isTop: boolean; o
             Pass
           </motion.span>
           <motion.span style={{ opacity: huntOpacity }} className="absolute left-1/2 top-4 -translate-x-1/2 rounded border-2 border-gold bg-black/60 px-2 py-1 font-display text-lg uppercase text-gold">
-            {card.kind === "in_stock" ? "I'd buy" : "Notify me"}
+            {card.kind === "in_stock" ? "I'd buy" : "Tell me"}
           </motion.span>
         </>
       )}
@@ -376,7 +387,10 @@ function DeckCard({ card, isTop, onSwipe }: { card: SwipeCard; isTop: boolean; o
           <p className="mt-1 line-clamp-1 font-display text-xl uppercase leading-tight text-foreground">{card.model}</p>
           {card.colorway && <p className="line-clamp-1 text-sm text-muted-foreground">&ldquo;{card.colorway}&rdquo;</p>}
         </div>
-        <p className="price text-sm font-medium text-foreground">{priceLine(card)}</p>
+        <div className="flex items-end justify-between gap-3">
+          <p className="text-xs text-muted-foreground">{statusLine(card)}</p>
+          {card.price != null && <p className="price text-lg font-semibold text-foreground">{usd(card.price)}</p>}
+        </div>
       </div>
     </motion.div>
   );
@@ -429,7 +443,7 @@ function SignupPrompt({
       <p className="mt-2 text-sm text-muted-foreground">
         {pendingHunts > 0
           ? `Add your email and we'll let you know first when ${pendingHunts === 1 ? "that one comes" : `any of those ${pendingHunts} come`} in, with 30 minutes to buy before anyone else.`
-          : "Add your email to keep your picks and get notified first when what you want comes in, in your size."}
+          : "Add your email to keep your picks. We'll only reach out when something you want comes in, in your size."}
       </p>
       <form onSubmit={submit} className="mt-4 space-y-3 text-left">
         <input
@@ -453,10 +467,10 @@ function SignupPrompt({
           {pending ? "…" : "Save & notify me"}
         </button>
         <button type="button" onClick={onDismiss} className="w-full text-center text-xs text-muted-foreground hover:text-foreground">
-          Keep swiping without saving
+          Not now
         </button>
         <p className="text-[11px] text-muted-foreground">
-          We use your swipes to personalize alerts and recommendations. See our{" "}
+          We use your picks to personalize alerts and recommendations. See our{" "}
           <Link href="/privacy" className="underline">
             privacy policy
           </Link>
@@ -492,7 +506,7 @@ function Onboarding({ initial, onStart }: { initial: SwipePrefs; onStart: (p: Sw
   return (
     <div className="mx-auto max-w-md space-y-7">
       <section className="space-y-3 text-center">
-        <h2 className="font-display text-2xl uppercase text-foreground">What do you want to swipe?</h2>
+        <h2 className="font-display text-2xl uppercase text-foreground">What are you looking for?</h2>
         <div className="grid grid-cols-3 gap-2">
           {STEP_KINDS.map((k) => {
             const on = same(kinds, k.value);
@@ -541,7 +555,7 @@ function Onboarding({ initial, onStart }: { initial: SwipePrefs; onStart: (p: Sw
         onClick={() => onStart(draft)}
         className="w-full rounded-md bg-metallic px-6 py-3 font-display text-sm uppercase tracking-widest text-black disabled:opacity-50"
       >
-        Start swiping
+        Show me
       </button>
       {!prefsReady(draft) && kinds.length > 0 && (
         <p className="-mt-4 text-center text-xs text-muted-foreground">Pick at least one size for each.</p>

@@ -83,6 +83,12 @@ export function buildDeck(opts: {
   rand?: () => number;
   now?: Date;
   size?: number;
+  /**
+   * Optional taste match (0–1) for a card, from the shopper's taste model.
+   * When given, better matches are more likely to make the deck and come up
+   * sooner; randomness keeps exploring so the model keeps learning.
+   */
+  score?: (style: DeckStyle, card: SwipeCard) => number;
 }): SwipeCard[] {
   const rand = opts.rand ?? Math.random;
   const now = opts.now ?? new Date();
@@ -162,10 +168,18 @@ export function buildDeck(opts: {
     }
   }
 
-  // Priced cards first within each pool, then shuffled.
+  const byId = new Map(opts.styles.map((s) => [s.id, s]));
+  const scored = (cards: SwipeCard[], exploit: number) => {
+    if (!opts.score) return shuffle(cards, rand);
+    return cards
+      .map((c) => ({ c, k: exploit * opts.score!(byId.get(c.productId)!, c) + (1 - exploit) * rand() }))
+      .sort((a, b) => b.k - a.k)
+      .map((x) => x.c);
+  };
+  // Priced cards first within each pool, then shuffled (or taste-ordered).
   const priced = (cards: SwipeCard[]) => [
-    ...shuffle(cards.filter((c) => c.price != null), rand),
-    ...shuffle(cards.filter((c) => c.price == null), rand),
+    ...scored(cards.filter((c) => c.price != null), 0.7),
+    ...scored(cards.filter((c) => c.price == null), 0.7),
   ];
   const nIn = Math.min(inStock.length, Math.round(total * IN_STOCK_SHARE));
   const nDisc = Math.min(discovery.length, Math.round(total * DISCOVERY_SHARE));
@@ -186,7 +200,13 @@ export function buildDeck(opts: {
     ...extra.map((c) => [c]),
     ...pickedPairs,
   ];
-  return shuffle(units, rand).flat().slice(0, total + 1);
+  const ordered = opts.score
+    ? units
+        .map((u) => ({ u, k: 0.5 * opts.score!(byId.get(u[0].productId)!, u[0]) + 0.5 * rand() }))
+        .sort((a, b) => b.k - a.k)
+        .map((x) => x.u)
+    : shuffle(units, rand);
+  return ordered.flat().slice(0, total + 1);
 }
 
 /** Small seeded PRNG (mulberry32) for repeatable tests. */

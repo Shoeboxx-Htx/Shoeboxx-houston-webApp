@@ -1,3 +1,4 @@
+import { NO_TASTE_TAGS } from "@/lib/taste/observations";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Clock } from "lucide-react";
@@ -75,6 +76,7 @@ export default async function HuntOfferPage({ params }: { params: Promise<{ toke
   }
 
   const view: ProductWithUnits = {
+    ...NO_TASTE_TAGS,
     ...product,
     units: [
       {
