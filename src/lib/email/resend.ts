@@ -557,38 +557,6 @@ export async function sendHuntMatch(m: HuntMatchEmail): Promise<boolean> {
   }
 }
 
-/** "Your Hunt List entry expires soon" with a one-click renew. Never throws. */
-export async function sendHuntRenewal(p: {
-  to: string;
-  productTitle: string;
-  size: string | null;
-  renewUrl: string;
-  stopUrl: string;
-}): Promise<boolean> {
-  const cfg = await tryGetResend();
-  if (!cfg) return false;
-  try {
-    await cfg.resend.emails.send({
-      from: cfg.from,
-      replyTo: shop.email,
-      to: p.to,
-      subject: `Still hunting ${p.productTitle}?`,
-      html: shell(
-        `
-      <h1 style="font-size:20px;margin:0 0 8px;">Still on the hunt?</h1>
-      <p style="color:#c9c9c9;line-height:1.6;">Your Hunt List spot for <b>${escapeHtml(p.productTitle)}</b>${p.size ? ` in size <b>${escapeHtml(p.size)}</b>` : ""} expires in a week. Keep it and you'll still get first dibs if it comes in.</p>
-      <a href="${p.renewUrl}" style="display:inline-block;margin-top:12px;background:#c9a24b;color:#0a0a0a;text-decoration:none;font-weight:700;text-transform:uppercase;letter-spacing:1px;padding:12px 22px;border-radius:6px;">Keep hunting (90 more days)</a>
-    `,
-        `<p style="font-size:11px;color:#6a6a6a;"><a href="${p.stopUrl}" style="color:#8a8a8a;">Stop hunting this pair</a>.</p>`,
-      ),
-    });
-    return true;
-  } catch (err) {
-    console.error("[email] failed to send hunt renewal:", err);
-    return false;
-  }
-}
-
 export interface InStoreReceipt {
   to: string;
   productTitle: string;

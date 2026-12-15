@@ -52,6 +52,8 @@ const schema = z.object({
   holdsEnabled: z.boolean(),
   holdDepositUsd: z.coerce.number().min(1).max(1000),
   holdHours: z.coerce.number().int().min(1).max(72),
+  autoEmailsEnabled: z.boolean(),
+  emailGapDays: z.coerce.number().int().min(7, "Leave at least 7 days between emails.").max(90),
 });
 
 export type ShopSettingsInput = z.input<typeof schema>;
@@ -101,6 +103,8 @@ export async function saveShopSettings(input: ShopSettingsInput): Promise<Result
       holds_enabled: v.holdsEnabled,
       hold_deposit_usd: v.holdDepositUsd,
       hold_hours: v.holdHours,
+      auto_emails_enabled: v.autoEmailsEnabled,
+      email_gap_days: v.emailGapDays,
     })
     .eq("id", 1)
     .select("id")

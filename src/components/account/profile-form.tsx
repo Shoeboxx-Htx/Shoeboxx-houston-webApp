@@ -152,14 +152,16 @@ export function ProfileForm({ initial }: { initial: ProfileFormValues }) {
         <label className="flex items-start gap-2">
           <input type="checkbox" name="alertNewInSize" value="1" defaultChecked={initial.alertNewInSize} className="mt-1" />
           <span className="text-foreground">
-            Weekly email: new this week in my size.{" "}
-            <span className="text-muted-foreground">Only when there&rsquo;s something new. Needs email updates on.</span>
+            Email me new pairs in my size.{" "}
+            <span className="text-muted-foreground">
+              Rarely, only when something new came in. Off unless you turn it on. Needs email updates on.
+            </span>
           </span>
         </label>
         <label className="flex items-start gap-2">
           <input type="checkbox" name="alertPriceDrops" value="1" defaultChecked={initial.alertPriceDrops} className="mt-1" />
           <span className="text-foreground">
-            Markdown alerts on pairs I looked at, in my size.{" "}
+            Markdown alerts on pairs I liked or am hunting, in my size.{" "}
             <span className="text-muted-foreground">Store-wide markdowns, same price for everyone.</span>
           </span>
         </label>
@@ -170,7 +172,7 @@ export function ProfileForm({ initial }: { initial: ProfileFormValues }) {
             defaultValue={initial.sendHour == null ? "" : String(initial.sendHour)}
             className="rounded-md border border-input bg-background px-2 py-1.5 text-sm text-foreground"
           >
-            <option value="">when I&rsquo;m usually online</option>
+            <option value="">in the early evening</option>
             {HOURS.map((h) => (
               <option key={h} value={h}>
                 around {hourLabel(h)} (Houston time)

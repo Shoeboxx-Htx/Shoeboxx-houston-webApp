@@ -114,8 +114,9 @@ function buildSections(shop: ShopSettings): LegalSection[] {
           (for example, putting pairs in your size first). Everyone sees the same prices.
         </li>
         <li>
-          Marketing emails and texts only if you opted in. Every email has an unsubscribe link;
-          reply STOP to any text. We never sell or share our customer list.
+          Marketing emails and texts only if you opted in, and we keep them rare. Alerts like
+          &ldquo;new in my size&rdquo; stay off until you turn them on. Every email has an
+          unsubscribe link; reply STOP to any text. We never sell or share our customer list.
         </li>
         <li>To tell you when a pair you&rsquo;re waiting on comes back in your size.</li>
         <li>

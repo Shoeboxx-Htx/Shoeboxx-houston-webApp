@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSiteUrl } from "@/lib/env";
-import { sendHuntMatch, sendHuntRenewal } from "@/lib/email/resend";
+import { sendHuntMatch } from "@/lib/email/resend";
 import { linkSecret } from "@/lib/customers/identity";
 import { signValue, verifySigned } from "@/lib/customers/signing";
 import { entryMatchesUnit } from "@/lib/hunt/rules";
@@ -10,7 +10,6 @@ import { sizesMatch } from "@/lib/sizes";
 import {
   HUNT_EARLY_ACCESS_MINUTES,
   HUNT_EXPIRY_DAYS,
-  HUNT_RENEWAL_NOTICE_DAYS,
   type HuntConditionPref,
 } from "@/lib/constants";
 
@@ -211,52 +210,18 @@ export async function recordOfferPurchase(offerTokenHash: string, orderId: strin
 }
 
 /**
- * Daily: expire entries past their date and send a renewal email a week
- * before. Returns counts for the cron log.
+ * Daily: quietly close entries past their date (a year). No reminder emails:
+ * the shopper only hears from us when a matching pair actually comes in.
  */
-export async function runHuntMaintenance(): Promise<{ expired: number; renewalsSent: number }> {
+export async function runHuntMaintenance(): Promise<{ expired: number }> {
   const admin = createSupabaseAdminClient();
-  const nowIso = new Date().toISOString();
   const { data: expired } = await admin
     .from("waitlist_entries")
     .update({ status: "expired" })
     .eq("status", "open")
-    .lt("expires_at", nowIso)
+    .lt("expires_at", new Date().toISOString())
     .select("id");
-
-  const soon = new Date(Date.now() + HUNT_RENEWAL_NOTICE_DAYS * 86_400_000).toISOString();
-  const { data: due } = await admin
-    .from("waitlist_entries")
-    .select("id, email, customer_id, product_id, size")
-    .eq("status", "open")
-    .is("renewal_sent_at", null)
-    .lt("expires_at", soon)
-    .limit(200);
-
-  let renewalsSent = 0;
-  for (const e of due ?? []) {
-    let to = e.email;
-    if (!to && e.customer_id) {
-      const { data: c } = await admin.from("customers").select("email").eq("id", e.customer_id).maybeSingle();
-      to = c?.email ?? null;
-    }
-    const { data: p } = e.product_id
-      ? await admin.from("products").select("brand, model, colorway").eq("id", e.product_id).maybeSingle()
-      : { data: null };
-    if (to && p) {
-      const sent = await sendHuntRenewal({
-        to,
-        productTitle: titleOf(p),
-        size: e.size,
-        renewUrl: huntEntryLink("renew", e.id),
-        stopUrl: huntEntryLink("stop", e.id),
-      });
-      if (sent) renewalsSent++;
-    }
-    // Mark even if unsendable so we don't retry forever; it simply expires.
-    await admin.from("waitlist_entries").update({ renewal_sent_at: nowIso }).eq("id", e.id);
-  }
-  return { expired: expired?.length ?? 0, renewalsSent };
+  return { expired: expired?.length ?? 0 };
 }
 
 export function newExpiry(): string {
@@ -276,7 +241,7 @@ export interface JoinInput {
 
 /**
  * Add (or refresh) a Hunt List entry. Joining the same style + size again
- * updates the existing open entry and renews it for 90 days.
+ * updates the existing open entry and restarts its year.
  */
 export async function upsertHuntEntry(j: JoinInput): Promise<{ id: string; updated: boolean } | null> {
   const admin = createSupabaseAdminClient();

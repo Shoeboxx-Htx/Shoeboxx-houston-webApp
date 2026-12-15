@@ -33,6 +33,13 @@ export interface ShopSettings {
   holdsEnabled: boolean;
   holdDepositUsd: number;
   holdHours: number;
+  /**
+   * Automatic personal emails (new in your size, markdown alerts). Off by
+   * default: nothing goes out unless the owner turns it on.
+   */
+  autoEmailsEnabled: boolean;
+  /** Minimum days between automatic emails to one person (7-90). */
+  emailGapDays: number;
 }
 
 /** Used until the settings row exists (or if the database can't be reached). */
@@ -60,6 +67,8 @@ export const DEFAULT_SHOP: ShopSettings = {
   holdsEnabled: false,
   holdDepositUsd: 25,
   holdHours: 24,
+  autoEmailsEnabled: false,
+  emailGapDays: 14,
 };
 
 /** True once the store's street address is filled in (pickup copy + rates need it). */
@@ -112,6 +121,8 @@ export function shopFromRow(r: Record<string, unknown> | null | undefined): Shop
     holdsEnabled: r.holds_enabled === true,
     holdDepositUsd: num(r.hold_deposit_usd, D.holdDepositUsd),
     holdHours: num(r.hold_hours, D.holdHours),
+    autoEmailsEnabled: r.auto_emails_enabled === true,
+    emailGapDays: num(r.email_gap_days, D.emailGapDays),
   };
 }
 
