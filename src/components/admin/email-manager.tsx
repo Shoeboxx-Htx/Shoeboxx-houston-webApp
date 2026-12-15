@@ -89,7 +89,7 @@ function Compose({ data, onDone }: { data: EmailAdminData; onDone: () => void })
           <button
             onClick={send}
             disabled={isPending || !subject || !body}
-            className="inline-flex items-center gap-2 rounded-md bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-60"
+            className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-60"
           >
             <Send className="size-4" /> {isPending ? "Sending…" : `Send to ${audienceCount}`}
           </button>

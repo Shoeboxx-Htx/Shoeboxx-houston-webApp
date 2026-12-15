@@ -92,10 +92,13 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
         <h1 className="mt-1 font-display text-2xl uppercase tracking-wide text-foreground">
           {s.full_name || s.email || formatPhone(s.phone) || "Customer"}
         </h1>
-        <p className="text-sm text-muted-foreground">
-          {[s.email, formatPhone(s.phone)].filter(Boolean).join(" · ")} · customer since{" "}
-          {new Date(s.created_at).toLocaleDateString()} ({s.source.replace("_", " ")})
-          {s.user_id ? " · has an account" : ""}
+        <p className="flex flex-wrap gap-x-2 text-sm text-muted-foreground">
+          {s.email && <span className="break-all">{s.email}</span>}
+          {s.phone && <span className="whitespace-nowrap">{formatPhone(s.phone)}</span>}
+          <span>
+            Customer since {new Date(s.created_at).toLocaleDateString()} ({s.source.replace("_", " ")})
+            {s.user_id ? " · has an account" : ""}
+          </span>
         </p>
         <p className="mt-2 rounded-lg bg-secondary px-3 py-2 text-sm font-medium text-foreground">{registerLine}</p>
         <div className="mt-2 flex flex-wrap gap-1.5">

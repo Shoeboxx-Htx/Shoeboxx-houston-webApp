@@ -187,6 +187,25 @@
     @apply font-sans;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+    /* Pages stay pinned to the screen: no sideways drift, no double-tap or
+       pinch zoom (see ViewportLock for iOS), no text inflation on rotate. */
+    overflow-x: clip;
+    touch-action: pan-x pan-y;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  body {
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+  }
+  /* iOS zooms into any field under 16px when it gets focus, and then leaves
+     the page zoomed. Keep every form field at 16px on phones and tablets. */
+  @media (max-width: 1023px) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
   }
   /* prices & any numeric data render with tabular figures */
   .tnum,

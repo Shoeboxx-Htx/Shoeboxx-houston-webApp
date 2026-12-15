@@ -68,7 +68,7 @@ export function ProductCard({
 
         <ConditionBadgeRow grades={grades} />
 
-        <div className="mt-auto flex items-end justify-between gap-2 pt-1">
+        <div className="mt-auto flex flex-wrap items-end justify-between gap-x-2 gap-y-1.5 pt-1">
           {price != null && (
             <Price amount={price} from={hasMultiplePrices(product)} metallic size="md" />
           )}

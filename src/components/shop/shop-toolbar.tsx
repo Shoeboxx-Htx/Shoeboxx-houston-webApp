@@ -17,8 +17,8 @@ import {
 const SORT_LABELS: Record<SortKey, string> = {
   "for-you": "For you",
   newest: "Newest",
-  "price-asc": "Price: Low to High",
-  "price-desc": "Price: High to Low",
+  "price-asc": "Price: Low–High",
+  "price-desc": "Price: High–Low",
 };
 
 export function ShopToolbar({
@@ -54,9 +54,9 @@ export function ShopToolbar({
         {count === 1 ? "item" : "items"}
       </p>
 
-      <div className="flex items-center gap-2">
+      <div className="flex min-w-0 items-center gap-2">
         <Sheet open={open} onOpenChange={setOpen}>
-          <SheetTrigger className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-2 text-sm font-medium uppercase tracking-wide text-foreground hover:border-gold/40 lg:hidden">
+          <SheetTrigger className="inline-flex h-10 shrink-0 items-center gap-2 rounded-md border border-border px-3 text-sm font-medium uppercase tracking-wide text-foreground hover:border-gold/40 lg:hidden">
             <SlidersHorizontal className="size-4" />
             Filters
             {activeCount > 0 && (
@@ -65,7 +65,7 @@ export function ShopToolbar({
               </span>
             )}
           </SheetTrigger>
-          <SheetContent side="left" className="w-80 overflow-y-auto border-border bg-background">
+          <SheetContent side="left" className="w-[min(20rem,88vw)] overflow-y-auto border-border bg-background">
             <SheetHeader>
               <SheetTitle className="font-display uppercase tracking-widest">
                 Filters
@@ -93,7 +93,7 @@ export function ShopToolbar({
               { scroll: false },
             )
           }
-          className="rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus-visible:border-gold focus-visible:outline-none"
+          className="h-10 min-w-0 max-w-44 rounded-md border border-border bg-background px-3 text-sm text-foreground focus-visible:border-gold focus-visible:outline-none"
         >
           {Object.entries(SORT_LABELS)
             .filter(([k]) => forYou || k !== "for-you")

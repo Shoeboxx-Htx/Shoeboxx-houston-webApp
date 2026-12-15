@@ -7,9 +7,11 @@ import { toast } from "sonner";
 import { createCheckoutAction } from "@/lib/actions/checkout";
 import { getMyCreditAction } from "@/lib/actions/credit";
 import { formatUsd } from "@/components/product/price";
-import { ShieldCheck, Box, Camera } from "lucide-react";
+import { ShieldCheck, Box, Camera, Expand } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ProductImage } from "@/components/product/product-image";
+import { PhotoViewer } from "@/components/product/photo-viewer";
+import { resolveImageUrl } from "@/lib/images";
 import { ConditionBadge } from "@/components/product/condition-badge";
 import { Price, RetailCompare } from "@/components/product/price";
 import { ScarcityTag } from "@/components/product/scarcity-tag";
@@ -21,7 +23,8 @@ import {
   productTitle,
   type UnitOption,
 } from "@/lib/domain/product";
-import { CONDITION_META, PICKUP_SALES_TAX_RATE } from "@/lib/constants";
+import { CONDITION_META } from "@/lib/constants";
+import { useShop } from "@/components/shop-provider";
 import { DeliveryPicker, type Delivery } from "@/components/product/delivery-picker";
 import { track } from "@/lib/track";
 import { SizeRunHunt } from "@/components/hunt/size-run-hunt";
@@ -48,6 +51,7 @@ export function ProductView({
   const rd = retailDelta(product);
   const meta = selected ? CONDITION_META[selected.grade] : null;
   const router = useRouter();
+  const shop = useShop();
   const [isPending, startTransition] = useTransition();
 
   const [delivery, setDelivery] = useState<Delivery>({ method: "pickup" });
@@ -195,7 +199,7 @@ export function ProductView({
                 Use my store credit ({formatUsd(creditCents / 100)})
               </span>
               <span className="mt-0.5 block text-muted-foreground">
-                {creditCents / 100 >= selected.price * (1 + PICKUP_SALES_TAX_RATE) && delivery.method === "pickup"
+                {creditCents / 100 >= selected.price * (1 + shop.salesTaxRate) && delivery.method === "pickup"
                   ? "Covers this pair — no card needed for pickup."
                   : `Takes ${formatUsd(Math.min(creditCents / 100, selected.price))} off at checkout.`}
               </span>
@@ -281,7 +285,9 @@ function Gallery({
 }) {
   const reduce = useReducedMotion();
   const [idx, setIdx] = useState(0);
+  const [viewerOpen, setViewerOpen] = useState(false);
   const current = images[idx];
+  const hasPhotos = images.some((p) => !!resolveImageUrl(p));
 
   return (
     <div>
@@ -299,17 +305,51 @@ function Gallery({
             exit={reduce ? undefined : { opacity: 0 }}
             transition={{ duration: 0.3 }}
           >
-            <ProductImage
-              path={current}
-              alt={alt}
-              brand={brand}
-              label={label}
-              priority
-              sizes="(max-width: 1024px) 100vw, 50vw"
-            />
+            {hasPhotos ? (
+              <button
+                type="button"
+                onClick={() => setViewerOpen(true)}
+                className="block w-full cursor-zoom-in"
+                aria-label="Open photos full screen"
+              >
+                <ProductImage
+                  path={current}
+                  alt={alt}
+                  brand={brand}
+                  label={label}
+                  priority
+                  sizes="(max-width: 1024px) 100vw, 50vw"
+                />
+              </button>
+            ) : (
+              <ProductImage
+                path={current}
+                alt={alt}
+                brand={brand}
+                label={label}
+                priority
+                sizes="(max-width: 1024px) 100vw, 50vw"
+              />
+            )}
           </motion.div>
         </AnimatePresence>
+        {hasPhotos && (
+          <span className="pointer-events-none absolute right-3 bottom-3 z-10 inline-flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1 text-[11px] text-white/90 backdrop-blur-sm">
+            <Expand className="size-3" aria-hidden />
+            Tap to zoom
+          </span>
+        )}
       </div>
+      {hasPhotos && (
+        <PhotoViewer
+          images={images}
+          index={idx}
+          onIndexChange={setIdx}
+          open={viewerOpen}
+          onOpenChange={setViewerOpen}
+          alt={alt}
+        />
+      )}
 
       {images.length > 1 && (
         <div className="mt-3 flex gap-2 overflow-x-auto pb-1">

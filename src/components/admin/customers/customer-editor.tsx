@@ -51,10 +51,22 @@ export function CustomerEditor({
     <form onSubmit={submit} className="space-y-3 rounded-xl border border-border bg-card p-4">
       <h2 className="text-sm font-medium text-foreground">Edit profile</h2>
       <div className="grid gap-2 sm:grid-cols-2">
-        <input name="fullName" defaultValue={customer.fullName ?? ""} placeholder="Name" className={field} />
-        <input name="phone" type="tel" defaultValue={formatPhone(customer.phone)} placeholder="Phone" className={field} />
-        <input name="shoeSizes" defaultValue={customer.shoeSizes.join(", ")} placeholder="Shoe sizes" className={field} />
-        <input name="apparelSizes" defaultValue={customer.apparelSizes.join(", ")} placeholder="Clothing sizes" className={field} />
+        <label className="grid gap-1 text-xs text-muted-foreground">
+          Name
+          <input name="fullName" defaultValue={customer.fullName ?? ""} placeholder="Name" className={field} />
+        </label>
+        <label className="grid gap-1 text-xs text-muted-foreground">
+          Phone
+          <input name="phone" type="tel" defaultValue={formatPhone(customer.phone)} placeholder="Phone" className={field} />
+        </label>
+        <label className="grid gap-1 text-xs text-muted-foreground">
+          Shoe sizes
+          <input name="shoeSizes" defaultValue={customer.shoeSizes.join(", ")} placeholder="e.g. 10, 10.5" className={field} />
+        </label>
+        <label className="grid gap-1 text-xs text-muted-foreground">
+          Clothing sizes
+          <input name="apparelSizes" defaultValue={customer.apparelSizes.join(", ")} placeholder="e.g. M, L" className={field} />
+        </label>
       </div>
       {(customer.emailOptIn || customer.smsOptIn) && (
         <div className="space-y-1 text-xs text-muted-foreground">
