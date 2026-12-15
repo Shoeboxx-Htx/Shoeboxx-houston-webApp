@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useMemo, useState } from "react";
-import { LogOut, MoreHorizontal } from "lucide-react";
+import { LogOut, MoreHorizontal, Store } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { Wordmark } from "@/components/brand/wordmark";
@@ -68,7 +68,7 @@ export function AdminShell({
       {/* Desktop sidebar */}
       <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-border bg-sidebar lg:flex">
         <div className="flex h-16 items-center px-5">
-          <Link href="/admin" className="rounded bg-[#0a0a0a] px-3 py-2">
+          <Link href="/" title="Go to the store" aria-label="Go to the store" className="rounded bg-[#0a0a0a] px-3 py-2">
             <Wordmark className="text-xl" houston={false} onDark />
           </Link>
         </div>
@@ -108,6 +108,13 @@ export function AdminShell({
           ))}
         </nav>
         <div className="border-t border-border p-3">
+          <Link
+            href="/"
+            className="mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+          >
+            <Store className="size-4" />
+            View store
+          </Link>
           <p className="truncate px-3 pb-2 text-xs text-muted-foreground">{email}</p>
           <form action={signOutAction}>
             <button className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground">
@@ -122,7 +129,7 @@ export function AdminShell({
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Mobile top bar */}
         <header className="flex h-14 items-center justify-between border-b border-border px-4 lg:hidden">
-          <Link href="/admin" className="rounded bg-[#0a0a0a] px-2.5 py-1.5">
+          <Link href="/" title="Go to the store" aria-label="Go to the store" className="rounded bg-[#0a0a0a] px-2.5 py-1.5">
             <Wordmark className="text-lg" houston={false} onDark />
           </Link>
           <form action={signOutAction}>

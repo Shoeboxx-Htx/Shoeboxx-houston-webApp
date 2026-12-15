@@ -23,29 +23,39 @@ function sizeLine(p: StoryPair, max = 8) {
   return p.sizes.length > max ? `${shown} +${p.sizes.length - max}` : shown;
 }
 
-function Header({ text, small = false }: { text: string; small?: boolean }) {
+/** The shop's name and city on the image (from Settings, not hard-coded). */
+export interface StoryBrand {
+  name: string;
+  city: string;
+}
+
+const DEFAULT_BRAND: StoryBrand = { name: "Shoeboxx Houston", city: "Houston" };
+
+function Header({ text, small = false, brand }: { text: string; small?: boolean; brand: StoryBrand }) {
+  const [first, ...rest] = brand.name.split(/\s+/);
   return (
     <div style={{ display: "flex", flexDirection: "column" }}>
       <div style={{ display: "flex", fontSize: 40, fontWeight: 800, letterSpacing: 6, textTransform: "uppercase" }}>
-        <span>Shoe</span>
-        <span style={{ color: GOLD }}>boxx</span>
-        <span style={{ color: MUTED, marginLeft: 16 }}>Houston</span>
+        <span style={{ borderBottom: `6px solid ${GOLD}`, paddingBottom: 4 }}>{first}</span>
+        {rest.length > 0 && <span style={{ color: MUTED, marginLeft: 16 }}>{rest.join(" ")}</span>}
       </div>
-      <div style={{ display: "flex", fontSize: small ? 84 : 120, fontWeight: 900, textTransform: "uppercase", lineHeight: 1, marginTop: small ? 16 : 28, color: INK }}>
-        {text}
-      </div>
+      {text && (
+        <div style={{ display: "flex", fontSize: small ? 84 : 120, fontWeight: 900, textTransform: "uppercase", lineHeight: 1, marginTop: small ? 16 : 28, color: INK }}>
+          {text}
+        </div>
+      )}
     </div>
   );
 }
 
-function Footer({ c, post = false }: { c: StoryContent; post?: boolean }) {
+function Footer({ c, post = false, brand }: { c: StoryContent; post?: boolean; brand: StoryBrand }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
       <div style={{ display: "flex", fontSize: post ? 34 : 40, color: INK, fontWeight: 700 }}>
         {post ? "Link in bio to shop" : "Tap the link to shop"}
       </div>
       <div style={{ display: "flex", fontSize: 30, color: MUTED, marginTop: 10 }}>
-        {c.shortUrl} · Pickup today in Houston
+        {c.shortUrl} · Pickup today in {brand.city}
       </div>
     </div>
   );
@@ -75,12 +85,12 @@ function Photo({ src, w, h }: { src: string | null; w: number; h: number }) {
   );
 }
 
-function Single({ c, drop, post }: { c: StoryContent; drop: boolean; post: boolean }) {
+function Single({ c, drop, post, brand }: { c: StoryContent; drop: boolean; post: boolean; brand: StoryBrand }) {
   const p = c.pairs[0];
   const now = p?.unit?.price ?? p?.price ?? null;
   return (
     <div style={{ display: "flex", flexDirection: "column", width: 940, height: "100%", justifyContent: "space-between" }}>
-      <Header small={post} text={c.headline || (drop ? "Price drop" : "Just in")} />
+      <Header brand={brand} small={post} text={c.headline || (drop ? "Price drop" : "Just in")} />
       {p && (
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
           <Photo src={p.image} w={940} h={post ? 560 : 820} />
@@ -128,12 +138,12 @@ function Single({ c, drop, post }: { c: StoryContent; drop: boolean; post: boole
           </div>
         </div>
       )}
-      <Footer c={c} post={post} />
+      <Footer brand={brand} c={c} post={post} />
     </div>
   );
 }
 
-function Multi({ c, post }: { c: StoryContent; post: boolean }) {
+function Multi({ c, post, brand }: { c: StoryContent; post: boolean; brand: StoryBrand }) {
   const pairs = c.pairs.slice(0, 6);
   const cols = pairs.length <= 2 ? 1 : 2;
   const tileW = cols === 1 ? 940 : 455;
@@ -141,7 +151,7 @@ function Multi({ c, post }: { c: StoryContent; post: boolean }) {
   const tileH = post ? Math.round(fullH * (pairs.length <= 2 ? 0.55 : 0.45)) : fullH;
   return (
     <div style={{ display: "flex", flexDirection: "column", width: 940, height: "100%", justifyContent: "space-between" }}>
-      <Header small={post} text={c.headline || "New drop"} />
+      <Header brand={brand} small={post} text={c.headline || "New drop"} />
       <div style={{ display: "flex", flexWrap: "wrap", width: 940, justifyContent: "space-between" }}>
         {pairs.map((p) => (
           <div key={p.productId} style={{ display: "flex", flexDirection: "column", width: tileW, marginBottom: pairs.length > 4 ? 22 : 34 }}>
@@ -161,14 +171,31 @@ function Multi({ c, post }: { c: StoryContent; post: boolean }) {
           </div>
         ))}
       </div>
-      <Footer c={c} post={post} />
+      <Footer brand={brand} c={c} post={post} />
+    </div>
+  );
+}
+
+/** A link post: no pairs, just the headline and where to tap. */
+function LinkCard({ c, post, brand }: { c: StoryContent; post: boolean; brand: StoryBrand }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", width: 940, height: "100%", justifyContent: "space-between" }}>
+      <Header brand={brand} small={post} text="" />
+      <div style={{ display: "flex", fontSize: post ? 120 : 150, fontWeight: 900, textTransform: "uppercase", lineHeight: 0.95, color: INK }}>
+        {c.headline || "Shop now"}
+      </div>
+      <Footer brand={brand} c={c} post={post} />
     </div>
   );
 }
 
 /** Render a post as a 1080x1920 story PNG, or a 1080x1350 feed PNG. */
-export function renderStory(c: StoryContent, opts: { download?: boolean; format?: StoryFormat } = {}) {
+export function renderStory(
+  c: StoryContent,
+  opts: { download?: boolean; format?: StoryFormat; brand?: StoryBrand } = {},
+) {
   const post = opts.format === "post";
+  const brand = opts.brand ?? DEFAULT_BRAND;
   return new ImageResponse(
     (
       <div
@@ -185,10 +212,12 @@ export function renderStory(c: StoryContent, opts: { download?: boolean; format?
           fontFamily: "sans-serif",
         }}
       >
-        {c.template === "multi" ? (
-          <Multi c={c} post={post} />
+        {c.template === "link" ? (
+          <LinkCard brand={brand} c={c} post={post} />
+        ) : c.template === "multi" ? (
+          <Multi brand={brand} c={c} post={post} />
         ) : (
-          <Single c={c} drop={c.template === "price_drop"} post={post} />
+          <Single brand={brand} c={c} drop={c.template === "price_drop"} post={post} />
         )}
       </div>
     ),

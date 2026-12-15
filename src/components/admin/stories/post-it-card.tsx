@@ -35,7 +35,7 @@ export function PostItCard({ productId, highlight = false }: { productId: string
             <Megaphone className="size-4" /> Post it
           </h2>
           <p className="text-sm text-muted-foreground">
-            {highlight ? "It's live. " : ""}Story, feed post, video and caption for Instagram and TikTok.
+            {highlight ? "It's live. " : ""}A short link plus a story, feed post, video and caption for Instagram and TikTok.
           </p>
         </div>
         {!postId && (
@@ -45,7 +45,7 @@ export function PostItCard({ productId, highlight = false }: { productId: string
             disabled={pending}
             className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-60"
           >
-            {pending ? "Making…" : "Make post"}
+            {pending ? "Making…" : "Get link"}
           </button>
         )}
       </div>

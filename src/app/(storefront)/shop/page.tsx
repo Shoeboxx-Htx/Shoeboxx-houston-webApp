@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Search } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { getShop } from "@/lib/queries/products";
 import {
+  GRADE_LABELS,
+  activeFilterCount,
   parseShopParams,
   buildShopQuery,
   type RawSearchParams,
@@ -71,6 +73,7 @@ export default async function ShopPage({
           </div>
 
           <QuickLinks filters={filters} facets={facets} mine={mine} />
+          <ActiveFilters filters={filters} />
         </header>
 
         {/* Phones: the header search is in the menu, so offer it here too. */}
@@ -177,6 +180,63 @@ function QuickLinks({ filters, facets, mine }: { filters: ShopFilters; facets: S
     </nav>
   );
 }
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** What's applied, each removable in one tap, plus Clear all. */
+function ActiveFilters({ filters }: { filters: ShopFilters }) {
+  if (activeFilterCount(filters) === 0) return null;
+  const chips: { label: string; next: ShopFilters }[] = [];
+  const without = <K extends keyof ShopFilters>(key: K, value?: string): ShopFilters => {
+    const cur = filters[key];
+    return { ...filters, [key]: Array.isArray(cur) && value != null ? cur.filter((v) => v !== value) : undefined };
+  };
+  for (const s of filters.sizes ?? []) chips.push({ label: `Size ${s}`, next: without("sizes", s) });
+  if (filters.justIn) chips.push({ label: "Just in", next: without("justIn") });
+  if (filters.belowRetail) chips.push({ label: "Below retail", next: without("belowRetail") });
+  for (const g of filters.grades ?? []) chips.push({ label: GRADE_LABELS[g], next: without("grades", g) });
+  for (const b of filters.brands ?? []) chips.push({ label: b, next: without("brands", b) });
+  if (filters.minPrice != null || filters.maxPrice != null) {
+    const label =
+      filters.minPrice != null && filters.maxPrice != null
+        ? `$${filters.minPrice}–$${filters.maxPrice}`
+        : filters.minPrice != null
+          ? `$${filters.minPrice}+`
+          : `Under $${filters.maxPrice}`;
+    chips.push({ label, next: { ...filters, minPrice: undefined, maxPrice: undefined } });
+  }
+  for (const c of filters.cuts ?? []) chips.push({ label: `${cap(c)} top`, next: without("cuts", c) });
+  for (const m of filters.models ?? []) chips.push({ label: m, next: without("models", m) });
+  for (const c of filters.colors ?? []) chips.push({ label: c === "earth" ? "Brown / tan" : cap(c), next: without("colors", c) });
+  for (const c of filters.collabs ?? []) chips.push({ label: c, next: without("collabs", c) });
+  for (const st of filters.styles ?? []) chips.push({ label: cap(st), next: without("styles", st) });
+  for (const m of filters.materials ?? []) chips.push({ label: cap(m), next: without("materials", m) });
+
+  return (
+    <div className="no-scrollbar -mx-4 mt-3 flex items-center gap-2 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:flex-wrap lg:px-0">
+      {chips.map((c) => (
+        <Link
+          key={c.label}
+          href={`/shop${buildShopQuery(c.next)}`}
+          scroll={false}
+          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border px-3 py-1 text-sm text-foreground hover:bg-secondary"
+          aria-label={`Remove filter: ${c.label}`}
+        >
+          {c.label}
+          <X className="size-3.5" aria-hidden />
+        </Link>
+      ))}
+      <Link
+        href={`/shop${buildShopQuery({ category: filters.category, q: filters.q, sort: filters.sort })}`}
+        scroll={false}
+        className="shrink-0 px-2 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
+      >
+        Clear all
+      </Link>
+    </div>
+  );
+}
+
 
 function EmptyState({ q }: { q?: string }) {
   if (q) {

@@ -54,20 +54,6 @@ export const getCatalog = unstable_cache(
   { tags: [CATALOG_TAG], revalidate: 120 },
 );
 
-/** Newest live products first ("Fresh In"). */
-export async function getFreshIn(limit = 8): Promise<ProductWithUnits[]> {
-  const catalog = await getCatalog();
-  return [...catalog]
-    .sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at))
-    .slice(0, limit);
-}
-
-/** Admin-featured products ("Heat"). */
-export async function getFeatured(limit = 8): Promise<ProductWithUnits[]> {
-  const catalog = await getCatalog();
-  return catalog.filter((p) => p.featured).slice(0, limit);
-}
-
 export async function getRelated(
   product: ProductWithUnits,
   limit = 4,

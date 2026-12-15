@@ -4,7 +4,8 @@
  */
 import type { ProductPublicRow } from "@/lib/types/database";
 import { type ProductWithUnits, availableUnits, fromPrice, availableSizes } from "@/lib/domain/product";
-import { deeperFilterCount, type ShopFacets, type ShopFilters, type SortKey } from "@/lib/shop-params";
+import { JUST_IN_DAYS, deeperFilterCount, type ShopFacets, type ShopFilters, type SortKey } from "@/lib/shop-params";
+import { CONDITION_GRADES, type ConditionGrade } from "@/lib/constants";
 import { normalizeSize } from "@/lib/sizes";
 import { styleAttributes, type Cut, type StyleAttributes } from "@/lib/taste/attributes";
 
@@ -29,8 +30,22 @@ function filterableModel(a: StyleAttributes): string | null {
   return a.silhouette && !/\(other\)|\//.test(a.silhouette) ? a.silhouette : null;
 }
 
+const DAY = 86_400_000;
+
+/** Added in the last JUST_IN_DAYS days (newest available pair counts). */
+export function isJustIn(p: ProductWithUnits, now: number = Date.now()): boolean {
+  const since = now - JUST_IN_DAYS * DAY;
+  return availableUnits(p).some((u) => +new Date(u.created_at) >= since) || +new Date(p.created_at) >= since;
+}
+
+/** At least one pair for sale under the style's retail price. */
+export function isBelowRetail(p: ProductWithUnits): boolean {
+  const retail = p.retail_price != null ? Number(p.retail_price) : NaN;
+  return Number.isFinite(retail) && retail > 0 && availableUnits(p).some((u) => u.asking_price < retail);
+}
+
 /** Facets for the filter panel, from the category scope (before finer filters). */
-export function shopFacets(scope: ProductWithUnits[], filters: ShopFilters): ShopFacets {
+export function shopFacets(scope: ProductWithUnits[], filters: ShopFilters, now: number = Date.now()): ShopFacets {
   // Facets reflect the category scope (before the finer filters).
   const brands = [...new Set(scope.map((p) => p.brand))].sort();
   const sizeSet = new Set<string>();
@@ -38,6 +53,11 @@ export function shopFacets(scope: ProductWithUnits[], filters: ShopFilters): Sho
   const modelCount = new Map<string, number>();
   const colorSet = new Set<string>();
   const materialCount = new Map<string, number>();
+  const collabCount = new Map<string, number>();
+  const styleCount = new Map<string, number>();
+  const gradeSet = new Set<ConditionGrade>();
+  let belowRetail = 0;
+  let justIn = 0;
   let lo = Infinity;
   let hi = 0;
   for (const p of scope) {
@@ -45,14 +65,25 @@ export function shopFacets(scope: ProductWithUnits[], filters: ShopFilters): Sho
     for (const u of availableUnits(p)) {
       lo = Math.min(lo, u.asking_price);
       hi = Math.max(hi, u.asking_price);
+      gradeSet.add(u.condition_grade as ConditionGrade);
     }
+    if (isBelowRetail(p)) belowRetail++;
+    if (isJustIn(p, now)) justIn++;
     const a = attrsOf(p);
     if (a.cut) cutSet.add(a.cut);
     const m = filterableModel(a);
     if (m) modelCount.set(m, (modelCount.get(m) ?? 0) + 1);
     for (const c of a.colors) colorSet.add(c);
     for (const mat of a.materials) materialCount.set(mat, (materialCount.get(mat) ?? 0) + 1);
+    if (a.collaborator) collabCount.set(a.collaborator, (collabCount.get(a.collaborator) ?? 0) + 1);
+    for (const st of a.style) styleCount.set(st, (styleCount.get(st) ?? 0) + 1);
   }
+  const byCount = (m: Map<string, number>, max: number, min = 1, keep: string[] = []) =>
+    [...m.entries()]
+      .filter(([k, n]) => n >= min || keep.includes(k))
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, max)
+      .map(([k]) => k);
   const priceRange: [number, number] = [
     Number.isFinite(lo) ? Math.floor(lo) : 0,
     hi ? Math.ceil(hi) : 0,
@@ -64,19 +95,23 @@ export function shopFacets(scope: ProductWithUnits[], filters: ShopFilters): Sho
     priceRange,
     cuts: CUT_ORDER.filter((c) => cutSet.has(c)),
     // Most stocked first, then A-Z; capped so the list stays scannable.
-    models: [...modelCount.entries()]
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-      .slice(0, 12)
-      .map(([m]) => m),
+    models: byCount(modelCount, 12),
     colors: COLOR_ORDER.filter((c) => colorSet.has(c)),
-    materials: [...materialCount.entries()]
-      .filter(([mat, n]) => n >= MATERIAL_MIN || filters.materials?.includes(mat))
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-      .slice(0, 8)
-      .map(([m]) => m),
+    materials: byCount(materialCount, 8, MATERIAL_MIN, filters.materials),
+    collabs: byCount(collabCount, 12),
+    styles: byCount(styleCount, 8),
+    grades: CONDITION_GRADES.filter((g) => gradeSet.has(g)),
+    belowRetail,
+    justIn,
   };
   // Keep anything currently selected visible so it can be unticked.
-  for (const m of filters.models ?? []) if (!facets.models.includes(m)) facets.models.push(m);
+  const keep = <K extends "models" | "collabs" | "styles">(k: K) => {
+    for (const v of filters[k] ?? []) if (!facets[k].includes(v)) facets[k].push(v);
+  };
+  keep("models");
+  keep("collabs");
+  keep("styles");
+  for (const g of filters.grades ?? []) if (!facets.grades.includes(g)) facets.grades.push(g);
 
   return facets;
 }
@@ -94,9 +129,10 @@ export function matchesQuery(p: ProductPublicRow, q: string): boolean {
     .every((w) => hay.includes(w));
 }
 
-export function matches(p: ProductWithUnits, f: ShopFilters): boolean {
+export function matches(p: ProductWithUnits, f: ShopFilters, now: number = Date.now()): boolean {
   if (f.q && !matchesQuery(p, f.q)) return false;
   if (f.brands?.length && !f.brands.includes(p.brand)) return false;
+  if (f.justIn && !isJustIn(p, now)) return false;
 
   if (deeperFilterCount(f) > 0) {
     const a = attrsOf(p);
@@ -105,15 +141,20 @@ export function matches(p: ProductWithUnits, f: ShopFilters): boolean {
     // Within a group it's "any of"; across groups it's "all of".
     if (f.colors?.length && !f.colors.some((c) => a.colors.includes(c))) return false;
     if (f.materials?.length && !f.materials.some((m) => a.materials.includes(m))) return false;
+    if (f.collabs?.length && !(a.collaborator && f.collabs.includes(a.collaborator))) return false;
+    if (f.styles?.length && !f.styles.some((st) => a.style.includes(st))) return false;
   }
+
+  const retail = p.retail_price != null ? Number(p.retail_price) : NaN;
+  if (f.belowRetail && !(Number.isFinite(retail) && retail > 0)) return false;
 
   // Unit-level filters must be satisfied by at least one available unit.
   const units = availableUnits(p);
   const ok = units.some((u) => {
     if (f.sizes?.length && !f.sizes.some((s) => s === u.size || normalizeSize(s) === normalizeSize(u.size)))
       return false;
-    if (f.condition === "ds" && u.condition_grade !== "DS") return false;
-    if (f.condition === "used" && u.condition_grade === "DS") return false;
+    if (f.grades?.length && !f.grades.includes(u.condition_grade as ConditionGrade)) return false;
+    if (f.belowRetail && !(u.asking_price < retail)) return false;
     if (f.minPrice != null && u.asking_price < f.minPrice) return false;
     if (f.maxPrice != null && u.asking_price > f.maxPrice) return false;
     return true;

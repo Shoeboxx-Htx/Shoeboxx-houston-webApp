@@ -4,19 +4,20 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { requireStaffPermission } from "@/lib/admin-guard";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { newStoryCode } from "@/lib/stories/codes";
+import { STORY_TARGET_RE, newStoryCode } from "@/lib/stories/codes";
 import { loadStoryContent } from "@/lib/stories/content";
 import { buildCaption, pairName, type Platform } from "@/lib/stories/caption";
 import { getShopSettings } from "@/lib/shop-settings";
 import { resolveImageUrl } from "@/lib/images";
 import { getSiteUrl } from "@/lib/env";
+import type { StoryPostRow } from "@/lib/types/database-commerce";
 
 export type StoryActionResult = { ok: true; id: string; code: string } | { ok: false; message: string };
 
 const createSchema = z
   .object({
-    template: z.enum(["single", "multi", "price_drop"]),
-    productIds: z.array(z.string().uuid()).min(1).max(6),
+    template: z.enum(["single", "multi", "price_drop", "link"]),
+    productIds: z.array(z.string().uuid()).max(6).default([]),
     unitId: z.string().uuid().optional().nullable(),
     headline: z.string().trim().max(80).optional(),
     /** Optional: where the link sends people. Defaults to the product (or the shop for drops). */
@@ -24,11 +25,19 @@ const createSchema = z
       .string()
       .trim()
       .max(300)
-      .regex(/^\/[A-Za-z0-9/_?=&%.-]*$/, "Use a path on this site, like /shop or /product/…")
+      .transform((v) => {
+        // Accept a pasted full address of this site and keep just the path.
+        const m = v.match(/^https?:\/\/[^/]+(\/.*)?$/i);
+        return m ? m[1] || "/" : v;
+      })
+      .pipe(z.string().regex(STORY_TARGET_RE, "Use a page on this site, like /shop or /product/…"))
       .optional()
       .or(z.literal("")),
   })
-  .refine((v) => v.template === "multi" || v.productIds.length === 1, {
+  .refine((v) => v.template !== "link" || !!v.targetPath, {
+    message: "Pick the page the link should open.",
+  })
+  .refine((v) => v.template === "multi" || v.template === "link" || v.productIds.length === 1, {
     message: "Pick one pair for this template.",
   })
   .refine((v) => v.template !== "multi" || v.productIds.length >= 2, {
@@ -50,7 +59,9 @@ export async function createStoryPostAction(input: unknown): Promise<StoryAction
   } = await supabase.auth.getUser();
   const admin = createSupabaseAdminClient();
 
-  const { data: products } = await admin.from("products").select("id, slug").in("id", v.productIds);
+  const { data: products } = v.productIds.length
+    ? await admin.from("products").select("id, slug").in("id", v.productIds)
+    : { data: [] as { id: string; slug: string }[] };
   if ((products ?? []).length !== v.productIds.length) return { ok: false, message: "A style wasn't found." };
 
   let wasPrice: number | null = null;
@@ -128,6 +139,9 @@ export type ShareKitResult =
   | {
       ok: true;
       code: string;
+      template: StoryPostRow["template"];
+      /** Where the link opens. */
+      targetPath: string;
       shortUrl: string;
       captions: Record<Platform, string>;
       /** Photos for the video (absolute URLs), cover first. */
@@ -152,7 +166,9 @@ export async function shareKitAction(input: unknown): Promise<ShareKitResult> {
   const [content, shop, { data: products }, { data: units }] = await Promise.all([
     loadStoryContent(post),
     getShopSettings(),
-    admin.from("products").select("id, hero_images").in("id", post.product_ids),
+    post.product_ids.length
+      ? admin.from("products").select("id, hero_images").in("id", post.product_ids)
+      : Promise.resolve({ data: [] as { id: string; hero_images: string[] | null }[] }),
     post.unit_ids.length
       ? admin.from("units").select("id, unit_photos").in("id", post.unit_ids)
       : Promise.resolve({ data: [] as { id: string; unit_photos: string[] | null }[] }),
@@ -190,6 +206,8 @@ export async function shareKitAction(input: unknown): Promise<ShareKitResult> {
   return {
     ok: true,
     code: post.code,
+    template: post.template,
+    targetPath: post.target_path,
     shortUrl: content.shortUrl,
     captions: { instagram: buildCaption(input2, "instagram"), tiktok: buildCaption(input2, "tiktok") },
     photos,

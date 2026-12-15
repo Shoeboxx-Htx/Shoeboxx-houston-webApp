@@ -7,9 +7,9 @@ import { buildShopQuery } from "@/lib/shop-params";
 import type { ForYouPayload } from "@/app/api/for-you/route";
 
 /**
- * "New in your size" on the home page: only for shoppers who told us a size,
- * and only built from that. Loaded after the page so the page stays static;
- * renders nothing for everyone else.
+ * The home page's personal rows: "New in your size" (only from sizes the
+ * shopper told us) and, if the shop turned it on, "Picked for you". Loaded
+ * after the page so the page stays cached; renders nothing for everyone else.
  */
 export function PersonalRails() {
   const [data, setData] = useState<ForYouPayload | null>(null);
@@ -27,14 +27,23 @@ export function PersonalRails() {
     };
   }, []);
 
-  if (!data || !data.fresh.length) return null;
+  if (!data || (!data.fresh.length && !data.picks?.length)) return null;
 
   return (
-    <RailSection
-      title="New in your size"
-      href={`/shop${buildShopQuery({ sizes: data.sizes, sort: "newest" })}`}
-    >
-      <ProductRail products={data.fresh} />
-    </RailSection>
+    <>
+      {data.fresh.length > 0 && (
+        <RailSection
+          title="New in your size"
+          href={`/shop${buildShopQuery({ sizes: data.sizes, sort: "newest" })}`}
+        >
+          <ProductRail products={data.fresh} />
+        </RailSection>
+      )}
+      {data.picks?.length > 0 && (
+        <RailSection title="Picked for you" href="/account" linkLabel="Change this">
+          <ProductRail products={data.picks} />
+        </RailSection>
+      )}
+    </>
   );
 }

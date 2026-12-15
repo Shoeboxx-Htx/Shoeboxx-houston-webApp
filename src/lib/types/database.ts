@@ -192,6 +192,14 @@ export type ShopSettingsRow = {
   admin_hidden_pages: string[];
 };
 
+/** Home page layout the shop edits at /admin/home-page (0062). See src/lib/home-layout.ts. */
+export type StorefrontHomeRow = {
+  id: number;
+  updated_at: string;
+  updated_by: string | null;
+  layout: Record<string, unknown>;
+};
+
 /** UPC/EAN/GTIN-14 -> product (+ size) (0021). */
 export type ProductGtinRow = {
   gtin: string;
@@ -791,6 +799,12 @@ export type Database = {
         Update: Partial<ShopSettingsRow>;
         Relationships: [];
       };
+      storefront_home: {
+        Row: StorefrontHomeRow;
+        Insert: Partial<StorefrontHomeRow>;
+        Update: Partial<StorefrontHomeRow>;
+        Relationships: [];
+      };
       product_gtins: {
         Row: ProductGtinRow;
         Insert: Partial<ProductGtinRow> & Pick<ProductGtinRow, "gtin" | "product_id">;
@@ -834,6 +848,7 @@ export type Database = {
       units_financials: { Row: UnitFinancialsRow; Relationships: [] };
       customer_summary: { Row: CustomerSummaryRow; Relationships: [] };
       shop_settings_public: { Row: Omit<ShopSettingsRow, "updated_by" | "admin_hidden_pages">; Relationships: [] };
+      storefront_home_public: { Row: Pick<StorefrontHomeRow, "id" | "updated_at" | "layout">; Relationships: [] };
       releases_public: { Row: Omit<ReleaseRow, "updated_at">; Relationships: [] };
       deals_public: { Row: Omit<DealRow, "active">; Relationships: [] };
     } & CommerceViews;

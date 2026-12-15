@@ -8,6 +8,7 @@ import {
   Layers,
   LayoutGrid,
   Mail,
+  PanelsTopLeft,
   Megaphone,
   Plus,
   QrCode,
@@ -95,7 +96,8 @@ export const ADMIN_SECTIONS: AdminSection[] = [
   {
     title: "Marketing",
     pages: [
-      { id: "social", label: "Social posts", href: "/admin/stories", icon: Megaphone, perm: "manage_marketing", hint: "Instagram and TikTok posts, ready to share." },
+      { id: "home-page", label: "Home page", href: "/admin/home-page", icon: PanelsTopLeft, perm: "manage_marketing", hint: "What shoppers see first: photo, rows, staff picks." },
+      { id: "social", label: "Social posts", href: "/admin/stories", icon: Megaphone, perm: "manage_marketing", hint: "Get a link or a ready post for Instagram and TikTok." },
       { id: "email", label: "Email", href: "/admin/email", icon: Mail, perm: "manage_email", hint: "Emails and lists." },
       { id: "drops", label: "Drops", href: "/admin/drops", icon: CalendarClock, perm: "manage_preorders", hint: "Upcoming drops and pre-orders." },
       { id: "deals", label: "Deals", href: "/admin/deals", icon: Tag, perm: "manage_deals", hint: "The deals page." },

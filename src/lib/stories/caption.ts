@@ -71,7 +71,10 @@ export function buildCaption(input: CaptionInput, platform: Platform): string {
   const link =
     platform === "instagram" ? `Link in bio, or ${input.shortUrl}` : `Shop: ${input.shortUrl} (link in bio)`;
 
-  if (input.pairs.length === 1) {
+  if (input.pairs.length === 0) {
+    // A plain link post (a page, not pairs).
+    lines.push(input.headline?.trim() || `New at ${input.shopName}`);
+  } else if (input.pairs.length === 1) {
     const p = input.pairs[0];
     const name = pairName(p.brand, p.model);
     lines.push(input.headline?.trim() || (input.wasPrice ? "Price drop" : "Just in"));

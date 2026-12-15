@@ -58,6 +58,7 @@ export function ShareKit({ postId }: { postId: string }) {
   const [video, setVideo] = useState<Asset | null>(null);
   const [videoProgress, setVideoProgress] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
   const [canVideo, setCanVideo] = useState(false);
 
   useEffect(() => {
@@ -109,10 +110,17 @@ export function ShareKit({ postId }: { postId: string }) {
     setVideoProgress(0);
     try {
       const { blob, ext } = await makeVideo(
-        { photos: kit.photos, endCard: story?.file ?? null, title: kit.title, price: kit.price },
+        {
+          photos: kit.photos,
+          endCard: story?.file ?? null,
+          title: kit.title,
+          price: kit.price,
+        },
         setVideoProgress,
       );
-      const file = new File([blob], `shoeboxx-${kit.code}.${ext}`, { type: blob.type });
+      const file = new File([blob], `shoeboxx-${kit.code}.${ext}`, {
+        type: blob.type,
+      });
       setVideo({ file, url: URL.createObjectURL(file) });
       if (ext === "webm") toast.message("Saved as WebM. TikTok takes it; for Reels, make it on an iPhone (MP4).");
     } catch (e) {
@@ -131,8 +139,44 @@ export function ShareKit({ postId }: { postId: string }) {
     );
   }
 
+  const isLink = kit.template === "link";
+
   return (
     <div className="space-y-4">
+      <div className="space-y-2 rounded-lg border-2 border-primary bg-background p-3">
+        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Your link</p>
+        <p className="break-all text-xl font-semibold text-foreground">{kit.shortUrl}</p>
+        <p className="text-xs text-muted-foreground">
+          Opens {kit.targetPath === "/" ? "the home page" : kit.targetPath}
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            copy(link, "Link");
+            setLinkCopied(true);
+            setTimeout(() => setLinkCopied(false), 1500);
+          }}
+          className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground"
+        >
+          {linkCopied ? <Check className="size-4" /> : <Copy className="size-4" />}{" "}
+          {linkCopied ? "Copied" : "Copy link"}
+        </button>
+        <ul className="space-y-1 pt-1 text-xs text-muted-foreground">
+          <li>
+            <span className="font-medium text-foreground">Instagram story:</span> add a Link sticker and paste.
+          </li>
+          <li>
+            <span className="font-medium text-foreground">Instagram post or Reel:</span> links in captions can&rsquo;t
+            be tapped, so put it in your bio (Edit profile, Links) and say &ldquo;link in bio&rdquo;.
+          </li>
+          <li>
+            <span className="font-medium text-foreground">TikTok:</span> paste it in your profile&rsquo;s bio link (Edit
+            profile, Website). TikTok only shows bio links on business accounts and bigger personal accounts.
+          </li>
+        </ul>
+      </div>
+
+      <p className="text-sm font-medium text-foreground">Want a picture to go with it?</p>
       <div className="flex gap-1 rounded-full bg-secondary p-1 text-sm">
         {PLATFORMS.map((p) => (
           <button
@@ -155,7 +199,10 @@ export function ShareKit({ postId }: { postId: string }) {
           hint={platform === "instagram" ? "Link sticker: link is copied" : "Photo post / story"}
           asset={story}
           aspect="aspect-[9/16]"
-          onShare={() => story && share(story, platform === "instagram" ? link : caption, platform === "instagram" ? "Link" : "Caption")}
+          onShare={() =>
+            story &&
+            share(story, platform === "instagram" ? link : caption, platform === "instagram" ? "Link" : "Caption")
+          }
         />
         <AssetCard
           title={platform === "instagram" ? "Feed post" : "Photo"}
@@ -164,37 +211,39 @@ export function ShareKit({ postId }: { postId: string }) {
           aspect="aspect-[4/5]"
           onShare={() => feed && share(feed, caption, "Caption")}
         />
-        <div className="space-y-1.5">
-          <div className="relative flex aspect-[9/16] items-center justify-center overflow-hidden rounded-lg border border-border bg-secondary">
-            {video ? (
-              <video src={video.url} className="size-full object-cover" muted loop playsInline autoPlay />
-            ) : videoProgress != null ? (
-              <span className="px-2 text-center text-xs text-muted-foreground tnum">
-                Recording… {Math.round(videoProgress * 100)}%
-              </span>
-            ) : (
+        {!isLink && (
+          <div className="space-y-1.5">
+            <div className="relative flex aspect-[9/16] items-center justify-center overflow-hidden rounded-lg border border-border bg-secondary">
+              {video ? (
+                <video src={video.url} className="size-full object-cover" muted loop playsInline autoPlay />
+              ) : videoProgress != null ? (
+                <span className="px-2 text-center text-xs text-muted-foreground tnum">
+                  Recording… {Math.round(videoProgress * 100)}%
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!canVideo || kit.photos.length === 0}
+                  onClick={buildVideo}
+                  className="flex flex-col items-center gap-1 px-2 text-center text-xs text-foreground disabled:opacity-50"
+                >
+                  <Film className="size-5" />
+                  {kit.photos.length === 0 ? "Add photos first" : canVideo ? "Make video" : "Not in this browser"}
+                </button>
+              )}
+            </div>
+            <p className="text-xs font-medium text-foreground">{platform === "instagram" ? "Reel" : "Video"}</p>
+            {video && (
               <button
                 type="button"
-                disabled={!canVideo || kit.photos.length === 0}
-                onClick={buildVideo}
-                className="flex flex-col items-center gap-1 px-2 text-center text-xs text-foreground disabled:opacity-50"
+                onClick={() => share(video, caption, "Caption")}
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-primary px-2 py-1.5 text-xs font-medium text-primary-foreground"
               >
-                <Film className="size-5" />
-                {kit.photos.length === 0 ? "Add photos first" : canVideo ? "Make video" : "Not in this browser"}
+                <Share2 className="size-3.5" /> Share
               </button>
             )}
           </div>
-          <p className="text-xs font-medium text-foreground">{platform === "instagram" ? "Reel" : "Video"}</p>
-          {video && (
-            <button
-              type="button"
-              onClick={() => share(video, caption, "Caption")}
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-primary px-2 py-1.5 text-xs font-medium text-primary-foreground"
-            >
-              <Share2 className="size-3.5" /> Share
-            </button>
-          )}
-        </div>
+        )}
       </div>
 
       <div className="space-y-1.5">
@@ -217,21 +266,11 @@ export function ShareKit({ postId }: { postId: string }) {
         </pre>
       </div>
 
-      <ol className="list-decimal space-y-1 pl-5 text-xs text-muted-foreground">
-        {platform === "instagram" ? (
-          <>
-            <li>Tap Share on what you want to post and pick Instagram (Stories, Feed or Reels).</li>
-            <li>Story: add a Link sticker and paste. Post or Reel: paste the caption.</li>
-            <li>Taps and sales from {kit.shortUrl} show on Social posts.</li>
-          </>
-        ) : (
-          <>
-            <li>Make the video (or use the photo), tap Share and pick TikTok.</li>
-            <li>Add a sound in TikTok, paste the caption, post.</li>
-            <li>Put {kit.shortUrl} in your bio to track taps and sales.</li>
-          </>
-        )}
-      </ol>
+      <p className="text-xs text-muted-foreground">
+        Tap Share on a picture and pick {platform === "instagram" ? "Instagram" : "TikTok"}. The{" "}
+        {platform === "instagram" ? "link (for a story) or caption" : "caption"} is copied at the same time, so just
+        paste.
+      </p>
     </div>
   );
 }

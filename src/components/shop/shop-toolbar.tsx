@@ -5,8 +5,8 @@ import { createContext, useContext, useState } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
+  activeFilterCount,
   buildShopQuery,
-  deeperFilterCount,
   type ShopFacets,
   type ShopFilters,
   type SortKey,
@@ -24,17 +24,6 @@ const SORT_LABELS: Record<SortKey, string> = {
   "price-asc": "Price: Low–High",
   "price-desc": "Price: High–Low",
 };
-
-export function activeFilterCount(f: ShopFilters): number {
-  return (
-    (f.brands?.length ?? 0) +
-    (f.sizes?.length ?? 0) +
-    (f.condition ? 1 : 0) +
-    (f.minPrice != null ? 1 : 0) +
-    (f.maxPrice != null ? 1 : 0) +
-    deeperFilterCount(f)
-  );
-}
 
 const FiltersVisible = createContext<{ show: boolean; setShow: (v: boolean) => void }>({
   show: true,

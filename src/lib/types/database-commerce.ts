@@ -69,7 +69,7 @@ export type StoryPostRow = {
   created_at: string;
   created_by: string | null;
   code: string;
-  template: "single" | "multi" | "price_drop";
+  template: "single" | "multi" | "price_drop" | "link";
   headline: string | null;
   product_ids: string[];
   unit_ids: string[];

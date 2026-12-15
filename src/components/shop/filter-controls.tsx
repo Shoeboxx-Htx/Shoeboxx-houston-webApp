@@ -4,9 +4,10 @@ import { useRouter, usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { buildShopQuery, deeperFilterCount, type ShopFacets, type ShopFilters } from "@/lib/shop-params";
+import { GRADE_LABELS, buildShopQuery, deeperFilterCount, type ShopFacets, type ShopFilters } from "@/lib/shop-params";
 import type { Cut } from "@/lib/taste/attributes";
 import { normalizeSize } from "@/lib/sizes";
+import type { ConditionGrade } from "@/lib/constants";
 
 const CUT_LABELS: Record<Cut, string> = { high: "High top", mid: "Mid top", low: "Low top" };
 
@@ -30,11 +31,12 @@ const SWATCH: Record<string, string> = {
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-type ListKey = "brands" | "sizes" | "cuts" | "models" | "colors" | "materials";
+type ListKey = "brands" | "sizes" | "grades" | "cuts" | "models" | "colors" | "materials" | "collabs" | "styles";
 
 /**
- * Shop filters, quiet by default: the everyday ones (size, condition, brand,
- * price) up top, and "More filters" (height, model, color, material) folded
+ * Shop filters, quiet by default: the everyday ones (size, just in / below
+ * retail, condition, brand, price) up top, and "More filters" (height, model,
+ * color, collab, style, material) folded
  * away until someone wants to get specific. Every change updates the URL, so
  * any filtered view can be shared.
  */
@@ -72,7 +74,12 @@ export function FilterControls({
 
   const deeper = deeperFilterCount(filters);
   const hasDeeper =
-    facets.cuts.length > 0 || facets.models.length > 1 || facets.colors.length > 1 || facets.materials.length > 0;
+    facets.cuts.length > 0 ||
+    facets.models.length > 1 ||
+    facets.colors.length > 1 ||
+    facets.materials.length > 0 ||
+    facets.collabs.length > 0 ||
+    facets.styles.length > 0;
 
   return (
     <div className="divide-y divide-border border-b border-border">
@@ -102,16 +109,31 @@ export function FilterControls({
         </Group>
       )}
 
-      <Group label="Condition" count={filters.condition ? 1 : 0} defaultOpen>
-        <Options
-          options={[
-            ["ds", "New"],
-            ["used", "Used"],
-          ]}
-          isOn={(v) => filters.condition === v}
-          onToggle={(v) => patch({ condition: filters.condition === v ? undefined : (v as "ds" | "used") })}
-        />
-      </Group>
+      {(facets.justIn > 0 || facets.belowRetail > 0 || filters.justIn || filters.belowRetail) && (
+        <Group label="Show only" count={(filters.justIn ? 1 : 0) + (filters.belowRetail ? 1 : 0)} defaultOpen>
+          <Options
+            options={[
+              ...(facets.justIn > 0 || filters.justIn ? [["justIn", "Just in (last 2 weeks)"] as const] : []),
+              ...(facets.belowRetail > 0 || filters.belowRetail ? [["belowRetail", "Below retail price"] as const] : []),
+            ]}
+            isOn={(v) => !!filters[v as "justIn" | "belowRetail"]}
+            onToggle={(v) => {
+              const k = v as "justIn" | "belowRetail";
+              patch({ [k]: filters[k] ? undefined : true });
+            }}
+          />
+        </Group>
+      )}
+
+      {facets.grades.length > 0 && (
+        <Group label="Condition" count={filters.grades?.length} defaultOpen>
+          <Options
+            options={facets.grades.map((g) => [g, GRADE_LABELS[g]])}
+            isOn={(v) => !!filters.grades?.includes(v as ConditionGrade)}
+            onToggle={(v) => toggle("grades", v)}
+          />
+        </Group>
+      )}
 
       {facets.brands.length > 1 && (
         <Group label="Brand" count={filters.brands?.length} defaultOpen={!!filters.brands?.length}>
@@ -191,6 +213,24 @@ export function FilterControls({
               </div>
             </Group>
           )}
+          {facets.collabs.length > 0 && (
+            <Group label="Collab" count={filters.collabs?.length} defaultOpen={!!filters.collabs?.length} nested>
+              <Options
+                options={facets.collabs.map((c) => [c, c])}
+                isOn={(v) => !!filters.collabs?.includes(v)}
+                onToggle={(v) => toggle("collabs", v)}
+              />
+            </Group>
+          )}
+          {facets.styles.length > 0 && (
+            <Group label="Style" count={filters.styles?.length} defaultOpen={!!filters.styles?.length} nested>
+              <Options
+                options={facets.styles.map((st) => [st, cap(st)])}
+                isOn={(v) => !!filters.styles?.includes(v)}
+                onToggle={(v) => toggle("styles", v)}
+              />
+            </Group>
+          )}
           {facets.materials.length > 0 && (
             <Group label="Material" count={filters.materials?.length} defaultOpen={!!filters.materials?.length} nested>
               <Options
@@ -256,7 +296,7 @@ function MoreFilters({ count, children }: { count: number; children: React.React
           More filters
           {count > 0 && <span className="ml-1.5 text-muted-foreground tabular-nums">({count})</span>}
         </span>
-        <span className="text-sm font-normal text-muted-foreground">{open ? "Less" : "Height, color…"}</span>
+        <span className="text-sm font-normal text-muted-foreground">{open ? "Less" : "Height, model, color, collab…"}</span>
       </button>
       {open && <div className="divide-y divide-border/60 border-t border-border/60 pl-3">{children}</div>}
     </div>
