@@ -21,14 +21,7 @@ function usd(n: number | null | undefined) {
 }
 
 /** One trade-in on the admin board: details, offer, answer, drop-off. */
-export function TradeInCard({
-  t,
-  suggestSlot,
-}: {
-  t: AdminTradeIn;
-  /** Offer calculator (pricing tools), when available. */
-  suggestSlot?: (apply: (cash: number) => void) => React.ReactNode;
-}) {
+export function TradeInCard({ t }: { t: AdminTradeIn }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [details, setDetails] = useState({
@@ -169,7 +162,6 @@ export function TradeInCard({
               Store credit (+{Math.round(TRADE_IN_CREDIT_BONUS * 100)}%)
               <input className={cn(field, "mt-1 w-28 tabular-nums")} inputMode="decimal" placeholder="$" value={credit} onChange={(e) => setCredit(e.target.value.replace(/[^0-9.]/g, ""))} />
             </label>
-            {suggestSlot?.((n) => setCashAndCredit(String(n)))}
           </div>
           <textarea className={cn(field, "mt-2")} rows={2} placeholder="Note to the customer (optional)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} />
           <div className="mt-2 flex flex-wrap gap-2">

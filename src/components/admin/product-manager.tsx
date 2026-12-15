@@ -12,7 +12,6 @@ import { updateProduct } from "@/lib/actions/admin-products";
 import { addUnit, updateUnit, removeUnit } from "@/lib/actions/admin-units";
 import type { AdminUnit } from "@/lib/queries/admin";
 import type { Database } from "@/lib/types/database";
-import { PriceAssist } from "@/components/admin/pricing/price-assist";
 import {
   CATEGORIES,
   CATEGORY_LABELS,
@@ -305,13 +304,6 @@ function UnitCard({
               </div>
             )}
           </div>
-          {perms.seeCost && (
-            <PriceAssist
-              unitId={unit.id}
-              initialComp={unit.market_comp ?? null}
-              onUse={(price) => setAskingPrice(String(price))}
-            />
-          )}
           {isUsedGrade(unit.condition_grade as ConditionGrade) && (
             <div>
               <label className={labelCls}>Condition notes</label>
