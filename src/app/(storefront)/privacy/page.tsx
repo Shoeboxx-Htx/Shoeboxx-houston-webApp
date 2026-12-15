@@ -55,7 +55,7 @@ function buildSections(shop: ShopSettings): LegalSection[] {
           </li>
           <li>
             <strong>How you use the site:</strong> pairs you view, sizes you pick, searches, and
-            your picks in the Back Room (including how long you looked at a card). Before you
+            your picks in Discover (including how long you looked at a card). Before you
             sign up this is tied to a random ID in a cookie, not to you; when you give us your
             email it joins your profile. Browsers that send a Global Privacy Control signal
             aren&rsquo;t tracked this way.

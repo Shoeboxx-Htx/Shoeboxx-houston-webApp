@@ -94,7 +94,7 @@ export default async function HuntOfferPage({ params }: { params: Promise<{ toke
   };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-16">
+    <div className="mx-auto max-w-[1440px] px-4 pb-28 pt-6 sm:px-6 lg:px-10 lg:pb-16">
       <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-gold/30 bg-gold/5 px-4 py-3">
         <Clock className="size-4 text-gold" />
         <p className="text-sm text-foreground">

@@ -3,14 +3,13 @@ import { createSupabasePublicClient } from "@/lib/supabase/public";
 import type { ProductPublicRow, UnitPublicRow } from "@/lib/types/database";
 import {
   type ProductWithUnits,
-  availableUnits,
-  fromPrice,
   isSoldOut,
-  availableSizes,
   availableGrades,
 } from "@/lib/domain/product";
-import type { Category } from "@/lib/constants";
-import { canPersonalize, rankForYou, type ShopperTaste } from "@/lib/personalize/rank";
+import type { ShopFacets, ShopFilters, SortKey } from "@/lib/shop-params";
+import { shopFacets, matches, sortProducts, matchesQuery } from "@/lib/shop-filter";
+
+export type { ShopFacets, ShopFilters, SortKey };
 
 export const CATALOG_TAG = "catalog";
 
@@ -129,132 +128,29 @@ export async function getAllLiveSlugs(): Promise<string[]> {
 // ---------------------------------------------------------------------------
 // Shop filtering / sorting (applied in the RSC over the cached catalog)
 // ---------------------------------------------------------------------------
-export type SortKey = "for-you" | "newest" | "price-asc" | "price-desc";
-
-export interface ShopFilters {
-  category?: Category;
-  brands?: string[];
-  sizes?: string[];
-  /** "ds" = deadstock only, "used" = any used grade. */
-  condition?: "ds" | "used";
-  minPrice?: number;
-  maxPrice?: number;
-  sort?: SortKey;
-  /** Free-text search over brand, model, colorway and style code. */
-  q?: string;
-}
-
 export interface ShopResult {
   products: ProductWithUnits[];
-  /** The order actually applied (an absent sort resolves to for-you or newest). */
+  /** The order actually applied. */
   sort: SortKey;
   /** Facets for building filter controls, derived from the current category. */
-  facets: {
-    brands: string[];
-    sizes: string[];
-    priceRange: [number, number];
-  };
+  facets: ShopFacets;
 }
 
-export async function getShop(filters: ShopFilters, taste: ShopperTaste | null = null): Promise<ShopResult> {
+export async function getShop(filters: ShopFilters): Promise<ShopResult> {
   const catalog = await getCatalog();
 
   const scope = filters.category
     ? catalog.filter((p) => p.category === filters.category)
     : catalog;
 
-  // Facets reflect the category scope (before the finer filters).
-  const brands = [...new Set(scope.map((p) => p.brand))].sort();
-  const sizeSet = new Set<string>();
-  let lo = Infinity;
-  let hi = 0;
-  for (const p of scope) {
-    for (const s of availableSizes(p)) sizeSet.add(s);
-    for (const u of availableUnits(p)) {
-      lo = Math.min(lo, u.asking_price);
-      hi = Math.max(hi, u.asking_price);
-    }
-  }
-  const priceRange: [number, number] = [
-    Number.isFinite(lo) ? Math.floor(lo) : 0,
-    hi ? Math.ceil(hi) : 0,
-  ];
+  const facets = shopFacets(scope, filters);
+  const sort: SortKey = filters.sort ?? "newest";
+  const products = sortProducts(scope.filter((p) => matches(p, filters)), sort);
 
-  let products = scope.filter((p) => matches(p, filters));
-
-  const personal = canPersonalize(taste);
-  let sort: SortKey = filters.sort ?? (personal ? "for-you" : "newest");
-  if (sort === "for-you" && !personal) sort = "newest";
-  products = sort === "for-you" && personal ? rankForYou(products, taste) : sortProducts(products, sort);
-
-  return {
-    products,
-    sort,
-    facets: { brands, sizes: sortSizes([...sizeSet]), priceRange },
-  };
+  return { products, sort, facets };
 }
 
-/** Every word of the query must appear in brand/model/colorway/style code. */
-export function matchesQuery(p: ProductPublicRow, q: string): boolean {
-  const hay = [p.brand, p.model, p.colorway, p.style_code, ...(p.tags ?? [])]
-    .filter(Boolean)
-    .join(" ")
-    .toLowerCase();
-  return q
-    .toLowerCase()
-    .split(/\s+/)
-    .filter(Boolean)
-    .every((w) => hay.includes(w));
-}
-
-function matches(p: ProductWithUnits, f: ShopFilters): boolean {
-  if (f.q && !matchesQuery(p, f.q)) return false;
-  if (f.brands?.length && !f.brands.includes(p.brand)) return false;
-
-  // Unit-level filters must be satisfied by at least one available unit.
-  const units = availableUnits(p);
-  const ok = units.some((u) => {
-    if (f.sizes?.length && !f.sizes.includes(u.size)) return false;
-    if (f.condition === "ds" && u.condition_grade !== "DS") return false;
-    if (f.condition === "used" && u.condition_grade === "DS") return false;
-    if (f.minPrice != null && u.asking_price < f.minPrice) return false;
-    if (f.maxPrice != null && u.asking_price > f.maxPrice) return false;
-    return true;
-  });
-  return ok;
-}
-
-function sortProducts(list: ProductWithUnits[], sort: SortKey): ProductWithUnits[] {
-  const copy = [...list];
-  switch (sort) {
-    case "price-asc":
-      return copy.sort((a, b) => (fromPrice(a) ?? 0) - (fromPrice(b) ?? 0));
-    case "price-desc":
-      return copy.sort((a, b) => (fromPrice(b) ?? 0) - (fromPrice(a) ?? 0));
-    case "newest":
-    case "for-you":
-    default:
-      return copy.sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at));
-  }
-}
-
-const APPAREL_ORDER = ["XXS", "XS", "S", "M", "L", "XL", "XXL", "2XL", "XXXL", "3XL"];
-
-/** Shoe sizes low→high, then clothing XS→XXL, then anything else A→Z. */
-function sortSizes(sizes: string[]): string[] {
-  const rank = (s: string): [number, number, string] => {
-    const n = parseFloat(s.match(/(\d+(\.\d+)?)/)?.[1] ?? "");
-    if (!Number.isNaN(n) && !/^\d?X+[SL]$/i.test(s.trim())) return [0, n, s];
-    const a = APPAREL_ORDER.indexOf(s.trim().toUpperCase());
-    if (a >= 0) return [1, a, s];
-    return [2, 0, s];
-  };
-  return sizes.sort((a, b) => {
-    const [ga, na, sa] = rank(a);
-    const [gb, nb, sb] = rank(b);
-    return ga - gb || na - nb || sa.localeCompare(sb);
-  });
-}
+export { matchesQuery };
 
 // re-export for callers building badge rows
 export { availableGrades };

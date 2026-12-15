@@ -49,7 +49,7 @@ export function ProductImage({
 
 function PlaceholderTile({ brand, label }: { brand?: string; label: string }) {
   return (
-    <div className="absolute inset-0 flex flex-col items-center justify-center overflow-hidden bg-[radial-gradient(120%_100%_at_50%_0%,#201d19_0%,#121110_55%,#0d0c0b_100%)] p-4 text-center">
+    <div className="absolute inset-0 flex flex-col items-center justify-center overflow-hidden bg-[radial-gradient(120%_100%_at_50%_0%,#262626_0%,#1b1b1b_60%,#171717_100%)] p-4 text-center">
       {/* faint ghost initial */}
       <span
         aria-hidden

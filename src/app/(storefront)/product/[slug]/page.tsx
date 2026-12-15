@@ -1,3 +1,4 @@
+import { CATEGORY_LABELS } from "@/lib/constants";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -116,12 +117,12 @@ export default async function ProductPage({
   const related = await getRelated(product, 4);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-28 pt-8 sm:px-6 lg:px-8 lg:pb-16">
+    <div className="mx-auto max-w-[1440px] px-4 pb-28 pt-6 sm:px-6 lg:px-10 lg:pb-16">
       <JsonLd data={productJsonLd(product)} />
       <TrackOnMount type="product_view" productId={product.id} brand={product.brand} />
-      <nav className="mb-6 text-xs text-muted-foreground">
-        <Link href="/shop" className="hover:text-gold">
-          Shop
+      <nav className="mb-5 text-sm text-muted-foreground">
+        <Link href={`/shop?category=${product.category}`} className="hover:text-foreground">
+          {CATEGORY_LABELS[product.category]}
         </Link>
         <span className="mx-2">/</span>
         <span className="text-foreground">{product.model}</span>
@@ -131,10 +132,8 @@ export default async function ProductPage({
 
       {related.length > 0 && (
         <section className="mt-20">
-          <h2 className="mb-6 font-display text-2xl uppercase text-foreground">
-            You might also like
-          </h2>
-          <ProductGrid products={related} priorityCount={0} />
+          <h2 className="mb-5 text-2xl font-medium tracking-tight text-foreground">You might also like</h2>
+          <ProductGrid products={related} priorityCount={0} className="lg:grid-cols-4" />
         </section>
       )}
     </div>
