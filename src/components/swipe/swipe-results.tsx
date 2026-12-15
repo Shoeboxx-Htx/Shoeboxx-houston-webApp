@@ -2,20 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { BellRing, Heart, Share2, Store } from "lucide-react";
-import { getResultsAction, type ResultItem, type SwipeResults as Results } from "@/lib/actions/swipe";
-import type { TasteReport } from "@/lib/swipe/report";
+import { BellRing, Heart, Share2, Sparkles, Store } from "lucide-react";
+import { getResultsAction, type ResultItem, type SwipeResults as Results, type TastePick } from "@/lib/actions/swipe";
 import { ProductImage } from "@/components/product/product-image";
 
 const usd = (n: number) => `$${n.toLocaleString()}`;
-const pct = (n: number) => `${Math.round(n * 100)}%`;
-
-const STANCE_SHORT: Record<TasteReport["condition"]["stance"], string> = {
-  new_only: "New only",
-  used_ok: "Clean used OK",
-  prefers_used: "Loves a used deal",
-  unknown: "",
-};
 
 export function SwipeResults({ onKeepSwiping, onChangeSizes }: { onKeepSwiping: () => void; onChangeSizes: () => void }) {
   const [data, setData] = useState<Results | null>(null);
@@ -34,17 +25,14 @@ export function SwipeResults({ onKeepSwiping, onChangeSizes }: { onKeepSwiping: 
     return <div className="mx-auto h-96 w-full max-w-xl animate-pulse rounded-2xl border border-border/60 bg-card/40" />;
   }
 
-  const { report, inStock, notify, liked } = data;
+  const { inStock, notify, liked } = data;
 
   return (
     <div className="mx-auto w-full max-w-xl space-y-10">
       <header className="text-center">
         <p className="font-display text-xs uppercase tracking-[0.3em] text-gold">Your results</p>
-        <p className="mt-2 text-sm text-muted-foreground">
-          {report.totals.swiped} swiped · {report.totals.yes} yes · {report.totals.notify} notify me ·{" "}
-          {report.totals.passed} passed
-        </p>
-        <div className="mt-4 flex justify-center gap-2">
+        <p className="mt-2 text-sm text-muted-foreground">{data.swiped} swiped so far</p>
+        <div className="mt-4 flex flex-wrap justify-center gap-2">
           <button
             type="button"
             onClick={onKeepSwiping}
@@ -58,7 +46,9 @@ export function SwipeResults({ onKeepSwiping, onChangeSizes }: { onKeepSwiping: 
         </div>
       </header>
 
-      <TasteSection report={report} />
+      <TasteSection data={data} />
+
+      {data.picks.length > 0 && <PicksSection picks={data.picks} />}
 
       <section className="space-y-3">
         <SectionTitle icon={<Store className="size-4" />} title="At the store in your size" />
@@ -150,14 +140,11 @@ function ItemList({ items }: { items: ResultItem[] }) {
   );
 }
 
-function TasteSection({ report }: { report: TasteReport }) {
-  const brandsForCard = report.brands.slice(0, 3).map((b) => b.brand);
-  const band = report.price.band;
-  const priceText = band ? (band.low === band.high ? `~$${band.low}` : `$${band.low}–${band.high}`) : "";
+function TasteSection({ data }: { data: Results }) {
+  const { identity, insights } = data;
   const imageUrl = `/api/taste-card?${new URLSearchParams({
-    b: brandsForCard.join(","),
-    p: priceText,
-    v: STANCE_SHORT[report.condition.stance],
+    t: identity.title,
+    b: identity.traits.join(","),
   }).toString()}`;
 
   const share = async () => {
@@ -174,16 +161,17 @@ function TasteSection({ report }: { report: TasteReport }) {
     window.open(imageUrl, "_blank", "noopener");
   };
 
-  const enough = report.totals.swiped >= 5;
-
   return (
-    <section className="space-y-5 rounded-2xl border border-gold/30 bg-card/40 p-5">
+    <section className="space-y-4 rounded-2xl border border-gold/30 bg-card/40 p-5">
       <div className="flex items-start justify-between gap-3">
-        <div>
-          <h2 className="font-display text-2xl uppercase text-foreground">Your taste</h2>
-          <p className="text-xs text-muted-foreground">Based only on what you swiped here.</p>
+        <div className="min-w-0">
+          <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Your taste</p>
+          <h2 className="font-display text-3xl uppercase leading-tight text-foreground">{identity.title}</h2>
+          {identity.traits.length > 0 && (
+            <p className="mt-1 text-sm text-muted-foreground">{identity.traits.join(" · ")}</p>
+          )}
         </div>
-        {enough && brandsForCard.length > 0 && (
+        {insights.length > 0 && (
           <button
             type="button"
             onClick={share}
@@ -194,105 +182,55 @@ function TasteSection({ report }: { report: TasteReport }) {
         )}
       </div>
 
-      <ul className="space-y-1.5">
-        {report.headlines.map((h) => (
-          <li key={h} className="text-sm text-foreground">
-            {h}
+      {insights.length > 0 ? (
+        <ul className="space-y-3">
+          {insights.map((i) => (
+            <li key={i.key}>
+              <p className="text-sm font-semibold text-foreground">{i.title}</p>
+              <p className="text-sm text-muted-foreground">{i.body}</p>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          Swipe a few more and we&rsquo;ll tell you something about your taste you didn&rsquo;t know.
+        </p>
+      )}
+    </section>
+  );
+}
+
+function PicksSection({ picks }: { picks: TastePick[] }) {
+  return (
+    <section className="space-y-3">
+      <SectionTitle icon={<Sparkles className="size-4" />} title="Picked for your taste" />
+      <p className="text-sm text-muted-foreground">In your size and at the store now.</p>
+      <ul className="grid grid-cols-2 gap-3">
+        {picks.map((u) => (
+          <li key={u.unitId}>
+            <Link href={`/product/${u.slug}`} className="block overflow-hidden rounded-xl border border-border/60 bg-card hover:border-gold/40">
+              <ProductImage path={u.image} alt={`${u.brand} ${u.model}`} brand={u.brand} label={u.model} sizes="240px" />
+              <div className="space-y-1 p-3">
+                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">{u.brand}</p>
+                <p className="line-clamp-1 text-sm font-medium text-foreground">{u.model}</p>
+                <p className="text-xs text-muted-foreground">
+                  Size {u.size} · {u.grade}
+                </p>
+                <p className="price text-sm text-foreground">{usd(u.price)}</p>
+                {u.why.length > 0 && (
+                  <div className="flex flex-wrap gap-1 pt-0.5">
+                    {u.why.map((w) => (
+                      <span key={w} className="rounded-full border border-border px-2 py-0.5 text-[10px] text-muted-foreground">
+                        {w}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </Link>
           </li>
         ))}
       </ul>
-
-      {enough && (
-        <div className="grid gap-5 sm:grid-cols-2">
-          {report.brands.length > 0 && (
-            <div className="space-y-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Brands you said yes to</h3>
-              <ul className="space-y-1.5">
-                {report.brands.map((b) => (
-                  <li key={b.brand} className="text-sm">
-                    <div className="flex justify-between gap-2">
-                      <span className="text-foreground">{b.brand}</span>
-                      <span className="tabular-nums text-muted-foreground">
-                        {b.yes} of {b.seen}
-                      </span>
-                    </div>
-                    <div className="mt-1 h-1.5 rounded-full bg-secondary">
-                      <div className="h-full rounded-full bg-gold" style={{ width: `${b.pct}%` }} />
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          <div className="space-y-4">
-            {report.models.length > 0 && (
-              <div className="space-y-1.5">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Top models</h3>
-                <ol className="list-inside list-decimal text-sm text-foreground">
-                  {report.models.map((m) => (
-                    <li key={m}>{m}</li>
-                  ))}
-                </ol>
-              </div>
-            )}
-
-            <div className="space-y-1.5">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Price</h3>
-              <p className="text-sm text-foreground">
-                {band ? (
-                  <>
-                    Sweet spot <span className="price">{priceText}</span>
-                    {report.price.topYes != null && (
-                      <>
-                        {" "}
-                        · highest yes <span className="price">{usd(report.price.topYes)}</span>
-                      </>
-                    )}
-                    {report.price.passAbove != null && (
-                      <>
-                        {" "}
-                        · mostly pass above <span className="price">{usd(report.price.passAbove)}</span>
-                      </>
-                    )}
-                  </>
-                ) : (
-                  "Not enough priced swipes yet."
-                )}
-              </p>
-            </div>
-
-            <div className="space-y-1.5">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">New vs used</h3>
-              <p className="text-sm text-foreground">
-                {report.condition.newSeen > 0 && (
-                  <>
-                    New: yes to {pct(report.condition.newYes / report.condition.newSeen)}
-                    {report.condition.usedSeen > 0 ? " · " : ""}
-                  </>
-                )}
-                {report.condition.usedSeen > 0 && <>Used: yes to {pct(report.condition.usedYes / report.condition.usedSeen)}</>}
-              </p>
-            </div>
-
-            {report.colors.length > 0 && (
-              <div className="space-y-1.5">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Colors</h3>
-                <p className="text-sm text-foreground">{report.colors.map((c) => c.color).join(" · ")}</p>
-              </div>
-            )}
-
-            {report.categories.length > 1 && (
-              <div className="space-y-1.5">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Shoes vs clothing</h3>
-                <p className="text-sm text-foreground">
-                  {report.categories.map((c) => `${c.label}: ${c.yes} of ${c.seen}`).join(" · ")}
-                </p>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
     </section>
   );
 }

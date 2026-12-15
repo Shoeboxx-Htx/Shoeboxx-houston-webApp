@@ -8,9 +8,17 @@ import { currentShopper, ensureAnonId, identifyShopper } from "@/lib/customers/i
 import { logCustomerEvent } from "@/lib/customers/events";
 import { allowPerHour } from "@/lib/rate-limit";
 import { upsertHuntEntry } from "@/lib/hunt/matching";
-import { buildDeck, SWIPE_KINDS, type DeckStyle, type SwipeCard, type SwipeKind } from "@/lib/swipe/deck-rules";
+import { buildDeck, SWIPE_KINDS, SWIPE_KIND_CATEGORIES, type DeckStyle, type SwipeCard, type SwipeKind } from "@/lib/swipe/deck-rules";
 import { cardPrice } from "@/lib/swipe/pricing";
-import { swipeReport, type ReportSwipe, type TasteReport } from "@/lib/swipe/report";
+import { loadInStock, loadShopperTaste } from "@/lib/taste/load";
+import { shopperInsights, tasteIdentity, type ShopperInsight, type TasteIdentity } from "@/lib/taste/insights";
+import { rankPicks } from "@/lib/taste/picks";
+import { chip } from "@/lib/taste/phrases";
+import { styleAttributes } from "@/lib/taste/attributes";
+import { tasteProbability } from "@/lib/taste/model";
+
+/** Swipes before the deck starts leaning toward their taste. */
+const TASTE_DECK_AFTER = 12;
 import { cleanSizeList, normalizeSize } from "@/lib/sizes";
 import { PREFS_COOKIE, parsePrefsCookie, prefsComplete, readSwipePrefs, type SwipePrefs } from "@/lib/swipe/prefs";
 
@@ -103,6 +111,24 @@ export async function getDeckAction(input?: z.input<typeof prefsSchema>): Promis
     units: byProduct.get(p.id) ?? [],
   }));
 
+  // After enough swipes, lean the deck toward their taste (still exploring).
+  let score: ((s: DeckStyle, c: SwipeCard) => number) | undefined;
+  if (ready && seen.size >= TASTE_DECK_AFTER) {
+    const taste = await loadShopperTaste(admin, shopper.customerId ? { customerId: shopper.customerId } : { anonId });
+    if (taste && taste.model.confidence !== "none") {
+      const model = taste.model;
+      const attrs = new Map<string, ReturnType<typeof styleAttributes>>();
+      score = (s, c) => {
+        let a = attrs.get(s.id);
+        if (!a) {
+          a = styleAttributes(s);
+          attrs.set(s.id, a);
+        }
+        return tasteProbability(model, { brand: s.brand, category: s.category, attrs: a, price: c.price, retail: s.retail_price, condition: c.condition });
+      };
+    }
+  }
+
   return {
     prefs,
     ready,
@@ -113,6 +139,7 @@ export async function getDeckAction(input?: z.input<typeof prefsSchema>): Promis
           kinds: prefs.kinds,
           sizes: { shoe: prefs.kinds.includes("shoes") ? prefs.shoeSizes : [], apparel: prefs.kinds.includes("clothing") ? prefs.apparelSizes : [] },
           seen,
+          score,
         })
       : [],
     swipedBefore: seen.size,
@@ -312,8 +339,18 @@ export interface InStockMatch extends ResultItem {
   price: number;
 }
 
+/** A pair in stock picked for their taste, with why (short chips). */
+export interface TastePick extends InStockMatch {
+  why: string[];
+}
+
 export interface SwipeResults {
-  report: TasteReport;
+  swiped: number;
+  /** Two or three short things about their taste. Deliberately light. */
+  insights: ShopperInsight[];
+  identity: TasteIdentity;
+  /** In stock in their size and matches their taste (not swiped yet). */
+  picks: TastePick[];
   /** Styles they said yes to that are at the store now, in their sizes. */
   inStock: InStockMatch[];
   /** "Notify me" styles not in stock. */
@@ -332,11 +369,15 @@ export async function getResultsAction(): Promise<SwipeResults> {
 
   let q = admin
     .from("swipes")
-    .select("product_id, action, shown_price, condition, created_at")
+    .select("product_id, action, created_at")
     .order("created_at", { ascending: false })
     .limit(1000);
   q = shopper.customerId ? q.eq("customer_id", shopper.customerId) : q.eq("anon_id", anonId);
-  const { data: swipes } = await q;
+  const [{ data: swipes }, taste, stock] = await Promise.all([
+    q,
+    loadShopperTaste(admin, shopper.customerId ? { customerId: shopper.customerId } : { anonId }),
+    loadInStock(admin),
+  ]);
   const ids = [...new Set((swipes ?? []).map((s) => s.product_id))];
 
   const pub = createSupabasePublicClient();
@@ -352,24 +393,6 @@ export async function getResultsAction(): Promise<SwipeResults> {
       ])
     : [{ data: [] }, { data: [] }];
   const byId = new Map((products ?? []).map((p) => [p.id, p]));
-
-  const rows: ReportSwipe[] = [];
-  for (const s of swipes ?? []) {
-    const p = byId.get(s.product_id);
-    if (!p) continue;
-    rows.push({
-      productId: p.id,
-      brand: p.brand,
-      model: p.model,
-      colorway: p.colorway,
-      category: p.category,
-      condition: s.condition,
-      price: s.shown_price != null ? Number(s.shown_price) : null,
-      action: s.action,
-      at: s.created_at,
-    });
-  }
-  const report = swipeReport(rows);
 
   // Latest action per style.
   const latest = new Map<string, "pass" | "like" | "hunt">();
@@ -420,5 +443,41 @@ export async function getResultsAction(): Promise<SwipeResults> {
     else liked.push(item(p));
   }
 
-  return { report, inStock, notify, liked, identified: !!shopper.customerId && !!shopper.email };
+  let picks: TastePick[] = [];
+  if (taste && taste.model.confidence !== "none") {
+    const allowed = new Set(prefs.kinds.flatMap((k) => SWIPE_KIND_CATEGORIES[k]));
+    picks = rankPicks({
+      model: taste.model,
+      products: new Map([...stock.products].filter(([, p]) => allowed.has(p.category))),
+      units: stock.units,
+      shoeSizes: prefs.kinds.includes("shoes") ? prefs.shoeSizes : [],
+      apparelSizes: prefs.kinds.includes("clothing") ? prefs.apparelSizes : [],
+      exclude: new Set([...latest.keys(), ...taste.purchasedIds]),
+      limit: 4,
+      needReason: true,
+    }).map((p) => ({
+        productId: p.productId,
+        slug: p.slug,
+        brand: p.brand,
+        model: p.model,
+        colorway: p.colorway,
+        image: p.image,
+        unitId: p.unitId,
+        size: p.size,
+        grade: p.grade,
+        price: p.price,
+        why: p.reasons.slice(0, 2).map(chip),
+      }));
+  }
+
+  return {
+    swiped: latest.size,
+    insights: taste ? shopperInsights(taste.model, taste.obs) : [],
+    identity: taste ? tasteIdentity(taste.model) : { title: "Still figuring it out", traits: [] },
+    picks,
+    inStock,
+    notify,
+    liked,
+    identified: !!shopper.customerId && !!shopper.email,
+  };
 }

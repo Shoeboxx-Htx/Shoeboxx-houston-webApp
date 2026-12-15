@@ -2,6 +2,8 @@ import Link from "next/link";
 import { requirePermission } from "@/lib/auth/profile";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { brandConditionGap, priceCurve, styleDemand, type SwipeLike } from "@/lib/swipe/insights";
+import { loadTasteProducts } from "@/lib/taste/load";
+import { attributeDemand, type AttributeDemand } from "@/lib/taste/demand";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +46,13 @@ export default async function SwipeInsightsPage() {
     .slice(0, 8)
     .map((d) => ({ d, curve: priceCurve(rows.filter((r) => r.product_id === d.productId)) }))
     .filter((c) => c.curve.length > 1);
+  const tasteProducts = await loadTasteProducts(supabase, ids.slice(0, 2000));
+  const attrDemand = attributeDemand(
+    (swipes ?? []).map((s) => ({ product_id: s.product_id, action: s.action, who: s.customer_id ?? s.anon_id ?? "?" })),
+    tasteProducts,
+  );
+  const winning = attrDemand.filter((a) => a.lift >= 1.1).slice(0, 14);
+  const losing = attrDemand.filter((a) => a.lift <= 0.9).slice(-8).reverse();
   const label = (id: string) => {
     const p = byId.get(id);
     return p ? `${p.brand} ${p.model}${p.colorway ? ` "${p.colorway}"` : ""}` : "Unknown";
@@ -61,6 +70,20 @@ export default async function SwipeInsightsPage() {
           a couple of months, compare with real purchases before setting prices from it.
         </p>
       </div>
+
+      {(winning.length > 0 || losing.length > 0) && (
+        <section>
+          <h2 className="font-medium text-foreground">What wins across all shoppers</h2>
+          <p className="mb-2 text-xs text-muted-foreground">
+            Colors, materials, shapes, collabs and stories by yes rate vs the store average. Buy and feature more of
+            the left column. Needs 10+ swipes from 3+ people to show.
+          </p>
+          <div className="grid gap-4 md:grid-cols-2">
+            <AttrTable title="Pulling yeses" rows={winning} />
+            <AttrTable title="Getting passed" rows={losing} />
+          </div>
+        </section>
+      )}
 
       <section>
         <h2 className="mb-2 font-medium text-foreground">Demand by style</h2>
@@ -175,6 +198,43 @@ export default async function SwipeInsightsPage() {
           </div>
         </section>
       )}
+    </div>
+  );
+}
+
+function AttrTable({ title, rows }: { title: string; rows: AttributeDemand[] }) {
+  return (
+    <div className="overflow-x-auto rounded-xl border border-border bg-card">
+      <table className="w-full text-sm">
+        <thead className="text-left text-xs text-muted-foreground">
+          <tr className="border-b border-border">
+            <th className="px-3 py-2 font-medium">{title}</th>
+            <th className="px-3 py-2 text-right font-medium">Swipes</th>
+            <th className="px-3 py-2 text-right font-medium">Yes rate</th>
+            <th className="px-3 py-2 text-right font-medium">vs avg</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.length === 0 ? (
+            <tr>
+              <td colSpan={4} className="px-3 py-3 text-xs text-muted-foreground">
+                Nothing stands out yet.
+              </td>
+            </tr>
+          ) : (
+            rows.map((a) => (
+              <tr key={a.feature} className="border-b border-border/60 last:border-0">
+                <td className="px-3 py-2 text-foreground">
+                  {a.label} <span className="text-xs text-muted-foreground">· {a.dimLabel.toLowerCase()}</span>
+                </td>
+                <td className="px-3 py-2 text-right tabular-nums">{a.swipes}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{pct(a.yesRate)}</td>
+                <td className="px-3 py-2 text-right tabular-nums">×{a.lift.toFixed(2)}</td>
+              </tr>
+            ))
+          )}
+        </tbody>
+      </table>
     </div>
   );
 }

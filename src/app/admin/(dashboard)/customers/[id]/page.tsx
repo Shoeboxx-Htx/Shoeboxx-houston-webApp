@@ -14,6 +14,7 @@ import { HUNT_CONDITION_LABELS } from "@/lib/constants";
 import { CustomerEditor } from "@/components/admin/customers/customer-editor";
 import { CustomerNotes } from "@/components/admin/customers/customer-notes";
 import { AdminAddHunt } from "@/components/admin/customers/admin-add-hunt";
+import { TasteProfileCard } from "@/components/admin/customers/taste-profile";
 
 export const dynamic = "force-dynamic";
 
@@ -65,7 +66,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
   const s = profile.summary;
   const rhythm = purchaseRhythmDays(s);
   const due = nextPurchaseDue(s);
-  const topBrand = profile.taste.brands[0]?.label;
+  const topBrand = profile.deep?.playbook.archetypes[0] ?? profile.taste.brands[0]?.label;
   const registerLine = [
     ...s.segments.filter((x) => x === "vip").map(() => "VIP"),
     s.shoe_sizes.join("/") || null,
@@ -124,8 +125,10 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
         ))}
       </div>
 
+      <TasteProfileCard deep={profile.deep} />
+
       <section className="rounded-xl border border-border bg-card p-4">
-        <h2 className="font-medium text-foreground">Taste</h2>
+        <h2 className="font-medium text-foreground">Activity mix (raw counts)</h2>
         <p className="text-sm text-muted-foreground">
           {profile.taste.summary} · from {profile.taste.signals} signals (views, sizes picked, checkouts, Hunt List,
           swipes, purchases)

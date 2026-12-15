@@ -4,6 +4,10 @@ import type { CustomerSummaryRow, Json } from "@/lib/types/database";
 import { segmentsFor, type Segment } from "@/lib/customers/segments";
 import { tasteProfile, type Signal, type TasteProfile } from "@/lib/customers/affinity";
 import { isUsedGrade, type ConditionGrade } from "@/lib/constants";
+import { loadInStock, loadShopperTaste } from "@/lib/taste/load";
+import { playbook, type NearMiss, type Playbook } from "@/lib/taste/playbook";
+import { rankPicks } from "@/lib/taste/picks";
+import { chip } from "@/lib/taste/phrases";
 
 /** Staff reads go through RLS (manage_customers) with the caller's session. */
 
@@ -105,9 +109,30 @@ export interface ProfileSwipeStats {
   slowPasses: number;
 }
 
+export interface DeepTastePick {
+  productId: string;
+  slug: string;
+  title: string;
+  image: string | null;
+  size: string;
+  grade: ConditionGrade;
+  price: number;
+  match: number;
+  why: string[];
+}
+
+/** Staff-only taste read: why they buy, how to sell to them, what to pitch. */
+export interface DeepTaste {
+  playbook: Playbook;
+  pitchNow: DeepTastePick[];
+  nearMisses: (NearMiss & { title: string; slug: string | null })[];
+  observations: number;
+}
+
 export interface CustomerProfile {
   summary: CustomerListItem;
   taste: TasteProfile;
+  deep: DeepTaste | null;
   purchases: ProfilePurchase[];
   events: ProfileEvent[];
   hunts: ProfileHunt[];
@@ -246,6 +271,7 @@ export async function getCustomerProfile(id: string): Promise<CustomerProfile | 
   return {
     summary: { ...row, segments: segmentsFor({ ...row, open_hunts: openHunts }) },
     taste: tasteProfile(signals),
+    deep: await deepTaste(supabase, id, s.shoe_sizes, s.apparel_sizes),
     purchases: units.map((u) => {
       const p = products.get(u.product_id);
       return {
@@ -307,4 +333,48 @@ function swipeLabel(props: Json): string {
     return ` (${props.action})`;
   }
   return "";
+}
+
+async function deepTaste(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  customerId: string,
+  shoeSizes: string[],
+  apparelSizes: string[],
+): Promise<DeepTaste | null> {
+  const [taste, stock] = await Promise.all([loadShopperTaste(supabase, { customerId }), loadInStock(supabase)]);
+  if (!taste || taste.model.n === 0) return null;
+  const book = playbook(taste.model, taste.obs);
+  const title = (pid: string) => {
+    const p = taste.products.get(pid) ?? stock.products.get(pid);
+    return p ? `${p.brand} ${p.model}${p.colorway ? ` "${p.colorway}"` : ""}` : "Item";
+  };
+  const pitchNow = rankPicks({
+    model: taste.model,
+    products: stock.products,
+    units: stock.units,
+    shoeSizes,
+    apparelSizes,
+    exclude: taste.purchasedIds,
+    limit: 6,
+  }).map((p) => ({
+    productId: p.productId,
+    slug: p.slug,
+    title: title(p.productId),
+    image: p.image,
+    size: p.size,
+    grade: p.grade,
+    price: p.price,
+    match: p.match,
+    why: p.reasons.map(chip),
+  }));
+  return {
+    playbook: book,
+    pitchNow,
+    nearMisses: book.nearMisses.map((n) => ({
+      ...n,
+      title: title(n.productId),
+      slug: taste.products.get(n.productId)?.slug ?? null,
+    })),
+    observations: taste.model.n,
+  };
 }
