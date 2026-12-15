@@ -25,6 +25,7 @@ import { CONDITION_META, PICKUP_SALES_TAX_RATE } from "@/lib/constants";
 import { DeliveryPicker, type Delivery } from "@/components/product/delivery-picker";
 import { track } from "@/lib/track";
 import { SizeRunHunt } from "@/components/hunt/size-run-hunt";
+import { HoldButton } from "@/components/product/hold-button";
 
 export function ProductView({
   product,
@@ -205,6 +206,7 @@ export function ProductView({
         {/* Buy */}
         <div className="mt-7">
           <BuyButton selected={selected} onBuy={handleBuy} pending={isPending} />
+          {selected && !huntToken && <HoldButton key={selected.unitId} unitId={selected.unitId} price={selected.price} />}
           <TrustRow />
           <p className="mt-3 text-center text-xs font-medium uppercase tracking-wide text-muted-foreground">
             All sales final · No refunds or returns

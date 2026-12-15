@@ -6,7 +6,8 @@ import { getStripe } from "@/lib/stripe";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getCheckoutFlags, getSiteUrl } from "@/lib/env";
-import { PICKUP_SALES_TAX_RATE, RESERVATION_MINUTES, STORE } from "@/lib/constants";
+import { RESERVATION_MINUTES } from "@/lib/constants";
+import { getShopSettings } from "@/lib/shop-settings";
 import { resolveImageUrl } from "@/lib/images";
 import { protectedCheckoutParams } from "@/lib/checkout-options";
 import {
@@ -152,7 +153,8 @@ export async function createCheckoutAction(input: CheckoutInput): Promise<Checko
         // Credit covers the whole pickup order (pair + sales tax): no Stripe.
         if (pickupOrder) {
           const flags = getCheckoutFlags();
-          const taxCents = flags.automaticTax ? Math.round(priceCents * PICKUP_SALES_TAX_RATE) : 0;
+          const taxRate = (await getShopSettings()).salesTaxRate;
+          const taxCents = flags.automaticTax ? Math.round(priceCents * taxRate) : 0;
           const balance = await getCreditBalance(creditCustomerId);
           if (balance.spendableCents >= priceCents + taxCents) {
             const { data: orderId, error: creditErr } = await admin.rpc("complete_credit_order", {
@@ -208,10 +210,11 @@ export async function createCheckoutAction(input: CheckoutInput): Promise<Checko
     : `${product.brand} ${product.model}`;
   const stripe = getStripe();
   const pickup = fulfillment.method === "pickup";
+  const shop = await getShopSettings();
   const protection = await protectedCheckoutParams({
     amountUsd: Number(unit.asking_price),
     submitMessage: pickup
-      ? `In-store pickup in ${STORE.city} — bring a photo ID matching the card. All sales final; one-of-one item.`
+      ? `In-store pickup in ${shop.city} — bring a photo ID matching the card. All sales final; one-of-one item.`
       : "All sales final — no refunds or returns. This is a one-of-one item.",
   });
   const taxBehavior = protection.automaticTax ? { tax_behavior: "exclusive" as const } : {};

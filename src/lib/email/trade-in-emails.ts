@@ -20,7 +20,7 @@ export async function sendTradeOffer(p: {
   url: string;
   expiresAt: string | null;
 }): Promise<boolean> {
-  const cfg = tryGetResend();
+  const cfg = await tryGetResend();
   if (!cfg) {
     console.warn("[email] Resend not configured — skipping trade-in offer email");
     return false;
@@ -66,7 +66,7 @@ export async function sendTradeAnswerAlert(p: {
   amount: number | null;
   adminUrl: string;
 }): Promise<boolean> {
-  const cfg = tryGetResend();
+  const cfg = await tryGetResend();
   if (!cfg) return false;
   const what =
     p.answer === "declined"

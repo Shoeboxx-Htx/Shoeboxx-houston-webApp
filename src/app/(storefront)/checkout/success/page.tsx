@@ -22,6 +22,7 @@ export default async function CheckoutSuccessPage({
     amount: number | null;
     item: string | null;
     paid: boolean;
+    kind: "hold" | "in_store" | "order";
   } | null = null;
 
   if (session_id) {
@@ -35,6 +36,12 @@ export default async function CheckoutSuccessPage({
         amount: session.amount_total != null ? session.amount_total / 100 : null,
         item: line?.description ?? null,
         paid: session.payment_status === "paid",
+        kind:
+          session.metadata?.type === "hold"
+            ? "hold"
+            : session.metadata?.channel === "in_store"
+              ? "in_store"
+              : "order",
       };
     } catch {
       summary = null;
@@ -45,14 +52,18 @@ export default async function CheckoutSuccessPage({
     <div className="mx-auto flex max-w-lg flex-col items-center px-4 py-24 text-center">
       <CheckCircle2 className="size-14 text-gold" />
       <h1 className="mt-6 font-display text-4xl uppercase leading-none text-foreground">
-        You copped it
+        {summary?.kind === "hold" ? "It's on hold" : "You copped it"}
       </h1>
       <p className="mt-4 text-muted-foreground">
-        {paidWithCredit
-          ? "Paid with your store credit — this one's yours. We'll email you when it's ready for pickup; bring a photo ID."
-          : summary?.paid
-          ? "Payment confirmed — this one's yours. It's officially off the board."
-          : "Thanks for your order. We're finalizing the payment confirmation now."}
+        {summary?.kind === "hold"
+          ? "Deposit paid — we're holding the pair for you. Check your email for the details and how long we'll hold it."
+          : summary?.kind === "in_store"
+            ? "Paid — show this screen at the counter and it's yours."
+            : paidWithCredit
+              ? "Paid with your store credit — this one's yours. We'll email you when it's ready for pickup; bring a photo ID."
+              : summary?.paid
+                ? "Payment confirmed — this one's yours. It's officially off the board."
+                : "Thanks for your order. We're finalizing the payment confirmation now."}
       </p>
 
       {summary && (
@@ -67,10 +78,12 @@ export default async function CheckoutSuccessPage({
         </div>
       )}
 
-      <p className="mt-6 max-w-sm text-sm text-muted-foreground">
-        A confirmation email is on its way with the details. We&rsquo;ll follow up
-        with shipping info shortly.
-      </p>
+      {summary?.kind !== "in_store" && summary?.kind !== "hold" && (
+        <p className="mt-6 max-w-sm text-sm text-muted-foreground">
+          A confirmation email is on its way with the details. We&rsquo;ll follow up
+          with shipping or pickup info shortly.
+        </p>
+      )}
 
       <Link
         href="/shop"

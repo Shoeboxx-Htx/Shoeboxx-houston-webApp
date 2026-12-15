@@ -7,7 +7,15 @@ import { getStripeWebhookSecret } from "@/lib/env";
 import { logCustomerEvent } from "@/lib/customers/events";
 import { closeHuntsForPurchase, recordOfferPurchase } from "@/lib/hunt/matching";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { sendDisputeAlert, sendOrderConfirmation } from "@/lib/email/resend";
+import { randomBytes } from "node:crypto";
+import {
+  sendDisputeAlert,
+  sendHoldConfirmation,
+  sendInStoreReceipt,
+  sendOrderConfirmation,
+} from "@/lib/email/resend";
+import { notifyStaff } from "@/lib/push";
+import { getShopSettings } from "@/lib/shop-settings";
 import { CATALOG_TAG } from "@/lib/queries/products";
 import { storyPostIdForCode } from "@/lib/stories/attribution";
 
@@ -77,6 +85,11 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
     await handlePreorder(session);
     return;
   }
+  // Paid hold: a deposit to hold a pair for pickup (0022).
+  if (session.metadata?.type === "hold") {
+    await handlePaidHold(session);
+    return;
+  }
 
   const unitId = session.metadata?.unit_id;
   if (!unitId) {
@@ -105,9 +118,13 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
     }
   ).collected_information;
   const isPickup = session.metadata?.fulfillment === "pickup";
+  // Customer scanned a QR at the counter and paid on their phone (0021).
+  const inStore = session.metadata?.channel === "in_store";
+  const staffId = session.metadata?.staff_id;
+  const validStaffId = staffId && /^[0-9a-f-]{36}$/i.test(staffId) ? staffId : null;
   const collectedShipping = collected?.shipping_details ?? null;
   // Pickup orders have no ship-to address (billing lives in billing_address).
-  const shipping = isPickup ? null : (collectedShipping ?? session.customer_details ?? null);
+  const shipping = isPickup || inStore ? null : (collectedShipping ?? session.customer_details ?? null);
 
   // Shipping: the service the buyer chose, and whether they changed the
   // address in Stripe after the rate was quoted (postage must be re-checked).
@@ -125,7 +142,7 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
       ? ((collectedShipping as { address?: { postal_code?: string | null } }).address?.postal_code ?? null)
       : null;
   const addressChanged =
-    !isPickup && !!quotedZip && !!shippedZip && shippedZip.slice(0, 5) !== quotedZip.slice(0, 5);
+    !isPickup && !inStore && !!quotedZip && !!shippedZip && shippedZip.slice(0, 5) !== quotedZip.slice(0, 5);
   const shippingName =
     shipping && typeof shipping === "object" && "name" in shipping
       ? (shipping as { name?: unknown }).name
@@ -159,7 +176,17 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
       terms_accepted_at:
         session.consent?.terms_of_service === "accepted" ? new Date().toISOString() : null,
       subtotal,
-      fulfillment_method: isPickup ? "pickup" : "ship",
+      fulfillment_method: inStore ? "in_store" : isPickup ? "pickup" : "ship",
+      // In store: handed over at the counter the moment it's paid.
+      ...(inStore
+        ? {
+            fulfillment_status: "picked_up" as const,
+            picked_up_at: new Date().toISOString(),
+            pickup_checked_by: validStaffId,
+          }
+        : {}),
+      // Pickup: the random token in the customer's pickup QR (0022).
+      ...(isPickup ? { pickup_token: randomBytes(24).toString("base64url") } : {}),
       shipping_service: shippingService,
       address_changed: addressChanged,
       tax_amount: cents(session.total_details?.amount_tax),
@@ -282,6 +309,15 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
   // Sold. Refresh public catalog and send the confirmation.
   revalidateTag(CATALOG_TAG, "max");
 
+  if (inStore) {
+    // Full price of the pair (a paid hold's deposit was charged earlier).
+    const salePrice = Number(session.metadata?.sale_price ?? subtotal);
+    await admin
+      .from("units")
+      .update({ sale_channel: "in_store", sold_price: Number.isFinite(salePrice) ? salePrice : subtotal })
+      .eq("id", unitId);
+  }
+
   const { data: unit } = await admin
     .from("units")
     .select("size, condition_grade, condition_notes, unit_photos, asking_price, product_id")
@@ -297,13 +333,18 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
 
   // The buyer's profile: find-or-create by email/phone/login, record who bought
   // the pair, and fold in their anonymous browsing. Best-effort.
-  await attachBuyer(session, unitId, unit, product);
+  const buyerId = await attachBuyer(session, unitId, unit, product);
   const huntOffer = session.metadata?.hunt_offer;
   if (huntOffer && /^[0-9a-f]{64}$/.test(huntOffer)) await recordOfferPurchase(huntOffer, orderId);
 
   // Freeze the evidence: the pair exactly as sold, and how the card was
   // authenticated. Best-effort — a failure here must not block the sale.
   await recordEvidence(orderId, paymentIntentId, unit, product);
+
+  if (inStore) {
+    await recordQrSale(session, { orderId, unitId, paymentIntentId, amount, subtotal, buyerId, staffId: validStaffId, unit, product });
+    return;
+  }
 
   if (session.customer_details?.email && unit && product) {
     const title = product.colorway
@@ -317,8 +358,228 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
       amount,
       orderId,
       fulfillment: isPickup ? "pickup" : "ship",
+      pickupToken: isPickup ? await pickupTokenFor(orderId) : null,
     });
   }
+
+  // Alert staff devices (the admin also hears it live via Realtime).
+  if (unit && product) {
+    await notifyStaff({
+      title: isPickup ? "New pickup order" : "New order to ship",
+      body: `${product.brand} ${product.model} · size ${unit.size} · ${new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(amount)}`,
+      url: "/admin/orders",
+      tag: `order-${orderId}`,
+    });
+  }
+}
+
+async function pickupTokenFor(orderId: string): Promise<string | null> {
+  const { data } = await createSupabaseAdminClient()
+    .from("orders")
+    .select("pickup_token")
+    .eq("id", orderId)
+    .maybeSingle();
+  return data?.pickup_token ?? null;
+}
+
+/**
+ * In-store QR checkout paid: log the in-store sale (for the daily register
+ * check), complete a paid hold if this finished one, and email a receipt.
+ * Idempotent per order. Never throws (the sale itself is already confirmed).
+ */
+async function recordQrSale(
+  session: Stripe.Checkout.Session,
+  o: {
+    orderId: string;
+    unitId: string;
+    paymentIntentId: string | null;
+    amount: number;
+    subtotal: number;
+    buyerId: string | null;
+    staffId: string | null;
+    unit: { size: string; condition_grade: string; product_id: string } | null;
+    product: { brand: string; model: string; colorway: string | null } | null;
+  },
+) {
+  try {
+    const admin = createSupabaseAdminClient();
+    const { data: existing } = await admin.from("in_store_sales").select("id").eq("order_id", o.orderId).maybeSingle();
+    if (existing) return;
+
+    const deposit = Number(session.metadata?.deposit_applied || 0) || 0;
+    const salePrice = Number(session.metadata?.sale_price ?? o.subtotal);
+    const price = Number.isFinite(salePrice) ? salePrice : o.subtotal;
+    const tax = (session.total_details?.amount_tax ?? 0) / 100;
+    const holdRow = session.metadata?.paid_hold_row;
+    const { data: sale, error } = await admin
+      .from("in_store_sales")
+      .insert({
+        unit_id: o.unitId,
+        product_id: o.unit?.product_id ?? session.metadata?.product_id ?? null,
+        method: "qr_checkout",
+        price,
+        tax_amount: tax,
+        deposit_applied: deposit,
+        total: o.amount,
+        stripe_payment_intent: o.paymentIntentId,
+        order_id: o.orderId,
+        customer_id: o.buyerId,
+        receipt_email: session.customer_details?.email ?? null,
+        receipt_phone: session.customer_details?.phone ?? null,
+        staff_id: o.staffId,
+        hold_id: session.metadata?.hold_id || null,
+      })
+      .select("id")
+      .maybeSingle();
+    if (error) {
+      console.error(`[webhook] in-store sale insert failed for order ${o.orderId}:`, error.message);
+      return;
+    }
+    if (holdRow && /^[0-9a-f-]{36}$/i.test(holdRow) && sale) {
+      await admin
+        .from("unit_holds")
+        .update({ status: "completed", completed_at: new Date().toISOString(), sale_id: sale.id })
+        .eq("id", holdRow)
+        .eq("status", "active");
+    }
+    if (sale && session.customer_details?.email && o.unit && o.product) {
+      const sent = await sendInStoreReceipt({
+        to: session.customer_details.email,
+        productTitle: o.product.colorway
+          ? `${o.product.brand} ${o.product.model} "${o.product.colorway}"`
+          : `${o.product.brand} ${o.product.model}`,
+        size: o.unit.size,
+        conditionGrade: o.unit.condition_grade,
+        price,
+        tax,
+        depositApplied: deposit,
+        total: o.amount,
+        method: "qr_checkout",
+        saleId: sale.id,
+      });
+      if (sent) await admin.from("in_store_sales").update({ receipt_sent_at: new Date().toISOString() }).eq("id", sale.id);
+    }
+  } catch (err) {
+    console.error("[webhook] in-store sale bookkeeping failed:", err);
+  }
+}
+
+/**
+ * A shopper paid a deposit to hold a pair (0022). Turn the 30-minute checkout
+ * hold into the paid hold (same token, longer expiry). If the pair was lost
+ * meanwhile, refund the deposit — never hold a pair twice.
+ */
+async function handlePaidHold(session: Stripe.Checkout.Session) {
+  const unitId = session.metadata?.unit_id;
+  const holdId = session.metadata?.hold_id;
+  if (!unitId || !holdId) {
+    console.error("[webhook] hold session missing unit_id/hold_id");
+    return;
+  }
+  const admin = createSupabaseAdminClient();
+  const { data: seen } = await admin.from("unit_holds").select("id").eq("stripe_session_id", session.id).maybeSingle();
+  if (seen) return; // Stripe retry
+
+  const paymentIntentId =
+    typeof session.payment_intent === "string" ? session.payment_intent : (session.payment_intent?.id ?? null);
+  const hours = Math.min(Math.max(Number(session.metadata?.hold_hours ?? 24) || 24, 1), 72);
+  const until = new Date(Date.now() + hours * 3600 * 1000).toISOString();
+  const deposit = (session.amount_total ?? 0) / 100;
+  const priceAtHold = Number(session.metadata?.price_at_hold ?? 0) || 0;
+  const pickupAt = session.metadata?.pickup_at && !Number.isNaN(Date.parse(session.metadata.pickup_at))
+    ? new Date(session.metadata.pickup_at).toISOString()
+    : null;
+
+  const { data: extended, error: extErr } = await admin.rpc("extend_unit_hold", {
+    p_unit_id: unitId,
+    p_hold_id: holdId,
+    p_until: until,
+  });
+  if (extErr) throw new Error(`extend_unit_hold: ${extErr.message}`);
+
+  // Profile for the person holding it.
+  let customerId: string | null = null;
+  try {
+    const userId = session.metadata?.customer_id || null;
+    const { data } = await admin.rpc("upsert_customer", {
+      p_email: session.customer_details?.email ?? null,
+      p_phone: session.customer_details?.phone ?? null,
+      p_name: session.customer_details?.name ?? null,
+      p_user_id: userId && /^[0-9a-f-]{36}$/i.test(userId) ? userId : null,
+      p_source: "checkout",
+    });
+    customerId = data ?? null;
+  } catch {
+    /* best-effort */
+  }
+
+  const row = {
+    unit_id: unitId,
+    product_id: session.metadata?.product_id || null,
+    customer_id: customerId,
+    customer_email: session.customer_details?.email ?? null,
+    customer_name: session.customer_details?.name ?? null,
+    customer_phone: session.customer_details?.phone ?? null,
+    deposit,
+    price_at_hold: priceAtHold,
+    stripe_session_id: session.id,
+    stripe_payment_intent: paymentIntentId,
+    hold_id: holdId,
+    pickup_at: pickupAt,
+    expires_at: until,
+  };
+
+  if (!extended) {
+    // Lost the pair (hold lapsed and someone else bought it): refund.
+    if (paymentIntentId) {
+      try {
+        await getStripe().refunds.create(
+          { payment_intent: paymentIntentId },
+          { idempotencyKey: `hold-refund-${paymentIntentId}` },
+        );
+      } catch (err) {
+        const code = (err as { code?: string }).code;
+        if (code !== "charge_already_refunded") throw err;
+      }
+    }
+    const { error } = await admin.from("unit_holds").insert({ ...row, status: "refunded" });
+    if (error && error.code !== "23505") throw new Error(`hold insert (refunded): ${error.message}`);
+    console.error(`[webhook] paid hold lost the pair; refunded deposit ${paymentIntentId}`);
+    return;
+  }
+
+  const { error } = await admin.from("unit_holds").insert({ ...row, status: "active" });
+  if (error && error.code !== "23505") throw new Error(`hold insert: ${error.message}`);
+  revalidateTag(CATALOG_TAG, "max");
+
+  const { data: unit } = await admin.from("units").select("size, product_id").eq("id", unitId).maybeSingle();
+  const { data: product } = unit
+    ? await admin.from("products").select("brand, model, colorway").eq("id", unit.product_id).maybeSingle()
+    : { data: null };
+  const title = product
+    ? product.colorway
+      ? `${product.brand} ${product.model} "${product.colorway}"`
+      : `${product.brand} ${product.model}`
+    : "Your pair";
+  if (session.customer_details?.email) {
+    await sendHoldConfirmation({
+      to: session.customer_details.email,
+      name: session.customer_details.name ?? null,
+      productTitle: title,
+      size: unit?.size ?? null,
+      deposit,
+      priceAtHold,
+      expiresAt: until,
+      pickupAt,
+    });
+  }
+  const shop = await getShopSettings();
+  await notifyStaff({
+    title: "New paid hold",
+    body: `${title}${unit ? ` · size ${unit.size}` : ""}${pickupAt ? ` · pickup ${new Date(pickupAt).toLocaleString("en-US", { timeZone: shop.timezone, weekday: "short", hour: "numeric", minute: "2-digit" })}` : ""}`,
+    url: "/admin/orders?view=holds",
+    tag: `hold-${session.id}`,
+  });
 }
 
 async function handlePreorder(session: Stripe.Checkout.Session) {
@@ -365,6 +626,9 @@ async function handleExpired(session: Stripe.Checkout.Session) {
   }
   const unitId = session.metadata?.unit_id;
   if (!unitId) return;
+  // An in-store QR that finished a paid hold: the hold stays (they can pay
+  // another way, or come back).
+  if (session.metadata?.keep_hold === "1") return;
   const admin = createSupabaseAdminClient();
   const holdId = session.metadata?.hold_id;
   if (holdId) {
@@ -530,7 +794,7 @@ async function attachBuyer(
   unitId: string,
   unit: { size: string; product_id: string } | null,
   product: { brand: string } | null,
-) {
+): Promise<string | null> {
   try {
     const admin = createSupabaseAdminClient();
     const userId = session.metadata?.customer_id || null;
@@ -541,7 +805,7 @@ async function attachBuyer(
       p_user_id: userId && /^[0-9a-f-]{36}$/i.test(userId) ? userId : null,
       p_source: "checkout",
     });
-    if (!customerId) return;
+    if (!customerId) return null;
     await admin.from("units").update({ buyer_id: customerId }).eq("id", unitId);
     const anonId = session.metadata?.anon_id;
     if (anonId && /^[0-9a-f-]{36}$/i.test(anonId)) {
@@ -555,10 +819,15 @@ async function attachBuyer(
       unitId,
       size: unit?.size ?? null,
       brand: product?.brand ?? null,
-      props: { channel: "online", fulfillment: session.metadata?.fulfillment ?? null },
+      props: {
+        channel: session.metadata?.channel === "in_store" ? "in_store" : "online",
+        fulfillment: session.metadata?.fulfillment ?? null,
+      },
     });
+    return customerId;
   } catch (err) {
     console.error("[webhook] attach buyer failed:", err);
+    return null;
   }
 }
 

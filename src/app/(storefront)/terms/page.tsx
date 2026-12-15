@@ -1,14 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalPage, type LegalSection } from "@/components/storefront/legal-page";
-import { BRAND, CONDITION_GRADES, CONDITION_META, LEGAL, RESERVATION_MINUTES } from "@/lib/constants";
+import { CONDITION_GRADES, CONDITION_META, LEGAL, RESERVATION_MINUTES } from "@/lib/constants";
 import { getSiteUrl } from "@/lib/env";
+import { getShopSettings } from "@/lib/shop-settings";
+import type { ShopSettings } from "@/lib/shop";
 
-export const metadata: Metadata = {
+export async function generateMetadata(): Promise<Metadata> {
+  const shop = await getShopSettings();
+  return {
   title: "Terms of Sale",
-  description: `The terms that apply when you buy from ${BRAND.name}: condition grades, shipping, pre-orders, and our all-sales-final policy.`,
+  description: `The terms that apply when you buy from ${shop.name}: condition grades, shipping, pre-orders, and our all-sales-final policy.`,
   alternates: { canonical: `${getSiteUrl()}/terms` },
-};
+  };
+}
 
 /*
  * Business promises (ship time, pickup hold, report window, authenticity
@@ -16,10 +21,10 @@ export const metadata: Metadata = {
  * owner can adjust them in one place. Bump LEGAL.lastUpdated on any change.
  */
 
-const mail = <a href={`mailto:${BRAND.email}`}>{BRAND.email}</a>;
 const days = (n: number, unit = "day") => `${n} ${unit}${n === 1 ? "" : "s"}`;
 
-function buildSections(): LegalSection[] {
+function buildSections(shop: ShopSettings): LegalSection[] {
+  const mail = <a href={`mailto:${shop.email}`}>{shop.email}</a>;
   const auth = LEGAL.authenticityGuaranteeDays;
 
   const sections: LegalSection[] = [
@@ -28,7 +33,7 @@ function buildSections(): LegalSection[] {
       title: "Using our shop",
       body: (
         <p>
-          These terms apply whenever you buy from {BRAND.name} online, pre-order a drop, or use
+          These terms apply whenever you buy from {shop.name} online, pre-order a drop, or use
           our website. By placing an order you agree to them, along with our{" "}
           <Link href="/privacy">Privacy Policy</Link>. You must be at least 18, or have a parent
           or guardian&rsquo;s permission, to buy from us.
@@ -156,7 +161,7 @@ function buildSections(): LegalSection[] {
         <ul>
           <li>
             Pre-orders are <strong>paid in full</strong> when you place them and are{" "}
-            <strong>picked up in store</strong> in {BRAND.city}. They don&rsquo;t ship.
+            <strong>picked up in store</strong> in {shop.cityLabel}. They don&rsquo;t ship.
           </li>
           <li>
             Release dates come from the brands and can change. We&rsquo;ll contact you using the
@@ -171,6 +176,27 @@ function buildSections(): LegalSection[] {
           <li>
             If a release is cancelled or we can&rsquo;t get your size, we&rsquo;ll refund you in
             full.
+          </li>
+        </ul>
+      ),
+    },
+    {
+      id: "holds",
+      title: "Holds and in-store purchases",
+      body: (
+        <ul>
+          {shop.holdsEnabled && (
+            <li>
+              You can pay a deposit on a product page to hold a pair for pickup for{" "}
+              {days(shop.holdHours, "hour")}. The deposit counts toward the price when you pick it up.
+              If you don&rsquo;t pick it up before the hold ends, the pair goes back on sale and the
+              deposit is <strong>not refunded</strong>.
+            </li>
+          )}
+          <li>
+            In store you can pay on your own phone by scanning the payment code we show you, by card,
+            or in cash. Sales tax is added at the register. Give us a phone number or email if you want
+            a receipt; we use it only for your receipt and your purchase history, not for marketing.
           </li>
         </ul>
       ),
@@ -235,7 +261,7 @@ function buildSections(): LegalSection[] {
       title: "Our website",
       body: (
         <p>
-          Product photos, text, and branding on this site belong to {BRAND.name} or the brands
+          Product photos, text, and branding on this site belong to {shop.name} or the brands
           that own them, and you can&rsquo;t copy them for commercial use without permission.
           Brand names and logos belong to their owners; we&rsquo;re an independent reseller and
           aren&rsquo;t affiliated with or endorsed by the brands we sell unless we say so.
@@ -271,8 +297,8 @@ function buildSections(): LegalSection[] {
           </p>
           <p>
             Questions? Email {mail} or message us on Instagram at{" "}
-            <a href={BRAND.instagram} target="_blank" rel="noopener noreferrer">
-              {BRAND.instagramHandle}
+            <a href={(shop.instagramUrl ?? "/contact")} target="_blank" rel="noopener noreferrer">
+              {(shop.instagramHandle ?? "Instagram")}
             </a>
             .
           </p>
@@ -284,7 +310,8 @@ function buildSections(): LegalSection[] {
   return sections;
 }
 
-export default function TermsPage() {
+export default async function TermsPage() {
+  const shop = await getShopSettings();
   return (
     <LegalPage
       title="Terms of Sale"
@@ -297,7 +324,7 @@ export default function TermsPage() {
           something wrong. The details are below.
         </p>
       }
-      sections={buildSections()}
+      sections={buildSections(shop)}
       related={{ href: "/privacy", label: "Privacy Policy" }}
     />
   );

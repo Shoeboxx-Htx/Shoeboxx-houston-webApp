@@ -1,28 +1,34 @@
-import { getAdminOrders } from "@/lib/queries/admin";
+import { getActiveHolds, getAdminOrders } from "@/lib/queries/admin";
 import { requirePermission } from "@/lib/auth/profile";
-import { OrdersManager } from "@/components/admin/orders-manager";
+import { OrdersManager, type QueueView } from "@/components/admin/orders-manager";
+import { AlertSettings } from "@/components/admin/orders/alert-settings";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminOrdersPage() {
+const VIEWS: QueueView[] = ["new", "packed", "ready", "holds", "done", "all"];
+
+export default async function AdminOrdersPage({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
   await requirePermission("manage_orders");
-  const orders = await getAdminOrders();
-  const toShip = orders.filter(
-    (o) => o.payment_status === "paid" && o.fulfillment_status === "unfulfilled",
+  const { view } = await searchParams;
+  const [orders, holds] = await Promise.all([getAdminOrders(), getActiveHolds()]);
+  const open = orders.filter(
+    (o) => o.payment_status === "paid" && (o.fulfillment_status === "unfulfilled" || o.fulfillment_status === "packed") && o.fulfillment_method !== "in_store",
   ).length;
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
       <div>
-        <h1 className="font-display text-2xl uppercase tracking-wide text-foreground">
-          Orders
-        </h1>
+        <h1 className="font-display text-2xl uppercase tracking-wide text-foreground">Orders</h1>
         <p className="text-sm text-muted-foreground">
-          {orders.length} online {orders.length === 1 ? "order" : "orders"} · {toShip} to ship ·
-          in-store sales are logged from each product
+          {open} to get out · {holds.length} on hold · pickup and shipped orders in one queue
         </p>
       </div>
-      <OrdersManager orders={orders} />
+      <AlertSettings vapidPublicKey={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim() || null} />
+      <OrdersManager
+        orders={orders}
+        holds={holds}
+        initialView={VIEWS.includes(view as QueueView) ? (view as QueueView) : "new"}
+      />
     </div>
   );
 }

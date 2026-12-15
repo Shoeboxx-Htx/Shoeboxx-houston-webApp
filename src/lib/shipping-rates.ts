@@ -5,11 +5,11 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { offerUnlocks } from "@/lib/hunt/matching";
 import {
   SHIP_PACKAGES,
-  STORE,
   THREE_DS_THRESHOLD_USD,
-  storeAddressKnown,
   type Category,
 } from "@/lib/constants";
+import { getShopSettings } from "@/lib/shop-settings";
+import { shopAddressKnown, type ShopSettings } from "@/lib/shop";
 
 /** A US ship-to address as the buyer enters it on the product page. */
 export const shipToSchema = z.object({
@@ -101,7 +101,8 @@ export async function getShippingQuotes(input: {
       error: "Shipping quotes aren't available right now. Choose in-store pickup or message us.",
     };
   }
-  if (!storeAddressKnown()) {
+  const shop = await getShopSettings();
+  if (!shopAddressKnown(shop)) {
     return { ok: false, error: "Shipping isn't set up yet. Choose in-store pickup or message us." };
   }
 
@@ -115,16 +116,7 @@ export async function getShippingQuotes(input: {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        address_from: {
-          name: STORE.name,
-          street1: STORE.street1,
-          street2: STORE.street2 || undefined,
-          city: STORE.city,
-          state: STORE.state,
-          zip: STORE.zip,
-          country: STORE.country,
-          phone: STORE.phone || undefined,
-        },
+        address_from: shippoFromAddress(shop),
         address_to: {
           name: input.to.name,
           street1: input.to.street1,
@@ -183,6 +175,21 @@ export async function getShippingQuotes(input: {
     return { ok: false, error: "No carrier delivers to that address. Check it, or choose pickup." };
   }
   return { ok: true, quotes: pickPerSpeed(quotes), source: "carrier" };
+}
+
+/** The store as Shippo's ship-from address. */
+export function shippoFromAddress(shop: ShopSettings) {
+  return {
+    name: shop.name,
+    street1: shop.street1,
+    street2: shop.street2 || undefined,
+    city: shop.city,
+    state: shop.state,
+    zip: shop.zip,
+    country: shop.country,
+    phone: shop.phone || undefined,
+    email: shop.email || undefined,
+  };
 }
 
 const shippoShipmentSchema = z.object({

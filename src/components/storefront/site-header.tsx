@@ -13,7 +13,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { BRAND } from "@/lib/constants";
+import { useShop } from "@/components/shop-provider";
 
 interface NavItem {
   label: string;
@@ -52,6 +52,7 @@ const NAV: NavItem[] = [
 ];
 
 export function SiteHeader() {
+  const shop = useShop();
   const pathname = usePathname();
   const category = useSearchParams().get("category");
   const [open, setOpen] = useState(false);
@@ -61,10 +62,15 @@ export function SiteHeader() {
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:h-20 sm:px-6 lg:px-8">
         <Link
           href="/"
-          aria-label={`${BRAND.name} home`}
+          aria-label={`${shop.name} home`}
           className="shrink-0 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
         >
-          <Wordmark className="text-2xl sm:text-3xl" />
+          {shop.logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- owner-supplied logo on any https host
+            <img src={shop.logoUrl} alt={shop.name} className="h-9 w-auto sm:h-11" />
+          ) : (
+            <Wordmark className="text-2xl sm:text-3xl" />
+          )}
         </Link>
 
         <nav className="hidden items-center gap-5 lg:gap-6 md:flex" aria-label="Primary">
@@ -92,12 +98,12 @@ export function SiteHeader() {
 
         <div className="flex items-center gap-2">
           <Link
-            href={BRAND.instagram}
+            href={(shop.instagramUrl ?? "/contact")}
             target="_blank"
             rel="noopener noreferrer"
             className="hidden text-xs font-medium uppercase tracking-wider text-muted-foreground transition-colors hover:text-gold sm:inline-flex"
           >
-            {BRAND.instagramHandle}
+            {(shop.instagramHandle ?? "Instagram")}
           </Link>
 
           <Link
@@ -139,12 +145,12 @@ export function SiteHeader() {
                   );
                 })}
                 <Link
-                  href={BRAND.instagram}
+                  href={(shop.instagramUrl ?? "/contact")}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="mt-2 rounded-md px-3 py-3 text-sm uppercase tracking-wider text-muted-foreground"
                 >
-                  {BRAND.instagramHandle}
+                  {(shop.instagramHandle ?? "Instagram")}
                 </Link>
               </div>
             </SheetContent>

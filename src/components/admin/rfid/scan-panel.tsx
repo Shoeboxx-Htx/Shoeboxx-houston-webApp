@@ -2,10 +2,8 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ReaderInput } from "@/components/admin/rfid/reader-input";
-import { MarkSoldDialog } from "@/components/admin/mark-sold-dialog";
 import {
   issueOurEpcAction,
   linkTagAction,
@@ -26,7 +24,6 @@ const usd = (n: number) => `$${Math.round(n).toLocaleString()}`;
  * own tag numbers to write to a blank label.
  */
 export function ScanPanel({ canLink, canSell }: { canLink: boolean; canSell: boolean }) {
-  const router = useRouter();
   const [pending, start] = useTransition();
   const [code, setCode] = useState<string | null>(null);
   const [result, setResult] = useState<LookupResult | null>(null);
@@ -99,15 +96,7 @@ export function ScanPanel({ canLink, canSell }: { canLink: boolean; canSell: boo
           {result.unit && (
             <UnitRow unit={result.unit}>
               {canSell && result.unit.status === "available" && (
-                <MarkSoldDialog
-                  unitId={result.unit.unitId}
-                  size={result.unit.size}
-                  askingPrice={result.unit.askingPrice}
-                  onDone={() => {
-                    router.refresh();
-                    lookup(code);
-                  }}
-                />
+                <SellLink unitId={result.unit.unitId} />
               )}
               {canLink && isTag && (
                 <button type="button" onClick={retire} className="rounded-md border border-border px-2.5 py-1.5 text-xs">
@@ -138,7 +127,7 @@ export function ScanPanel({ canLink, canSell }: { canLink: boolean; canSell: boo
                     </button>
                   )}
                   {canSell && !isTag && u.status === "available" && (
-                    <MarkSoldDialog unitId={u.unitId} size={u.size} askingPrice={u.askingPrice} onDone={() => lookup(code)} />
+                    <SellLink unitId={u.unitId} />
                   )}
                 </UnitRow>
               ))}
@@ -190,6 +179,18 @@ export function ScanPanel({ canLink, canSell }: { canLink: boolean; canSell: boo
         </div>
       )}
     </div>
+  );
+}
+
+/** In-store sale (tap, cash or phone QR) lives on the unit page. */
+function SellLink({ unitId }: { unitId: string }) {
+  return (
+    <Link
+      href={`/admin/units/${unitId}`}
+      className="rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90"
+    >
+      Sell
+    </Link>
   );
 }
 

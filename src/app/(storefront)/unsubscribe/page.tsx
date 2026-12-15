@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { verifyUnsubscribe } from "@/lib/email/unsubscribe";
 import { UnsubscribeForm } from "@/components/storefront/unsubscribe-form";
-import { BRAND } from "@/lib/constants";
+import { getShopSettings } from "@/lib/shop-settings";
 
 export const metadata: Metadata = {
   title: "Unsubscribe",
@@ -21,6 +21,7 @@ export default async function UnsubscribePage({
 }) {
   const { e, t } = await searchParams;
   const email = verifyUnsubscribe(e, t);
+  const shop = await getShopSettings();
 
   return (
     <div className="mx-auto max-w-md px-4 py-20 text-center">
@@ -37,8 +38,8 @@ export default async function UnsubscribePage({
       ) : (
         <p className="text-sm text-muted-foreground">
           This unsubscribe link is invalid or incomplete. Email{" "}
-          <a href={`mailto:${BRAND.email}?subject=Unsubscribe`} className="text-gold hover:underline">
-            {BRAND.email}
+          <a href={`mailto:${shop.email}?subject=Unsubscribe`} className="text-gold hover:underline">
+            {shop.email}
           </a>{" "}
           and we&rsquo;ll remove you right away.
         </p>

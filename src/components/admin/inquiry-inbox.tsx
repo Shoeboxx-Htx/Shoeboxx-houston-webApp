@@ -5,7 +5,8 @@ import { useMemo, useState, useTransition } from "react";
 import { Check, Mail, MessageSquare, Phone, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { BRAND, INQUIRY_TYPE_LABELS } from "@/lib/constants";
+import { useShop } from "@/components/shop-provider";
+import { INQUIRY_TYPE_LABELS } from "@/lib/constants";
 import { setInquiryHandled, deleteInquiry } from "@/lib/actions/admin-inquiries";
 import type { AdminInquiry } from "@/lib/queries/admin";
 
@@ -38,10 +39,10 @@ function when(iso: string) {
   });
 }
 
-function replyHref(i: AdminInquiry) {
+function replyHref(i: AdminInquiry, shopName: string) {
   const subject =
     i.type === "contact"
-      ? `Re: your message to ${BRAND.shortName}`
+      ? `Re: your message to ${shopName}`
       : `Re: your ${i.type} offer${i.item ? ` — ${i.item}` : ""}`;
   return `mailto:${encodeURIComponent(i.email)}?subject=${encodeURIComponent(subject)}`;
 }
@@ -52,6 +53,7 @@ function phoneDigits(p: string) {
 }
 
 export function InquiryInbox({ inquiries }: { inquiries: AdminInquiry[] }) {
+  const shop = useShop();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [view, setView] = useState<View>("open");
@@ -213,7 +215,7 @@ export function InquiryInbox({ inquiries }: { inquiries: AdminInquiry[] }) {
 
               <div className="mt-4 flex flex-wrap gap-2">
                 <a
-                  href={replyHref(i)}
+                  href={replyHref(i, shop.shortName)}
                   className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:opacity-90"
                 >
                   <Mail className="size-4" /> Reply

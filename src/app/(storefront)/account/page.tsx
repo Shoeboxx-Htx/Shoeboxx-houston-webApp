@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Package, LogOut, CalendarClock, Ruler, BellRing } from "lucide-react";
 import { getMyProfile, isStaff } from "@/lib/auth/profile";
-import { getMyOrders, getMyPreorders, getMyCustomer, getMyHunts } from "@/lib/queries/account";
+import { getMyOrders, getMyPreorders, getMyCustomer, getMyHunts, getMyInStorePurchases } from "@/lib/queries/account";
 import { MyHuntList } from "@/components/hunt/my-hunt-list";
 import { currentShopper } from "@/lib/customers/identity";
 import { ProfileForm } from "@/components/account/profile-form";
@@ -28,7 +28,9 @@ function orderStatusText(o: MyOrder): string {
     case "ready_for_pickup":
       return "Ready for pickup — bring a photo ID";
     case "picked_up":
-      return "Picked up";
+      return o.fulfillmentMethod === "in_store" ? "Bought in store" : "Picked up";
+    case "packed":
+      return o.fulfillmentMethod === "pickup" ? "Paid · getting it ready for pickup" : "Packed · shipping soon";
     default:
       return o.fulfillmentMethod === "pickup" ? "Paid · getting it ready for pickup" : "Paid · preparing to ship";
   }
@@ -61,11 +63,12 @@ export default async function AccountPage({
 
   // Make sure a customer record exists for older logins.
   await currentShopper();
-  const [orders, preorders, me, hunts] = await Promise.all([
+  const [orders, preorders, me, hunts, inStoreAll] = await Promise.all([
     getMyOrders(),
     getMyPreorders(),
     getMyCustomer(),
     getMyHunts(),
+    getMyInStorePurchases(),
   ]);
   const [credit, creditHistory] = me
     ? await Promise.all([
@@ -73,6 +76,9 @@ export default async function AccountPage({
         getCreditHistory(me.id, 20).catch(() => []),
       ])
     : [null, []];
+  // Phone-QR sales can appear as an order too; show each purchase once.
+  const orderIds = new Set(orders.map((o) => o.id));
+  const inStore = inStoreAll.filter((s) => !s.orderId || !orderIds.has(s.orderId));
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-12 sm:px-6">
@@ -149,6 +155,11 @@ export default async function AccountPage({
                   <p className="text-xs text-muted-foreground">
                     {new Date(o.createdAt).toLocaleDateString()} · {orderStatusText(o)}
                   </p>
+                  {o.pickupToken && o.paymentStatus === "paid" && o.fulfillmentStatus !== "picked_up" && (
+                    <Link href={`/pickup/${o.pickupToken}`} className="mt-0.5 inline-block text-xs text-gold hover:underline">
+                      Show pickup pass
+                    </Link>
+                  )}
                   {o.trackingNumber && o.fulfillmentStatus !== "unfulfilled" && (
                     <p className="mt-0.5 text-xs text-muted-foreground">
                       {carrierLabel(o.carrier)}{" "}
@@ -175,6 +186,28 @@ export default async function AccountPage({
           </ul>
         )}
       </section>
+
+      {inStore.length > 0 && (
+        <section className="mt-10">
+          <h2 className="mb-3 flex items-center gap-2 font-display text-lg uppercase text-foreground">
+            <Package className="size-4 text-gold" /> Bought in store
+          </h2>
+          <ul className="space-y-2">
+            {inStore.map((s) => (
+              <li key={s.id} className="flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-card/40 px-4 py-3">
+                <div className="min-w-0">
+                  <p className="truncate text-sm text-foreground">
+                    {s.item}
+                    {s.size && <span className="text-muted-foreground"> · {s.size}</span>}
+                  </p>
+                  <p className="text-xs text-muted-foreground">{new Date(s.createdAt).toLocaleDateString()} · in store</p>
+                </div>
+                <span className="price shrink-0 font-semibold tabular-nums text-foreground">{formatUsd(s.total)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section className="mt-10">
         <h2 className="mb-3 flex items-center gap-2 font-display text-lg uppercase text-foreground">

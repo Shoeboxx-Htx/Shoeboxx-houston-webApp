@@ -1,10 +1,23 @@
 import "server-only";
 import { Resend } from "resend";
 import { getResendEnv } from "@/lib/env";
-import { BRAND, STORE, storeAddressLine } from "@/lib/constants";
+import { getShopSettings } from "@/lib/shop-settings";
+import { DEFAULT_SHOP, shopPickupPlace, type ShopSettings } from "@/lib/shop";
 import { unsubscribeOneClickUrl, unsubscribePageUrl } from "@/lib/email/unsubscribe";
+import { getSiteUrl } from "@/lib/env";
 
-export function tryGetResend(): { resend: Resend; from: string } | null {
+/**
+ * The shop's name/contact/address for email copy. Refreshed (cached read) at
+ * the start of every send via tryGetResend(); every send has the same shop.
+ */
+let shop: ShopSettings = DEFAULT_SHOP;
+
+export async function tryGetResend(): Promise<{ resend: Resend; from: string } | null> {
+  try {
+    shop = await getShopSettings();
+  } catch {
+    /* keep the last known settings */
+  }
   try {
     const { RESEND_API_KEY, RESEND_FROM_EMAIL } = getResendEnv();
     return { resend: new Resend(RESEND_API_KEY), from: RESEND_FROM_EMAIL };
@@ -26,11 +39,13 @@ export interface OrderConfirmation {
   orderId: string;
   /** Pickup orders get pickup instructions instead of shipping copy. */
   fulfillment?: "ship" | "pickup";
+  /** Pickup orders: the token in their pickup QR (0022). */
+  pickupToken?: string | null;
 }
 
 /** Send an order confirmation. Never throws — returns whether it sent. */
 export async function sendOrderConfirmation(o: OrderConfirmation): Promise<boolean> {
-  const cfg = tryGetResend();
+  const cfg = await tryGetResend();
   if (!cfg) {
     console.warn(`[email] Resend not configured — skipping confirmation for order ${o.orderId}`);
     return false;
@@ -38,7 +53,7 @@ export async function sendOrderConfirmation(o: OrderConfirmation): Promise<boole
   try {
     await cfg.resend.emails.send({
       from: cfg.from,
-      replyTo: BRAND.email,
+      replyTo: shop.email,
       to: o.to,
       subject: `Order confirmed — ${o.productTitle}`,
       html: confirmationHtml(o),
@@ -57,12 +72,12 @@ export async function sendBackInStock(params: {
   size: string | null;
   url: string;
 }): Promise<boolean> {
-  const cfg = tryGetResend();
+  const cfg = await tryGetResend();
   if (!cfg) return false;
   try {
     await cfg.resend.emails.send({
       from: cfg.from,
-      replyTo: BRAND.email,
+      replyTo: shop.email,
       to: params.to,
       subject: `It's back — ${params.productTitle}`,
       html: backInStockHtml(params),
@@ -94,7 +109,7 @@ export async function sendCampaign(params: {
   /** CAN-SPAM: physical postal address shown in every campaign footer. */
   postalAddress: string;
 }): Promise<{ sent: number; failed: number }> {
-  const cfg = tryGetResend();
+  const cfg = await tryGetResend();
   if (!cfg) return { sent: 0, failed: params.recipients.length };
 
   const bodyHtml = escapeHtml(params.body)
@@ -109,19 +124,19 @@ export async function sendCampaign(params: {
     const pageUrl = unsubscribePageUrl(to);
     const footer = `
       <p style="font-size:12px;color:#8a8a8a;line-height:1.6;margin-top:16px;">
-        You're getting this because you signed up for ${escapeHtml(BRAND.name)} updates or shopped with us.
+        You're getting this because you signed up for ${escapeHtml(shop.name)} updates or shopped with us.
         <a href="${escapeHtml(pageUrl)}" style="color:#c9a24b;">Unsubscribe</a><br>
-        ${escapeHtml(BRAND.name)} · ${address}
+        ${escapeHtml(shop.name)} · ${address}
       </p>`;
     return {
       from: cfg.from,
-      replyTo: BRAND.email,
+      replyTo: shop.email,
       to,
       subject: params.subject,
       html: shell(content, footer),
-      text: `${params.subject}\n\n${params.body}\n\n—\nUnsubscribe: ${pageUrl}\n${BRAND.name} · ${params.postalAddress}`,
+      text: `${params.subject}\n\n${params.body}\n\n—\nUnsubscribe: ${pageUrl}\n${shop.name} · ${params.postalAddress}`,
       headers: {
-        "List-Unsubscribe": `<${unsubscribeOneClickUrl(to)}>, <mailto:${BRAND.email}?subject=Unsubscribe>`,
+        "List-Unsubscribe": `<${unsubscribeOneClickUrl(to)}>, <mailto:${shop.email}?subject=Unsubscribe>`,
         "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
       },
     };
@@ -152,7 +167,7 @@ export function shell(inner: string, footerExtra = "") {
     <div style="height:1px;background:#2a2a2a;margin:20px 0;"></div>
     ${inner}
     <div style="height:1px;background:#2a2a2a;margin:24px 0;"></div>
-    <p style="font-size:12px;color:#8a8a8a;">${BRAND.name} · ${BRAND.city} · ${BRAND.instagramHandle}</p>
+    <p style="font-size:12px;color:#8a8a8a;">${shop.name} · ${shop.cityLabel} · ${(shop.instagramHandle ?? "")}</p>
     ${footerExtra}
   </div></body></html>`;
 }
@@ -169,19 +184,34 @@ function confirmationHtml(o: OrderConfirmation) {
     </table>
     ${
       o.fulfillment === "pickup"
-        ? pickupCopy("We'll email you the moment it's ready to pick up.")
+        ? pickupCopy("We'll email you the moment it's ready to pick up.") + pickupQrBlock(o.pickupToken)
         : `<p style="color:#c9c9c9;line-height:1.6;margin-top:16px;">We'll follow up with shipping details shortly. Questions? Just reply or hit us on Instagram.</p>`
     }
     <p style="color:#8a8a8a;font-size:12px;line-height:1.6;margin-top:16px;text-transform:uppercase;letter-spacing:1px;">All sales are final — no refunds or returns.</p>
   `);
 }
 
+/**
+ * The pickup QR: staff scan it at the counter to open the order. It encodes
+ * {site}/pickup/{token} (a random token, not the order number).
+ */
+function pickupQrBlock(token: string | null | undefined) {
+  if (!token) return "";
+  const site = getSiteUrl();
+  const link = `${site}/pickup/${encodeURIComponent(token)}`;
+  return `
+    <div style="margin-top:16px;padding:16px;background:#ffffff;border-radius:12px;text-align:center;">
+      <img src="${site}/api/qr/pickup/${encodeURIComponent(token)}" width="200" height="200" alt="Pickup QR code" style="display:block;margin:0 auto;" />
+      <p style="color:#111;font-size:13px;margin:8px 0 0;">Show this at the counter</p>
+    </div>
+    <p style="color:#8a8a8a;font-size:12px;margin-top:8px;">QR not loading? <a href="${link}" style="color:#c9a24b;">Open your pickup pass</a>.</p>`;
+}
+
 /** Pickup instructions shared by the confirmation and "ready" emails. */
 function pickupCopy(lead: string) {
-  const address = storeAddressLine();
   return `
     <p style="color:#c9c9c9;line-height:1.6;margin-top:16px;">${lead}</p>
-    <p style="color:#f5f3ef;line-height:1.6;margin-top:8px;"><b>Pickup:</b> ${escapeHtml(address ?? `${STORE.name}, ${STORE.city}, ${STORE.state}`)}${STORE.hours ? `<br/><span style="color:#9a9a9a;">${escapeHtml(STORE.hours)}</span>` : ""}</p>
+    <p style="color:#f5f3ef;line-height:1.6;margin-top:8px;"><b>Pickup:</b> ${escapeHtml(shopPickupPlace(shop))}${shop.hours ? `<br/><span style="color:#9a9a9a;">${escapeHtml(shop.hours)}</span>` : ""}</p>
     <p style="color:#c9a24b;line-height:1.6;margin-top:8px;font-weight:700;">Bring a photo ID that matches the name on the card you paid with — we can't hand it over without one.</p>`;
 }
 
@@ -191,22 +221,24 @@ export interface PickupReady {
   productTitle: string;
   size: string | null;
   orderId: string;
+  pickupToken?: string | null;
 }
 
 /** "Your pair is ready for pickup." Never throws — returns whether it sent. */
 export async function sendPickupReady(p: PickupReady): Promise<boolean> {
-  const cfg = tryGetResend();
+  const cfg = await tryGetResend();
   if (!cfg) return false;
   const html = shell(`
     <h1 style="font-size:20px;margin:0 0 8px;">It's ready. Come get it. 🏁</h1>
     <p style="color:#c9c9c9;line-height:1.6;">${p.name ? `${escapeHtml(p.name.split(" ")[0])}, your` : "Your"} <b>${escapeHtml(p.productTitle)}</b>${p.size ? ` (size ${escapeHtml(p.size)})` : ""} is boxed and waiting at the counter.</p>
     ${pickupCopy(`Show this email (order <span style="font-family:monospace;">#${p.orderId.slice(0, 8).toUpperCase()}</span>) at the counter.`)}
-    <p style="color:#8a8a8a;font-size:13px;line-height:1.6;margin-top:16px;">We hold pickups for ${STORE.pickupHoldDays} days. Can't make it? Just reply.</p>
+    ${pickupQrBlock(p.pickupToken)}
+    <p style="color:#8a8a8a;font-size:13px;line-height:1.6;margin-top:16px;">We hold pickups for ${shop.pickupHoldDays} days. Can't make it? Just reply.</p>
   `);
   try {
     const { error } = await cfg.resend.emails.send({
       from: cfg.from,
-      replyTo: BRAND.email,
+      replyTo: shop.email,
       to: p.to,
       subject: `Ready for pickup — ${p.productTitle}`,
       html,
@@ -227,7 +259,7 @@ export interface InquiryConfirmation {
 
 /** Confirm we received a customer inquiry (sell/trade offer or contact). */
 export async function sendInquiryConfirmation(o: InquiryConfirmation): Promise<boolean> {
-  const cfg = tryGetResend();
+  const cfg = await tryGetResend();
   if (!cfg) return false;
   const subject =
     o.kind === "contact" ? "We got your message" : "We got your offer";
@@ -238,7 +270,7 @@ export async function sendInquiryConfirmation(o: InquiryConfirmation): Promise<b
   try {
     await cfg.resend.emails.send({
       from: cfg.from,
-      replyTo: BRAND.email,
+      replyTo: shop.email,
       to: o.to,
       subject,
       html: shell(`
@@ -256,7 +288,7 @@ export async function sendInquiryConfirmation(o: InquiryConfirmation): Promise<b
 
 /** Password reset link. Never throws — returns whether it sent. */
 export async function sendPasswordResetEmail(p: { to: string; url: string }): Promise<boolean> {
-  const cfg = tryGetResend();
+  const cfg = await tryGetResend();
   if (!cfg) {
     console.warn("[email] Resend not configured — skipping password reset email");
     return false;
@@ -264,9 +296,9 @@ export async function sendPasswordResetEmail(p: { to: string; url: string }): Pr
   try {
     const { error } = await cfg.resend.emails.send({
       from: cfg.from,
-      replyTo: BRAND.email,
+      replyTo: shop.email,
       to: p.to,
-      subject: `Reset your ${BRAND.shortName} password`,
+      subject: `Reset your ${shop.shortName} password`,
       html: shell(`
         <h1 style="font-size:20px;margin:0 0 8px;">Reset your password</h1>
         <p style="color:#c9c9c9;line-height:1.6;">Someone (hopefully you) asked to reset the password for this email. Tap below to choose a new one.</p>
@@ -295,7 +327,7 @@ export interface ShippingNotification {
 
 /** "Your order shipped" with tracking. Never throws — returns whether it sent. */
 export async function sendShippingNotification(s: ShippingNotification): Promise<boolean> {
-  const cfg = tryGetResend();
+  const cfg = await tryGetResend();
   if (!cfg) {
     console.warn(`[email] Resend not configured — skipping shipping email for order ${s.orderId}`);
     return false;
@@ -310,7 +342,7 @@ export async function sendShippingNotification(s: ShippingNotification): Promise
   try {
     const { error } = await cfg.resend.emails.send({
       from: cfg.from,
-      replyTo: BRAND.email,
+      replyTo: shop.email,
       to: s.to,
       subject: `It's on the way — ${s.productTitle}`.replace(/\s+/g, " ").slice(0, 180),
       html: shell(`
@@ -351,9 +383,9 @@ export interface InquiryAlert {
  * throws — returns whether it sent.
  */
 export async function sendInquiryAlert(a: InquiryAlert): Promise<boolean> {
-  const cfg = tryGetResend();
+  const cfg = await tryGetResend();
   if (!cfg) return false;
-  const to = (process.env.INQUIRY_NOTIFY_EMAIL || BRAND.email)
+  const to = (process.env.INQUIRY_NOTIFY_EMAIL || shop.email)
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
@@ -429,12 +461,12 @@ export interface DisputeAlert {
  * email. Never throws — returns whether it sent.
  */
 export async function sendDisputeAlert(d: DisputeAlert): Promise<boolean> {
-  const cfg = tryGetResend();
+  const cfg = await tryGetResend();
   if (!cfg) {
     console.error(`[email] dispute ${d.disputeId} opened but email isn't configured`);
     return false;
   }
-  const to = (process.env.INQUIRY_NOTIFY_EMAIL || BRAND.email)
+  const to = (process.env.INQUIRY_NOTIFY_EMAIL || shop.email)
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
@@ -493,7 +525,7 @@ export interface HuntMatchEmail {
 
 /** Hunt List match: a private early-access link. Never throws. */
 export async function sendHuntMatch(m: HuntMatchEmail): Promise<boolean> {
-  const cfg = tryGetResend();
+  const cfg = await tryGetResend();
   if (!cfg) return false;
   const until = m.until.toLocaleTimeString("en-US", {
     hour: "numeric",
@@ -503,7 +535,7 @@ export async function sendHuntMatch(m: HuntMatchEmail): Promise<boolean> {
   try {
     await cfg.resend.emails.send({
       from: cfg.from,
-      replyTo: BRAND.email,
+      replyTo: shop.email,
       to: m.to,
       subject: `First dibs: ${m.productTitle} in ${m.size}`,
       html: shell(
@@ -533,12 +565,12 @@ export async function sendHuntRenewal(p: {
   renewUrl: string;
   stopUrl: string;
 }): Promise<boolean> {
-  const cfg = tryGetResend();
+  const cfg = await tryGetResend();
   if (!cfg) return false;
   try {
     await cfg.resend.emails.send({
       from: cfg.from,
-      replyTo: BRAND.email,
+      replyTo: shop.email,
       to: p.to,
       subject: `Still hunting ${p.productTitle}?`,
       html: shell(
@@ -553,6 +585,108 @@ export async function sendHuntRenewal(p: {
     return true;
   } catch (err) {
     console.error("[email] failed to send hunt renewal:", err);
+    return false;
+  }
+}
+
+export interface InStoreReceipt {
+  to: string;
+  productTitle: string;
+  size: string;
+  conditionGrade: string;
+  price: number;
+  tax: number;
+  depositApplied: number;
+  total: number;
+  method: "tap" | "cash" | "qr_checkout";
+  saleId: string;
+}
+
+/** Receipt for an in-store sale logged at the register. Never throws. */
+export async function sendInStoreReceipt(r: InStoreReceipt): Promise<boolean> {
+  const cfg = await tryGetResend();
+  if (!cfg) return false;
+  const methodLabel = r.method === "cash" ? "Cash" : r.method === "tap" ? "Card (tap)" : "Card";
+  const row = (k: string, v: string, gold = false) =>
+    `<tr><td style="padding:6px 0;color:#9a9a9a;">${k}</td><td style="padding:6px 0;text-align:right;${gold ? "color:#c9a24b;font-weight:700;" : ""}">${v}</td></tr>`;
+  const html = shell(`
+    <h1 style="font-size:20px;margin:0 0 8px;">Thanks for shopping with us. 🔥</h1>
+    <p style="color:#c9c9c9;line-height:1.6;">Here's your receipt from ${escapeHtml(shop.name)}.</p>
+    <table style="width:100%;margin-top:16px;border-collapse:collapse;">
+      ${row("Item", escapeHtml(r.productTitle))}
+      ${row("Size / Condition", `${escapeHtml(r.size)} · ${escapeHtml(r.conditionGrade)}`)}
+      ${row("Price", usd(r.price))}
+      ${r.tax > 0 ? row("Sales tax", usd(r.tax)) : ""}
+      ${r.depositApplied > 0 ? row("Hold deposit (paid earlier)", `−${usd(r.depositApplied)}`) : ""}
+      ${row(`Paid today · ${methodLabel}`, usd(r.total), true)}
+      ${row("Receipt", `<span style="font-family:monospace;font-size:12px;">#${r.saleId.slice(0, 8).toUpperCase()}</span>`)}
+    </table>
+    <p style="color:#8a8a8a;font-size:12px;line-height:1.6;margin-top:16px;text-transform:uppercase;letter-spacing:1px;">All sales are final — no refunds or returns.</p>
+  `);
+  try {
+    const { error } = await cfg.resend.emails.send({
+      from: cfg.from,
+      replyTo: shop.email,
+      to: r.to,
+      subject: `Your receipt — ${r.productTitle}`,
+      html,
+    });
+    if (error) throw new Error(error.message);
+    return true;
+  } catch (err) {
+    console.error("[email] in-store receipt failed:", err);
+    return false;
+  }
+}
+
+export interface HoldConfirmation {
+  to: string;
+  name: string | null;
+  productTitle: string;
+  size: string | null;
+  deposit: number;
+  priceAtHold: number;
+  expiresAt: string;
+  pickupAt: string | null;
+}
+
+/** "Your pair is on hold." Never throws. */
+export async function sendHoldConfirmation(h: HoldConfirmation): Promise<boolean> {
+  const cfg = await tryGetResend();
+  if (!cfg) return false;
+  const fmt = (iso: string) =>
+    new Date(iso).toLocaleString("en-US", {
+      timeZone: shop.timezone,
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  const balance = Math.max(h.priceAtHold - h.deposit, 0);
+  const html = shell(`
+    <h1 style="font-size:20px;margin:0 0 8px;">It's on hold for you. 🔒</h1>
+    <p style="color:#c9c9c9;line-height:1.6;">${h.name ? `${escapeHtml(h.name.split(" ")[0])}, we're` : "We're"} holding <b>${escapeHtml(h.productTitle)}</b>${h.size ? ` (size ${escapeHtml(h.size)})` : ""} for you until <b>${escapeHtml(fmt(h.expiresAt))}</b>.</p>
+    ${h.pickupAt ? `<p style="color:#c9c9c9;line-height:1.6;">You said you'd come by <b>${escapeHtml(fmt(h.pickupAt))}</b>.</p>` : ""}
+    <table style="width:100%;margin-top:16px;border-collapse:collapse;">
+      <tr><td style="padding:6px 0;color:#9a9a9a;">Deposit paid</td><td style="padding:6px 0;text-align:right;">${usd(h.deposit)}</td></tr>
+      <tr><td style="padding:6px 0;color:#9a9a9a;">Left to pay at pickup</td><td style="padding:6px 0;text-align:right;color:#c9a24b;font-weight:700;">${usd(balance)} + tax</td></tr>
+    </table>
+    ${pickupCopy("Come by any time before the hold ends.")}
+    <p style="color:#8a8a8a;font-size:12px;line-height:1.6;margin-top:16px;">The deposit counts toward the price. If you don't pick up before the hold ends, the pair goes back on sale and the deposit isn't refunded.</p>
+  `);
+  try {
+    const { error } = await cfg.resend.emails.send({
+      from: cfg.from,
+      replyTo: shop.email,
+      to: h.to,
+      subject: `On hold — ${h.productTitle}`,
+      html,
+    });
+    if (error) throw new Error(error.message);
+    return true;
+  } catch (err) {
+    console.error("[email] hold confirmation failed:", err);
     return false;
   }
 }

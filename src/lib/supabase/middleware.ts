@@ -38,8 +38,11 @@ export async function updateSession(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const isAdmin = pathname.startsWith("/admin");
   const isLogin = pathname === "/admin/login";
+  // The install manifest is fetched without cookies on some phones; it holds
+  // nothing private.
+  const isManifest = pathname === "/admin/manifest.webmanifest";
 
-  if (isAdmin && !isLogin && !user) {
+  if (isAdmin && !isLogin && !isManifest && !user) {
     const url = request.nextUrl.clone();
     url.pathname = "/admin/login";
     url.searchParams.set("redirect", pathname);

@@ -26,6 +26,9 @@ import {
   Megaphone,
   Repeat,
   TrendingDown,
+  ScanLine,
+  Settings,
+  QrCode,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Wordmark } from "@/components/brand/wordmark";
@@ -45,9 +48,12 @@ interface NavDef {
 
 const NAV: NavDef[] = [
   { label: "Catalog", href: "/admin", icon: LayoutGrid, exact: true },
+  { label: "Scan", href: "/admin/scan", icon: ScanLine },
   { label: "Add", href: "/admin/products/new", icon: Plus, perm: "manage_inventory" },
   { label: "Inbox", href: "/admin/inquiries", icon: Inbox, perm: "manage_inquiries" },
   { label: "Orders", href: "/admin/orders", icon: Receipt, perm: "manage_orders" },
+  { label: "Daily check", href: "/admin/daily-check", icon: Wallet, perm: "mark_sold" },
+  { label: "Labels", href: "/admin/labels", icon: QrCode, perm: "manage_inventory" },
   { label: "Drops", href: "/admin/drops", icon: CalendarClock, perm: "manage_preorders" },
   { label: "Deals", href: "/admin/deals", icon: Tag, perm: "manage_deals" },
   { label: "Email", href: "/admin/email", icon: Mail, perm: "manage_email" },
@@ -63,6 +69,7 @@ const NAV: NavDef[] = [
   { label: "Stories", href: "/admin/stories", icon: Megaphone, perm: "manage_marketing" },
   { label: "Import", href: "/admin/import", icon: Upload, perm: "manage_inventory" },
   { label: "Team", href: "/admin/team", icon: Users, ownerOnly: true },
+  { label: "Settings", href: "/admin/settings", icon: Settings, ownerOnly: true },
 ];
 
 function isActive(pathname: string, href: string, exact?: boolean) {
@@ -95,7 +102,7 @@ export function AdminShell({
   const nav = NAV.filter(canSee);
   // Phone bottom bar: up to 4 everyday tabs + "More" for everything else.
   const mobileNav = nav
-    .filter((n) => ["Catalog", "Add", "Inbox", "Orders", "Analytics", "Team"].includes(n.label))
+    .filter((n) => ["Catalog", "Scan", "Orders", "Add", "Inbox", "Analytics", "Team"].includes(n.label))
     .slice(0, 4);
   const moreNav = nav.filter((n) => !mobileNav.includes(n));
   const moreActive = moreNav.some((n) => isActive(pathname, n.href, n.exact));

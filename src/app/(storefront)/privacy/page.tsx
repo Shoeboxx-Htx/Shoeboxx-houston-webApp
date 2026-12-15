@@ -1,14 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalPage, type LegalSection } from "@/components/storefront/legal-page";
-import { BRAND, LEGAL } from "@/lib/constants";
+import { LEGAL } from "@/lib/constants";
 import { getSiteUrl } from "@/lib/env";
+import { getShopSettings } from "@/lib/shop-settings";
+import type { ShopSettings } from "@/lib/shop";
 
-export const metadata: Metadata = {
+export async function generateMetadata(): Promise<Metadata> {
+  const shop = await getShopSettings();
+  return {
   title: "Privacy Policy",
-  description: `How ${BRAND.name} collects, uses, and protects your information.`,
+  description: `How ${shop.name} collects, uses, and protects your information.`,
   alternates: { canonical: `${getSiteUrl()}/privacy` },
-};
+  };
+}
 
 /*
  * Written to match what the site actually does (see src/lib/actions/*, the
@@ -17,9 +22,9 @@ export const metadata: Metadata = {
  * LEGAL.lastUpdated.
  */
 
-const mail = <a href={`mailto:${BRAND.email}`}>{BRAND.email}</a>;
-
-const sections: LegalSection[] = [
+function buildSections(shop: ShopSettings): LegalSection[] {
+  const mail = <a href={`mailto:${shop.email}`}>{shop.email}</a>;
+  return [
   {
     id: "collect",
     title: "What we collect",
@@ -231,24 +236,27 @@ const sections: LegalSection[] = [
         </p>
         <p>
           Questions? Email {mail} or message us on Instagram at{" "}
-          <a href={BRAND.instagram} target="_blank" rel="noopener noreferrer">
-            {BRAND.instagramHandle}
+          <a href={(shop.instagramUrl ?? "/contact")} target="_blank" rel="noopener noreferrer">
+            {(shop.instagramHandle ?? "Instagram")}
           </a>
-          . {BRAND.name} is based in {BRAND.city}.
+          . {shop.name} is based in {shop.cityLabel}.
         </p>
       </>
     ),
   },
-];
+  ];
+}
 
-export default function PrivacyPage() {
+export default async function PrivacyPage() {
+  const shop = await getShopSettings();
+  const sections = buildSections(shop);
   return (
     <LegalPage
       title="Privacy Policy"
       lastUpdated={LEGAL.lastUpdated}
       intro={
         <p>
-          This policy explains what information {BRAND.name}{" "}(&ldquo;we&rdquo;) collects when you
+          This policy explains what information {shop.name}{" "}(&ldquo;we&rdquo;) collects when you
           use our website or buy from us, how we use it, and the choices you have. The short
           version: we collect only what we need to sell and ship you sneakers, we never sell your
           data, and you can unsubscribe from marketing any time.

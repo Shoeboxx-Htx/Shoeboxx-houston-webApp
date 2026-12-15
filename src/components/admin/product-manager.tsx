@@ -8,7 +8,6 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { ImageUploader } from "@/components/admin/image-uploader";
 import { ConditionBadge } from "@/components/product/condition-badge";
-import { MarkSoldDialog } from "@/components/admin/mark-sold-dialog";
 import { updateProduct } from "@/lib/actions/admin-products";
 import { addUnit, updateUnit, removeUnit } from "@/lib/actions/admin-units";
 import type { AdminUnit } from "@/lib/queries/admin";
@@ -261,7 +260,12 @@ function UnitCard({
           {!sold && !removed && (
             <>
               {perms.markSold && (
-                <MarkSoldDialog unitId={unit.id} size={unit.size} askingPrice={Number(unit.asking_price)} onDone={onDone} />
+                <Link
+                  href={`/admin/units/${unit.id}`}
+                  className="rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90"
+                >
+                  Sell
+                </Link>
               )}
               {perms.edit && (
                 <>

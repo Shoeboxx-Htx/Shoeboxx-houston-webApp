@@ -33,7 +33,7 @@ export async function runPersonalEmails(now: Date = new Date()): Promise<Persona
   const result: PersonalRunResult = { considered: 0, scheduled: 0, failed: 0, byKind: {} };
   const postal = getPostalAddress();
   if (!postal) return { ...result, skipped: "SHOP_POSTAL_ADDRESS not set" };
-  const cfg = tryGetResend();
+  const cfg = await tryGetResend();
   if (!cfg) return { ...result, skipped: "Resend not configured" };
 
   const admin = createSupabaseAdminClient();
