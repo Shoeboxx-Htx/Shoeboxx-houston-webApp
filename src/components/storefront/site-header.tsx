@@ -18,12 +18,17 @@ import { DISCOVER } from "@/lib/discover";
 interface NavItem {
   label: string;
   href: string;
-  match: (path: string, category: string | null) => boolean;
+  match: (path: string, category: string | null, params: URLSearchParams) => boolean;
 }
 
 /** Few, plain words. About/Contact live in the footer and the phone menu. */
 const NAV: NavItem[] = [
-  { label: "New", href: "/shop?sort=newest", match: (p, c) => p === "/shop" && !c },
+  {
+    label: "New",
+    href: "/shop?sort=newest",
+    // Only when they came for new stuff, not on every filtered shop page.
+    match: (p, c, sp) => p === "/shop" && !c && (sp.get("sort") === "newest" || sp.get("new") === "1"),
+  },
   {
     label: "Sneakers",
     href: "/shop?category=sneakers",
@@ -78,7 +83,7 @@ export function SiteHeader() {
 
         <nav className="hidden items-center justify-center gap-1 lg:flex" aria-label="Primary">
           {NAV.map((item) => {
-            const active = item.match(pathname, category);
+            const active = item.match(pathname, category, params);
             return (
               <Link
                 key={item.label}
