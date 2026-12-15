@@ -19,7 +19,8 @@ export default async function SwipePage() {
         <h1 className="font-display text-4xl uppercase leading-none text-foreground">Swipe the rack</h1>
         <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
           Swipe right if you&rsquo;d buy it at that price, left to pass. See something we don&rsquo;t have? Tap{" "}
-          <span className="text-gold">Notify me</span> and we&rsquo;ll email you first when it comes in your size.
+          <span className="text-gold">Notify me</span>{" "}
+          and we&rsquo;ll email you first when it comes in your size.
         </p>
       </header>
       <SwipeDeck initialPrefs={prefs} identified={!!shopper.customerId && !!shopper.email} />

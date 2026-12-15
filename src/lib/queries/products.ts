@@ -230,12 +230,21 @@ function sortProducts(list: ProductWithUnits[], sort: SortKey): ProductWithUnits
   }
 }
 
+const APPAREL_ORDER = ["XXS", "XS", "S", "M", "L", "XL", "XXL", "2XL", "XXXL", "3XL"];
+
+/** Shoe sizes low→high, then clothing XS→XXL, then anything else A→Z. */
 function sortSizes(sizes: string[]): string[] {
+  const rank = (s: string): [number, number, string] => {
+    const n = parseFloat(s.match(/(\d+(\.\d+)?)/)?.[1] ?? "");
+    if (!Number.isNaN(n) && !/^\d?X+[SL]$/i.test(s.trim())) return [0, n, s];
+    const a = APPAREL_ORDER.indexOf(s.trim().toUpperCase());
+    if (a >= 0) return [1, a, s];
+    return [2, 0, s];
+  };
   return sizes.sort((a, b) => {
-    const na = parseFloat(a.match(/(\d+(\.\d+)?)/)?.[1] ?? "");
-    const nb = parseFloat(b.match(/(\d+(\.\d+)?)/)?.[1] ?? "");
-    if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb;
-    return a.localeCompare(b);
+    const [ga, na, sa] = rank(a);
+    const [gb, nb, sb] = rank(b);
+    return ga - gb || na - nb || sa.localeCompare(sb);
   });
 }
 

@@ -5,9 +5,11 @@ import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { toast } from "sonner";
 import { createCheckoutAction } from "@/lib/actions/checkout";
-import { ShieldCheck, Box, Camera } from "lucide-react";
+import { ShieldCheck, Box, Camera, Expand } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ProductImage } from "@/components/product/product-image";
+import { PhotoViewer } from "@/components/product/photo-viewer";
+import { resolveImageUrl } from "@/lib/images";
 import { ConditionBadge } from "@/components/product/condition-badge";
 import { Price, RetailCompare } from "@/components/product/price";
 import { ScarcityTag } from "@/components/product/scarcity-tag";
@@ -241,7 +243,9 @@ function Gallery({
 }) {
   const reduce = useReducedMotion();
   const [idx, setIdx] = useState(0);
+  const [viewerOpen, setViewerOpen] = useState(false);
   const current = images[idx];
+  const hasPhotos = images.some((p) => !!resolveImageUrl(p));
 
   return (
     <div>
@@ -259,17 +263,51 @@ function Gallery({
             exit={reduce ? undefined : { opacity: 0 }}
             transition={{ duration: 0.3 }}
           >
-            <ProductImage
-              path={current}
-              alt={alt}
-              brand={brand}
-              label={label}
-              priority
-              sizes="(max-width: 1024px) 100vw, 50vw"
-            />
+            {hasPhotos ? (
+              <button
+                type="button"
+                onClick={() => setViewerOpen(true)}
+                className="block w-full cursor-zoom-in"
+                aria-label="Open photos full screen"
+              >
+                <ProductImage
+                  path={current}
+                  alt={alt}
+                  brand={brand}
+                  label={label}
+                  priority
+                  sizes="(max-width: 1024px) 100vw, 50vw"
+                />
+              </button>
+            ) : (
+              <ProductImage
+                path={current}
+                alt={alt}
+                brand={brand}
+                label={label}
+                priority
+                sizes="(max-width: 1024px) 100vw, 50vw"
+              />
+            )}
           </motion.div>
         </AnimatePresence>
+        {hasPhotos && (
+          <span className="pointer-events-none absolute right-3 bottom-3 z-10 inline-flex items-center gap-1 rounded-full bg-black/60 px-2.5 py-1 text-[11px] text-white/90 backdrop-blur-sm">
+            <Expand className="size-3" aria-hidden />
+            Tap to zoom
+          </span>
+        )}
       </div>
+      {hasPhotos && (
+        <PhotoViewer
+          images={images}
+          index={idx}
+          onIndexChange={setIdx}
+          open={viewerOpen}
+          onOpenChange={setViewerOpen}
+          alt={alt}
+        />
+      )}
 
       {images.length > 1 && (
         <div className="mt-3 flex gap-2 overflow-x-auto pb-1">

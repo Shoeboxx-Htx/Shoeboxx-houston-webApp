@@ -1,7 +1,8 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Anton, Hanken_Grotesk, Geist_Mono } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
 import { getSiteUrl } from "@/lib/env";
+import { ViewportLock } from "@/components/viewport-lock";
 import "./globals.css";
 
 // Heavy condensed display — echoes the blocky "BOXX" logotype
@@ -41,6 +42,19 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image" },
 };
 
+/**
+ * The page is locked to the phone's width: no pinch zoom, no focus zoom, no
+ * sideways drift. The shop's call: a half-zoomed page that gets stuck is worse
+ * for shoppers than no zoom. Product photos zoom in their own viewer.
+ */
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
+  userScalable: false,
+  themeColor: "#0a0a0a",
+};
+
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
@@ -50,6 +64,7 @@ export default function RootLayout({
       className={`${anton.variable} ${hanken.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full">
+        <ViewportLock />
         {children}
         <Toaster />
       </body>

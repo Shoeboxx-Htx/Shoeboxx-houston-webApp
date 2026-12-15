@@ -57,7 +57,7 @@ export default async function HuntListAdminPage() {
           </div>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-border bg-card">
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[640px] text-sm">
               <thead className="text-left text-xs text-muted-foreground">
                 <tr className="border-b border-border">
                   <th className="px-3 py-2 font-medium">Pair</th>
@@ -132,7 +132,7 @@ export default async function HuntListAdminPage() {
         <section>
           <h2 className="mb-2 font-medium text-foreground">Searched for, not in stock</h2>
           <div className="overflow-x-auto rounded-xl border border-border bg-card">
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[640px] text-sm">
               <thead className="text-left text-xs text-muted-foreground">
                 <tr className="border-b border-border">
                   <th className="px-3 py-2 font-medium">Search</th>

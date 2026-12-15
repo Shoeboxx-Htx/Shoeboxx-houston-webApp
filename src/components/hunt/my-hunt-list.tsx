@@ -38,9 +38,9 @@ export function MyHuntList({ hunts }: { hunts: MyHunt[] }) {
   return (
     <ul className="space-y-2">
       {list.map((h) => (
-        <li key={h.id} className="flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-card/40 px-4 py-3">
+        <li key={h.id} className="flex flex-col gap-2 rounded-lg border border-border/60 bg-card/40 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
           <div className="min-w-0">
-            <p className="truncate text-sm text-foreground">
+            <p className="line-clamp-2 text-sm text-foreground">
               {h.slug ? (
                 <Link href={`/product/${h.slug}`} className="hover:text-gold">
                   {h.title}
@@ -54,7 +54,7 @@ export function MyHuntList({ hunts }: { hunts: MyHunt[] }) {
               {h.expiresAt ? ` · until ${new Date(h.expiresAt).toLocaleDateString()}` : ""}
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center justify-between gap-2 sm:justify-end">
             <label className="flex items-center gap-1 text-xs text-muted-foreground">
               Max $
               <input
@@ -67,7 +67,7 @@ export function MyHuntList({ hunts }: { hunts: MyHunt[] }) {
                   const v = e.target.value ? Number(e.target.value) : null;
                   if (v !== h.maxPrice) save(h.id, { maxPrice: v });
                 }}
-                className="w-20 rounded border border-input bg-background px-2 py-1 text-sm tabular-nums text-foreground"
+                className="h-9 w-24 rounded border border-input bg-background px-2 text-sm tabular-nums text-foreground"
               />
             </label>
             <button
@@ -75,7 +75,7 @@ export function MyHuntList({ hunts }: { hunts: MyHunt[] }) {
               disabled={pending}
               onClick={() => save(h.id, { cancel: true })}
               aria-label="Remove from Hunt List"
-              className="rounded p-1 text-muted-foreground hover:text-foreground"
+              className="grid size-9 place-items-center rounded text-muted-foreground hover:text-foreground"
             >
               <X className="size-4" />
             </button>
