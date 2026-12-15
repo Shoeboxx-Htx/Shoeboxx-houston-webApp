@@ -6,8 +6,8 @@ Built on the customer profiles (0016+) and migration 0040.
 |---|---|
 | Taste from a shopper's own history (views, swipes, Hunt List, purchases) | `signals.ts` → `customers/affinity.ts` |
 | "For you" shop sort + home rails ("New in your size", "Picked for you") | `rank.ts`, `context.ts`, `/api/for-you` |
-| Weekly "new this week in your size" + markdown alerts | `plan.ts` (rules, pure), `run.ts` (daily cron) |
-| Send time learned from when they browse | `send-time.ts` |
+| "New in your size" + markdown alerts (rare, owner-switched) | `plan.ts` (rules, pure), `run.ts` (daily cron) |
+| Send hour: the customer's pick, else a fixed default (not learned) | `send-time.ts` |
 | Register lookup by phone | `register.ts`, `/admin/register` |
 
 ## Guardrails (don't break these)
@@ -23,9 +23,14 @@ Built on the customer profiles (0016+) and migration 0040.
   on) plus the per-type toggle, skip anyone on `email_suppressions`, and carry an
   unsubscribe link, one-click List-Unsubscribe headers, a "change alerts" link
   and the postal address. No `SHOP_POSTAL_ADDRESS` → nothing is sent.
-- **Frequency.** At most one personal email a day; markdowns at most every 3 days
-  and never the same pair twice; the weekly email at most every ~7 days and only
-  when something new came in.
+- **Quiet by default (0042).** Automatic emails are OFF until the owner turns
+  them on (Admin > Settings > Customer emails). Then at most ONE automatic email
+  per customer every `email_gap_days` (default 14, floor 7), shared by both
+  kinds. Each alert type is off until the customer turns it on. No weekly
+  blasts, no Hunt List renewal reminders.
+- **Not creepy.** Markdown alerts only cover styles the customer liked or put
+  on their Hunt List, never ones they merely viewed, and the email never says
+  "you looked at this". Send times aren't learned from browsing.
 - **Off switch.** `customers.personalize = false` turns off "For you" ordering.
 - **Register lookup** shows staff with "Mark items sold" sizes, taste, last
   purchase and what to pull; spend and the full profile are for

@@ -8,8 +8,9 @@ export const metadata: Metadata = { title: "Hunt List", robots: { index: false, 
 export const dynamic = "force-dynamic";
 
 /**
- * One-click links from Hunt List emails: renew (GET is safe: it only extends
- * the entry) or stop (asks to confirm, so link scanners can't cancel it).
+ * One-click links from Hunt List emails: stop (asks to confirm, so link
+ * scanners can't cancel it). "renew" links from older renewal emails still
+ * work (GET is safe: it only extends the entry); we no longer send those.
  */
 export default async function HuntManagePage({
   searchParams,
@@ -28,7 +29,7 @@ export default async function HuntManagePage({
       .in("status", ["open", "expired"])
       .select("id")
       .maybeSingle();
-    message = data ? "Done. You're on the Hunt List for another 90 days." : "That entry is already closed.";
+    message = data ? "Done. You're on the Hunt List for another year." : "That entry is already closed.";
   }
 
   return (

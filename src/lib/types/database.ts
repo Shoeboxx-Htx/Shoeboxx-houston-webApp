@@ -184,6 +184,10 @@ export type ShopSettingsRow = {
   holds_enabled: boolean;
   hold_deposit_usd: number;
   hold_hours: number;
+  /** 0042: automatic personal emails on/off (default off). */
+  auto_emails_enabled: boolean;
+  /** 0042: min days between automatic emails to one person (7-90). */
+  email_gap_days: number;
 };
 
 /** UPC/EAN/GTIN-14 -> product (+ size) (0021). */
