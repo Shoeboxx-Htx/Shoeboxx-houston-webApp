@@ -5,6 +5,11 @@ import { revalidatePath } from "next/cache";
 import { requireStaffPermission } from "@/lib/admin-guard";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { newStoryCode } from "@/lib/stories/codes";
+import { loadStoryContent } from "@/lib/stories/content";
+import { buildCaption, pairName, type Platform } from "@/lib/stories/caption";
+import { getShopSettings } from "@/lib/shop-settings";
+import { resolveImageUrl } from "@/lib/images";
+import { getSiteUrl } from "@/lib/env";
 
 export type StoryActionResult = { ok: true; id: string; code: string } | { ok: false; message: string };
 
@@ -117,4 +122,81 @@ export async function archiveStoryPostAction(input: unknown): Promise<{ ok: bool
   if (error) return { ok: false, message: "Couldn't save. Try again." };
   revalidatePath("/admin/stories");
   return { ok: true };
+}
+
+export type ShareKitResult =
+  | {
+      ok: true;
+      code: string;
+      shortUrl: string;
+      captions: Record<Platform, string>;
+      /** Photos for the video (absolute URLs), cover first. */
+      photos: string[];
+      title: string;
+      price: number | null;
+    }
+  | { ok: false; message: string };
+
+/**
+ * Everything the share sheet needs for a post: captions for Instagram and
+ * TikTok and the photos for a short video. Public listing data only.
+ */
+export async function shareKitAction(input: unknown): Promise<ShareKitResult> {
+  const parsed = z.object({ id: z.string().uuid() }).safeParse(input);
+  if (!parsed.success) return { ok: false, message: "Bad request." };
+  await requireStaffPermission("manage_marketing");
+  const admin = createSupabaseAdminClient();
+  const { data: post } = await admin.from("story_posts").select("*").eq("id", parsed.data.id).maybeSingle();
+  if (!post) return { ok: false, message: "Post not found." };
+
+  const [content, shop, { data: products }, { data: units }] = await Promise.all([
+    loadStoryContent(post),
+    getShopSettings(),
+    admin.from("products").select("id, hero_images").in("id", post.product_ids),
+    post.unit_ids.length
+      ? admin.from("units").select("id, unit_photos").in("id", post.unit_ids)
+      : Promise.resolve({ data: [] as { id: string; unit_photos: string[] | null }[] }),
+  ]);
+
+  const site = getSiteUrl();
+  const abs = (p: string | null | undefined) => {
+    const u = resolveImageUrl(p);
+    return u ? new URL(u, site).toString() : null;
+  };
+  // One product: its unit photos then every hero photo. A drop: each style's cover.
+  const raw =
+    post.product_ids.length === 1
+      ? [...(units ?? []).flatMap((u) => u.unit_photos ?? []), ...((products ?? [])[0]?.hero_images ?? [])]
+      : post.product_ids.map((pid) => (products ?? []).find((p) => p.id === pid)?.hero_images?.[0]);
+  const photos = [...new Set(raw.map(abs).filter((u): u is string => !!u))].slice(0, 6);
+
+  const input2 = {
+    pairs: content.pairs.map((p) => ({
+      brand: p.brand,
+      model: p.model,
+      colorway: p.colorway,
+      sizes: p.sizes,
+      price: p.price,
+      unit: p.unit ? { size: p.unit.size, grade: p.unit.grade } : null,
+    })),
+    headline: content.headline,
+    wasPrice: content.wasPrice,
+    shortUrl: content.shortUrl,
+    shopName: shop.name,
+    city: shop.cityLabel || shop.city,
+    instagramHandle: shop.instagramHandle,
+  };
+  const first = content.pairs[0];
+  return {
+    ok: true,
+    code: post.code,
+    shortUrl: content.shortUrl,
+    captions: { instagram: buildCaption(input2, "instagram"), tiktok: buildCaption(input2, "tiktok") },
+    photos,
+    title:
+      content.pairs.length === 1 && first
+        ? pairName(first.brand, first.model)
+        : content.headline || "New drop",
+    price: first?.price ?? null,
+  };
 }

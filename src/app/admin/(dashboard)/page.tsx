@@ -1,115 +1,118 @@
 import Link from "next/link";
-import { Plus } from "lucide-react";
-import { getAdminCatalog, type AdminProductSummary } from "@/lib/queries/admin";
-import { AdminCatalogToolbar } from "@/components/admin/admin-catalog-toolbar";
-import { AdminProductCard } from "@/components/admin/admin-product-card";
+import { ArrowRight, Camera, Megaphone, RadioTower, ScanLine, Smartphone, UserSearch } from "lucide-react";
+import { can, getMyProfile } from "@/lib/auth/profile";
+import { getAdminHiddenPages, getHomeCounts, getOpenInquiryCount } from "@/lib/queries/admin";
+import { ALL_ADMIN_PAGES, canOpenPage } from "@/lib/admin-nav";
 
 export const dynamic = "force-dynamic";
 
-function matchesFilter(p: AdminProductSummary, filter: string): boolean {
-  switch (filter) {
-    case "live":
-      return p.status === "live" && p.counts.available > 0;
-    case "draft":
-      return p.status === "draft";
-    case "soldout":
-      return p.status === "live" && p.counts.available === 0;
-    case "archived":
-      return p.status === "archived";
-    default:
-      return true;
-  }
-}
+/** Big everyday actions, in order. Each shows only if the person can open it. */
+const ACTIONS = [
+  { page: "add", title: "Add a pair", hint: "Snap photos, scan the box, set size and price.", icon: Camera },
+  { page: "scan", title: "Scan & sell", hint: "Scan a label, tag or barcode to find or sell a pair.", icon: ScanLine },
+  { page: "social", title: "Post to Instagram or TikTok", hint: "Story, post or video, with the caption written.", icon: Megaphone },
+  { page: "register", title: "Look up a customer", hint: "Sizes, Hunt List and credit at the counter.", icon: UserSearch },
+  { page: "rfid", title: "Count the store", hint: "Walk the floor with the RFID reader.", icon: RadioTower },
+] as const;
 
-function matchesQuery(p: AdminProductSummary, q: string): boolean {
-  if (!q) return true;
-  const hay = `${p.brand} ${p.model} ${p.colorway ?? ""} ${p.slug}`.toLowerCase();
-  return hay.includes(q.toLowerCase());
-}
-
-function sizeSort(a: string, b: string): number {
-  const na = parseFloat(a.match(/(\d+(\.\d+)?)/)?.[1] ?? "");
-  const nb = parseFloat(b.match(/(\d+(\.\d+)?)/)?.[1] ?? "");
-  if (!Number.isNaN(na) && !Number.isNaN(nb)) return na - nb;
-  return a.localeCompare(b);
-}
-
-export default async function AdminCatalogPage({
-  searchParams,
-}: {
-  searchParams: Promise<{
-    filter?: string;
-    q?: string;
-    brand?: string;
-    size?: string;
-    condition?: string;
-  }>;
-}) {
-  const { filter = "all", q = "", brand = "", size = "", condition = "" } =
-    await searchParams;
-  const all = await getAdminCatalog();
-
-  const counts: Record<string, number> = {
-    all: all.length,
-    live: all.filter((p) => matchesFilter(p, "live")).length,
-    draft: all.filter((p) => matchesFilter(p, "draft")).length,
-    soldout: all.filter((p) => matchesFilter(p, "soldout")).length,
-    archived: all.filter((p) => matchesFilter(p, "archived")).length,
+export default async function AdminHomePage() {
+  const me = await getMyProfile();
+  if (!me) return null; // layout already redirects
+  const hidden = await getAdminHiddenPages();
+  const off = new Set(hidden);
+  const pageById = new Map(ALL_ADMIN_PAGES.map((p) => [p.id, p]));
+  const open = (id: string) => {
+    const p = pageById.get(id);
+    return !!p && (p.core || !off.has(id)) && canOpenPage(p, me.role, me.permissions);
   };
 
-  const facets = {
-    brands: [...new Set(all.map((p) => p.brand))].sort(),
-    sizes: [...new Set(all.flatMap((p) => p.availableSizes))].sort(sizeSort),
-  };
+  const [counts, inbox] = await Promise.all([
+    getHomeCounts({ orders: can(me, "manage_orders"), inventory: can(me, "manage_inventory") }),
+    open("inbox") ? getOpenInquiryCount() : 0,
+  ]);
 
-  const products = all
-    .filter((p) => matchesFilter(p, filter))
-    .filter((p) => matchesQuery(p, q))
-    .filter((p) => !brand || p.brand === brand)
-    .filter((p) => !size || p.availableSizes.includes(size))
-    .filter(
-      (p) =>
-        !condition ||
-        (condition === "new" && p.hasDeadstock) ||
-        (condition === "used" && p.hasUsed),
-    );
+  const needs = [
+    open("orders") && counts.toShip > 0 && { label: "to pack and ship", n: counts.toShip, href: "/admin/orders" },
+    open("orders") && counts.pickupsWaiting > 0 && { label: "pickups waiting", n: counts.pickupsWaiting, href: "/admin/orders" },
+    open("inbox") && inbox > 0 && { label: "new in the inbox", n: inbox, href: "/admin/inquiries" },
+    open("products") && counts.drafts > 0 && { label: "drafts not live yet", n: counts.drafts, href: "/admin/products?filter=draft" },
+  ].filter((x): x is { label: string; n: number; href: string } => !!x);
+
+  const actions = ACTIONS.filter((a) => open(a.page)).map((a) => ({ ...a, href: pageById.get(a.page)!.href }));
+  const first = (me.fullName ?? "").trim().split(/\s+/)[0];
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl uppercase tracking-wide text-foreground">
-            Catalog
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {counts.all} products · tap a card to manage
-          </p>
-        </div>
-        <Link
-          href="/admin/products/new"
-          className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground hover:opacity-90"
-        >
-          <Plus className="size-4" />
-          <span className="hidden sm:inline">Add product</span>
-        </Link>
+    <div className="mx-auto max-w-3xl space-y-8">
+      <div>
+        <h1 className="font-display text-3xl uppercase tracking-wide text-foreground">
+          {first ? `Hey ${first}` : "Home"}
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {needs.length > 0 ? "Here's what needs you." : "All caught up. Nothing is waiting on you."}
+        </p>
       </div>
 
-      <AdminCatalogToolbar counts={counts} facets={facets} />
-
-      {products.length > 0 ? (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-          {products.map((p) => (
-            <AdminProductCard key={p.id} product={p} />
+      {needs.length > 0 && (
+        <section aria-label="Needs you" className="grid gap-3 sm:grid-cols-2">
+          {needs.map((n) => (
+            <Link
+              key={n.label}
+              href={n.href}
+              className="group flex items-center gap-4 rounded-2xl border border-border bg-card p-4 transition-colors hover:border-foreground/30"
+            >
+              <span className="price font-display text-4xl leading-none text-foreground">{n.n}</span>
+              <span className="flex-1 text-sm text-foreground">{n.label}</span>
+              <ArrowRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+            </Link>
           ))}
-        </div>
-      ) : (
-        <div className="rounded-xl border border-dashed border-border py-20 text-center">
-          <p className="font-medium text-foreground">No products match</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Try a different filter or add your first product.
-          </p>
-        </div>
+        </section>
       )}
+
+      {actions.length > 0 && (
+        <section aria-label="Quick actions" className="space-y-3">
+          {actions.map((a, i) => {
+            const Icon = a.icon;
+            return (
+              <Link
+                key={a.page}
+                href={a.href}
+                className={
+                  i === 0
+                    ? "flex items-center gap-4 rounded-2xl bg-primary p-5 text-primary-foreground transition-opacity hover:opacity-95"
+                    : "flex items-center gap-4 rounded-2xl border border-border bg-card p-5 transition-colors hover:border-foreground/30"
+                }
+              >
+                <span
+                  className={
+                    i === 0
+                      ? "flex size-11 shrink-0 items-center justify-center rounded-full bg-primary-foreground/10"
+                      : "flex size-11 shrink-0 items-center justify-center rounded-full bg-secondary"
+                  }
+                >
+                  <Icon className="size-5" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-medium">{a.title}</span>
+                  <span className={i === 0 ? "block text-sm opacity-80" : "block text-sm text-muted-foreground"}>
+                    {a.hint}
+                  </span>
+                </span>
+                <ArrowRight className="size-4 shrink-0 opacity-60" />
+              </Link>
+            );
+          })}
+        </section>
+      )}
+
+      <section className="flex gap-3 rounded-2xl border border-dashed border-border p-4 text-sm text-muted-foreground">
+        <Smartphone className="mt-0.5 size-5 shrink-0" />
+        <p>
+          <b className="text-foreground">No app store needed.</b> On iPhone, open this page in Safari, tap Share, then{" "}
+          <b className="text-foreground">Add to Home Screen</b>. On Android, Chrome&rsquo;s menu has{" "}
+          <b className="text-foreground">Install app</b>. It opens full screen like an app, and every update to the site
+          shows up right away.
+        </p>
+      </section>
     </div>
   );
 }

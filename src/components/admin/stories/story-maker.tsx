@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { archiveStoryPostAction, createStoryPostAction } from "@/lib/actions/admin-stories";
+import { ShareKit } from "@/components/admin/stories/share-kit";
 
 export interface StoryPick {
   id: string;
@@ -89,15 +90,13 @@ export function StoryMaker({ picks }: { picks: StoryPick[] }) {
         return;
       }
       setMade({ id: res.id, code: res.code });
-      toast.success("Story ready.");
+      toast.success("Ready to post.");
       router.refresh();
     });
   }
 
-  const origin = typeof window === "undefined" ? "" : window.location.origin;
-
   return (
-    <section className="grid gap-5 rounded-xl border border-border bg-card p-4 md:grid-cols-[1fr_280px]">
+    <section className="grid gap-5 rounded-xl border border-border bg-card p-4 md:grid-cols-[1fr_360px]">
       <div className="space-y-4">
         <div>
           <p className="mb-2 text-sm font-medium text-foreground">Template</p>
@@ -198,42 +197,16 @@ export function StoryMaker({ picks }: { picks: StoryPick[] }) {
           onClick={submit}
           className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-60"
         >
-          {pending ? "Making…" : "Make story"}
+          {pending ? "Making…" : "Make post"}
         </button>
       </div>
 
       <div className="space-y-3">
         {made ? (
-          <>
-            {/* eslint-disable-next-line @next/next/no-img-element -- generated PNG, not a static asset */}
-            <img
-              src={`/api/story/${made.id}`}
-              alt="Story preview"
-              className="aspect-[9/16] w-full rounded-lg border border-border object-cover"
-            />
-            <div className="flex flex-wrap gap-2">
-              <a
-                href={`/api/story/${made.id}?download=1`}
-                className="rounded-md bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground"
-              >
-                Download image
-              </a>
-              <button
-                type="button"
-                onClick={() => copy(`${origin}/s/${made.code}`)}
-                className="rounded-md border border-border px-3 py-1.5 text-sm text-foreground"
-              >
-                Copy link
-              </button>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              In Instagram: add the image to your story, then a Link sticker with {origin.replace(/^https?:\/\//, "")}/s/
-              {made.code}.
-            </p>
-          </>
+          <ShareKit key={made.id} postId={made.id} />
         ) : (
-          <div className="flex aspect-[9/16] w-full items-center justify-center rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-            Your story image shows here.
+          <div className="flex aspect-[9/16] max-h-[420px] w-full items-center justify-center rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+            Pick a pair and tap Make post. You&rsquo;ll get a story, a feed post, a video and the caption, ready to share.
           </div>
         )}
       </div>
@@ -245,6 +218,7 @@ export function StoryMaker({ picks }: { picks: StoryPick[] }) {
 export function StoryList({ items, showRevenue }: { items: StoryListItem[]; showRevenue: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  const [openId, setOpenId] = useState<string | null>(null);
   if (items.length === 0) {
     return <p className="text-sm text-muted-foreground">No story posts yet.</p>;
   }
@@ -281,12 +255,13 @@ export function StoryList({ items, showRevenue }: { items: StoryListItem[]; show
               >
                 {p.shortUrl}
               </button>
-              <a
-                href={`/api/story/${p.id}?download=1`}
+              <button
+                type="button"
+                onClick={() => setOpenId((o) => (o === p.id ? null : p.id))}
                 className="rounded-md border border-border px-2.5 py-1 text-xs text-foreground"
               >
-                Image
-              </a>
+                {openId === p.id ? "Close" : "Share again"}
+              </button>
               <button
                 type="button"
                 disabled={pending}
@@ -302,6 +277,11 @@ export function StoryList({ items, showRevenue }: { items: StoryListItem[]; show
                 Hide
               </button>
             </div>
+            {openId === p.id && (
+              <div className="w-full pt-2">
+                <ShareKit postId={p.id} />
+              </div>
+            )}
           </li>
         ))}
       </ul>

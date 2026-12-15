@@ -1,11 +1,11 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { can, getMyProfile } from "@/lib/auth/profile";
+import { can, requireInventoryView } from "@/lib/auth/profile";
 import { ScanWorkspace } from "@/components/admin/scan/scan-workspace";
 
 export const dynamic = "force-dynamic";
 
 export default async function ScanPage() {
-  const profile = await getMyProfile();
+  const profile = await requireInventoryView();
   const supabase = await createSupabaseServerClient();
   // For linking an unknown box barcode to a product (manage_inventory).
   const canLink = can(profile, "manage_inventory");

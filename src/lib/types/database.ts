@@ -184,6 +184,8 @@ export type ShopSettingsRow = {
   holds_enabled: boolean;
   hold_deposit_usd: number;
   hold_hours: number;
+  /** Admin menu pages the owner switched off for everyone (0060). */
+  admin_hidden_pages: string[];
 };
 
 /** UPC/EAN/GTIN-14 -> product (+ size) (0021). */
@@ -827,7 +829,7 @@ export type Database = {
       units_public: { Row: UnitPublicRow; Relationships: [] };
       units_financials: { Row: UnitFinancialsRow; Relationships: [] };
       customer_summary: { Row: CustomerSummaryRow; Relationships: [] };
-      shop_settings_public: { Row: Omit<ShopSettingsRow, "updated_by">; Relationships: [] };
+      shop_settings_public: { Row: Omit<ShopSettingsRow, "updated_by" | "admin_hidden_pages">; Relationships: [] };
       releases_public: { Row: Omit<ReleaseRow, "updated_at">; Relationships: [] };
       deals_public: { Row: Omit<DealRow, "active">; Relationships: [] };
     } & CommerceViews;

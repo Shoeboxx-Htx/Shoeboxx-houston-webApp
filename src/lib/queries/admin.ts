@@ -606,12 +606,26 @@ export async function getStaff(): Promise<StaffMember[]> {
 }
 
 /** Distinct brands + models for autocomplete in the add-product flow. */
+export interface ExistingStyle {
+  id: string;
+  brand: string;
+  model: string;
+  colorway: string | null;
+  styleCode: string | null;
+}
+
 export async function getBrandModelSuggestions(): Promise<{
   brands: string[];
   models: string[];
+  /** Existing styles, so Add product can say "you already have this one". */
+  styles: ExistingStyle[];
 }> {
   const supabase = await createSupabaseServerClient();
-  const { data } = await supabase.from("products").select("brand, model");
+  const { data } = await supabase
+    .from("products")
+    .select("id, brand, model, colorway, style_code, status")
+    .neq("status", "archived")
+    .limit(3000);
   const brands = new Set<string>();
   const models = new Set<string>();
   for (const r of data ?? []) {
@@ -621,6 +635,13 @@ export async function getBrandModelSuggestions(): Promise<{
   return {
     brands: [...brands].sort(),
     models: [...models].sort(),
+    styles: (data ?? []).map((r) => ({
+      id: r.id,
+      brand: r.brand,
+      model: r.model,
+      colorway: r.colorway,
+      styleCode: r.style_code,
+    })),
   };
 }
 
@@ -681,6 +702,21 @@ export async function getOpenInquiryCount(): Promise<number> {
     .select("id", { count: "exact", head: true })
     .eq("handled", false);
   return count ?? 0;
+}
+
+/**
+ * Menu pages the owner switched off for the whole shop (0060). Empty if the
+ * column isn't there yet, so the menu keeps working before the migration.
+ */
+export async function getAdminHiddenPages(): Promise<string[]> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("shop_settings")
+    .select("admin_hidden_pages")
+    .eq("id", 1)
+    .maybeSingle();
+  if (error || !data) return [];
+  return (data.admin_hidden_pages ?? []).filter((x): x is string => typeof x === "string");
 }
 
 /** Paid online orders still waiting to ship, for the nav badge. 0 on error. */
@@ -745,4 +781,45 @@ export async function getActiveHolds(): Promise<AdminHold[]> {
     staff_note: r.staff_note,
     paid: Number(r.deposit) > 0,
   }));
+}
+
+export interface HomeCounts {
+  toShip: number;
+  pickupsWaiting: number;
+  drafts: number;
+}
+
+/**
+ * Small counts for the admin Home "needs you" row. Each count only runs for
+ * people who can open that page (null = hidden); 0 on error.
+ */
+export async function getHomeCounts(opts: { orders: boolean; inventory: boolean }): Promise<HomeCounts> {
+  const supabase = await createSupabaseServerClient();
+  const count = async (q: PromiseLike<{ count: number | null }>) => (await q).count ?? 0;
+  const [toShip, pickupsWaiting, drafts] = await Promise.all([
+    opts.orders
+      ? count(
+          supabase
+            .from("orders")
+            .select("id", { count: "exact", head: true })
+            .eq("payment_status", "paid")
+            .eq("fulfillment_method", "ship")
+            .in("fulfillment_status", ["unfulfilled", "packed"]),
+        )
+      : 0,
+    opts.orders
+      ? count(
+          supabase
+            .from("orders")
+            .select("id", { count: "exact", head: true })
+            .eq("payment_status", "paid")
+            .eq("fulfillment_method", "pickup")
+            .in("fulfillment_status", ["unfulfilled", "packed", "ready_for_pickup"]),
+        )
+      : 0,
+    opts.inventory
+      ? count(supabase.from("products").select("id", { count: "exact", head: true }).eq("status", "draft"))
+      : 0,
+  ]);
+  return { toShip, pickupsWaiting, drafts };
 }

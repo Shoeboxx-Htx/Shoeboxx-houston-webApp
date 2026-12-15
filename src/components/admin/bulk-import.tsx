@@ -141,7 +141,7 @@ export function BulkImport() {
           `Imported ${res.created?.products} products · ${res.created?.units} units (draft).`,
         );
         setText("");
-        router.push("/admin");
+        router.push("/admin/products");
       } else {
         toast.error(res.message ?? "Import failed.");
       }
