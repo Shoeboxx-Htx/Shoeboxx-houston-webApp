@@ -15,7 +15,7 @@ export function ProductGrid({
   return (
     <Stagger
       className={cn(
-        "grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4",
+        "grid grid-cols-2 gap-x-3 gap-y-8 sm:gap-x-4 sm:gap-y-10 md:grid-cols-3",
         className,
       )}
     >
@@ -28,14 +28,14 @@ export function ProductGrid({
   );
 }
 
-/** Horizontal snap rail for home sections on small screens; grid on larger. */
+/** Horizontal snap rail (swipe on phones, scroll on desktop). */
 export function ProductRail({ products }: { products: ProductWithUnits[] }) {
   return (
-    <Stagger className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-4 sm:overflow-visible sm:px-0 lg:grid-cols-4">
+    <Stagger className="no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:scroll-px-6 sm:gap-4 sm:px-6 lg:-mx-10 lg:scroll-px-10 lg:px-10">
       {products.map((p, i) => (
         <StaggerItem
           key={p.id}
-          className="w-[60vw] shrink-0 snap-start sm:w-auto"
+          className="w-[64vw] shrink-0 snap-start sm:w-[38vw] md:w-[30vw] lg:w-[23%]"
         >
           <ProductCard product={p} priority={i < 4} />
         </StaggerItem>

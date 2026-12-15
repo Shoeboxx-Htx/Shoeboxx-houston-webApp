@@ -30,7 +30,7 @@ export default async function ReleasePage({
   if (!r) notFound();
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-16 pt-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-[1440px] px-4 pb-16 pt-8 sm:px-6 lg:px-10">
       <nav className="mb-6 text-xs text-muted-foreground">
         <Link href="/drops" className="hover:text-gold">Drops</Link>
         <span className="mx-2">/</span>

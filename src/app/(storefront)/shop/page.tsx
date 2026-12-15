@@ -1,18 +1,22 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Search } from "lucide-react";
 import { getShop } from "@/lib/queries/products";
-import { parseShopParams, buildShopQuery, type RawSearchParams } from "@/lib/shop-params";
+import {
+  parseShopParams,
+  buildShopQuery,
+  type RawSearchParams,
+  type ShopFacets,
+  type ShopFilters,
+} from "@/lib/shop-params";
 import { CATEGORY_LABELS, type Category } from "@/lib/constants";
 import { ProductGrid } from "@/components/product/product-grid";
-import { ShopToolbar } from "@/components/shop/shop-toolbar";
+import { ShopBody, ShopFrame, ShopToolbar } from "@/components/shop/shop-toolbar";
 import { FilterControls } from "@/components/shop/filter-controls";
-import { cn } from "@/lib/utils";
-import { Search } from "lucide-react";
 import { TrackOnMount } from "@/components/customers/track-on-mount";
 import { HuntJoinForm } from "@/components/hunt/hunt-join";
-import { SNEAKER_SIZE_RUN } from "@/lib/sizes";
+import { SNEAKER_SIZE_RUN, normalizeSize } from "@/lib/sizes";
 import { getShopperContext } from "@/lib/personalize/context";
-import { canPersonalize } from "@/lib/personalize/rank";
 
 export async function generateMetadata({
   searchParams,
@@ -27,7 +31,7 @@ export async function generateMetadata({
   };
 }
 
-const TABS: { label: string; category?: Category }[] = [
+const CATEGORY_LINKS: { label: string; category?: Category }[] = [
   { label: "All" },
   { label: "Sneakers", category: "sneakers" },
   { label: "Apparel", category: "apparel" },
@@ -40,55 +44,55 @@ export default async function ShopPage({
   searchParams: Promise<RawSearchParams>;
 }) {
   const filters = parseShopParams(await searchParams);
-  const ctx = await getShopperContext();
-  const { products, facets, sort } = await getShop(filters, ctx);
-  const forYou = canPersonalize(ctx);
+  const [{ products, facets, sort }, ctx] = await Promise.all([getShop(filters), getShopperContext()]);
+
+  // The only personal touch here: a one-tap "My size" built from the sizes
+  // the shopper gave us. Nothing is reordered behind their back.
+  const mine = ctx?.sizes.length ? facets.sizes.filter((s) => ctx.sizes.includes(normalizeSize(s))) : [];
+
+  const title = filters.q
+    ? `“${filters.q}”`
+    : filters.category
+      ? CATEGORY_LABELS[filters.category]
+      : "Shop all";
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-      <header className="mb-6">
-        <h1 className="font-display text-4xl uppercase leading-none text-foreground sm:text-5xl">
-          {filters.category ? CATEGORY_LABELS[filters.category] : "Shop"}
-        </h1>
+    <ShopFrame>
+      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-10">
+        <header className="sticky top-16 z-30 -mx-4 bg-background/95 px-4 pb-3 pt-5 backdrop-blur-md sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10 lg:pb-4 lg:pt-6">
+          <div className="flex items-end justify-between gap-4">
+            <div className="min-w-0">
+              {filters.q && <p className="text-sm text-muted-foreground">Search results for</p>}
+              <h1 className="truncate text-2xl font-medium tracking-tight text-foreground sm:text-[1.75rem]">
+                {title} <span className="tabular-nums text-muted-foreground">({products.length})</span>
+              </h1>
+            </div>
+            <ShopToolbar filters={filters} facets={facets} count={products.length} sort={sort} />
+          </div>
 
-        <nav className="mt-5 flex flex-wrap gap-2" aria-label="Categories">
-          {TABS.map((tab) => {
-            const active = filters.category === tab.category;
-            return (
-              <Link
-                key={tab.label}
-                href={`/shop${buildShopQuery({ category: tab.category })}`}
-                className={cn(
-                  "rounded-full border px-4 py-1.5 font-display text-xs uppercase tracking-widest transition-colors",
-                  active
-                    ? "border-gold/50 bg-gold/10 text-gold"
-                    : "border-border text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {tab.label}
-              </Link>
-            );
-          })}
-        </nav>
+          <QuickLinks filters={filters} facets={facets} mine={mine} />
+        </header>
 
-        <form action="/shop" method="get" role="search" className="mt-5 flex max-w-md items-center gap-2">
+        {/* Phones: the header search is in the menu, so offer it here too. */}
+        <form action="/shop" method="get" role="search" className="mb-4 sm:hidden">
           {filters.category && <input type="hidden" name="category" value={filters.category} />}
           <label htmlFor="shop-q" className="sr-only">
             Search
           </label>
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <input
               id="shop-q"
               name="q"
               type="search"
               defaultValue={filters.q ?? ""}
               maxLength={80}
-              placeholder="Search brand, model, colorway, style code"
-              className="w-full rounded-md border border-input bg-background py-2.5 pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:border-gold focus-visible:outline-none"
+              placeholder="Search brand, model, colorway"
+              className="h-11 w-full rounded-full bg-secondary pl-10 pr-4 text-foreground placeholder:text-muted-foreground focus-visible:outline-none"
             />
           </div>
         </form>
+
         {filters.q && (
           <TrackOnMount
             type={products.length > 0 ? "search" : "search_no_results"}
@@ -99,66 +103,100 @@ export default async function ShopPage({
         {!filters.q && filters.sizes?.length === 1 && (
           <TrackOnMount type="size_select" size={filters.sizes[0]} />
         )}
-      </header>
 
-      <div className="mb-6 border-y border-border/60 py-3">
-        <ShopToolbar filters={filters} facets={facets} count={products.length} sort={sort} forYou={forYou} />
-        {sort === "for-you" && (
-          <p className="mt-2 text-xs text-muted-foreground">
-            Sorted for you: your sizes and the brands you look at come first. Everything is still here, and
-            prices are the same for everyone.{" "}
-            <Link href="/account#personalization" className="underline underline-offset-2 hover:text-foreground">
-              Change this
-            </Link>
-          </p>
-        )}
-      </div>
-
-      <div className="flex gap-8">
-        <aside className="hidden w-56 shrink-0 lg:block">
-          <div className="sticky top-24">
-            <FilterControls filters={filters} facets={facets} />
-          </div>
-        </aside>
-
-        <div className="min-w-0 flex-1">
-          {products.length > 0 ? (
-            <ProductGrid products={products} />
-          ) : (
-            <EmptyState q={filters.q} />
-          )}
+        <div className="pt-2">
+          <ShopBody sidebar={<FilterControls filters={filters} facets={facets} />}>
+            {products.length > 0 ? (
+              <ProductGrid products={products} />
+            ) : (
+              <EmptyState q={filters.q} />
+            )}
+          </ShopBody>
         </div>
       </div>
-    </div>
+    </ShopFrame>
+  );
+}
+
+/**
+ * One row of tappable shortcuts under the title: categories, then (for
+ * sneakers) high/mid/low and the most-stocked models. The full set lives in
+ * the filter panel; this is the fast path.
+ */
+function QuickLinks({ filters, facets, mine }: { filters: ShopFilters; facets: ShopFacets; mine: string[] }) {
+  const base: ShopFilters = { ...filters };
+  const sameSet = (a: string[] = [], b: string[] = []) => a.length === b.length && a.every((x) => b.includes(x));
+  const mineOn = mine.length > 0 && sameSet(filters.sizes, mine);
+
+  const links: { label: string; href: string; on: boolean }[] = [];
+  if (mine.length) {
+    links.push({
+      label: "My size",
+      href: `/shop${buildShopQuery({ ...base, sizes: mineOn ? [] : mine })}`,
+      on: mineOn,
+    });
+  }
+  if (!filters.q) {
+    for (const c of CATEGORY_LINKS) {
+      links.push({
+        label: c.label,
+        href: `/shop${buildShopQuery({ category: c.category, sort: filters.sort })}`,
+        on: filters.category === c.category,
+      });
+    }
+  }
+  if (filters.category === "sneakers" || (!filters.category && facets.cuts.length)) {
+    for (const cut of facets.cuts) {
+      const on = !!filters.cuts?.includes(cut);
+      links.push({
+        label: `${cut.charAt(0).toUpperCase()}${cut.slice(1)} top`,
+        href: `/shop${buildShopQuery({ ...base, cuts: on ? filters.cuts?.filter((c) => c !== cut) : [...(filters.cuts ?? []), cut] })}`,
+        on,
+      });
+    }
+  }
+  if (filters.category === "sneakers") {
+    for (const m of facets.models.slice(0, 5)) {
+      const on = !!filters.models?.includes(m);
+      links.push({
+        label: m,
+        href: `/shop${buildShopQuery({ ...base, models: on ? filters.models?.filter((x) => x !== m) : [...(filters.models ?? []), m] })}`,
+        on,
+      });
+    }
+  }
+  if (links.length < 2) return null;
+
+  return (
+    <nav aria-label="Quick filters" className="no-scrollbar -mx-4 mt-4 flex gap-2 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0">
+      {links.map((l) => (
+        <Link key={l.label} href={l.href} scroll={false} data-on={l.on} className="chip" aria-current={l.on ? "true" : undefined}>
+          {l.label}
+        </Link>
+      ))}
+    </nav>
   );
 }
 
 function EmptyState({ q }: { q?: string }) {
   if (q) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border px-4 py-16 text-center">
-        <p className="font-display text-2xl uppercase text-foreground">We don&rsquo;t have it. Yet.</p>
-        <p className="mt-2 max-w-sm text-sm text-muted-foreground">
-          Nothing in stock matches &ldquo;{q}&rdquo;. Want first dibs when we get one? Tell us your size and
-          we&rsquo;ll hunt it.
+      <div className="flex flex-col items-center justify-center px-4 py-20 text-center">
+        <p className="text-2xl font-medium text-foreground">We don&rsquo;t have it. Yet.</p>
+        <p className="mt-2 max-w-sm text-muted-foreground">
+          Nothing in stock matches &ldquo;{q}&rdquo;. Tell us your size and we&rsquo;ll let you know when one comes in.
         </p>
         <HuntJoinForm className="mt-6 w-full max-w-sm" query={q} sizes={[...SNEAKER_SIZE_RUN]} source="search" />
       </div>
     );
   }
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-24 text-center">
-      <p className="font-display text-2xl uppercase text-foreground">
-        Nothing matches — yet
+    <div className="flex flex-col items-center justify-center py-24 text-center">
+      <p className="text-2xl font-medium text-foreground">Nothing matches yet</p>
+      <p className="mt-2 max-w-sm text-muted-foreground">
+        The rack turns over fast. Try fewer filters, or check back soon.
       </p>
-      <p className="mt-2 max-w-sm text-sm text-muted-foreground">
-        The rack turns over fast. Loosen your filters, or get on the drop list so
-        you&rsquo;re first to know when your size lands.
-      </p>
-      <Link
-        href="/shop"
-        className="mt-6 rounded-md border border-gold/40 px-5 py-2.5 font-display text-sm uppercase tracking-widest text-gold hover:bg-gold/10"
-      >
+      <Link href="/shop" className="btn-pill mt-6">
         Clear filters
       </Link>
     </div>
