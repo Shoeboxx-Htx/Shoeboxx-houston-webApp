@@ -218,6 +218,14 @@ export function InquiryInbox({ inquiries }: { inquiries: AdminInquiry[] }) {
                 >
                   <Mail className="size-4" /> Reply
                 </a>
+                {i.type !== "contact" && (
+                  <a
+                    href="/admin/trade-ins"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-gold/40 px-3 py-1.5 text-sm text-foreground hover:bg-secondary"
+                  >
+                    Make an offer →
+                  </a>
+                )}
                 {i.phone && (
                   <>
                     <a

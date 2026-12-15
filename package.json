@@ -19,6 +19,7 @@
     "gen:types": "supabase gen types typescript --linked > src/lib/types/database.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
     "@base-ui/react": "^1.6.0",
     "@supabase/ssr": "^0.12.3",
     "@supabase/supabase-js": "^2.110.8",

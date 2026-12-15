@@ -1,0 +1,81 @@
+import { can, getMyProfile, requirePermission } from "@/lib/auth/profile";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getSiteUrl } from "@/lib/env";
+import { StoryMaker, StoryList, type StoryPick, type StoryListItem } from "@/components/admin/stories/story-maker";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * Story posts: pick pairs, get a story-sized image (1080x1920) and a short
+ * link for the link sticker. Taps and sales per post show below.
+ */
+export default async function StoriesPage() {
+  await requirePermission("manage_marketing");
+  const supabase = await createSupabaseServerClient();
+  const [{ data: products }, { data: units }, { data: posts }, { data: stats }, me] = await Promise.all([
+    supabase
+      .from("products")
+      .select("id, brand, model, colorway, slug")
+      .eq("status", "live")
+      .order("updated_at", { ascending: false })
+      .limit(400),
+    supabase
+      .from("units")
+      .select("id, product_id, size, asking_price")
+      .eq("status", "available")
+      .limit(2000),
+    supabase
+      .from("story_posts")
+      .select("*")
+      .eq("archived", false)
+      .order("created_at", { ascending: false })
+      .limit(50),
+    supabase.from("story_post_stats").select("*"),
+    getMyProfile(),
+  ]);
+
+  const picks: StoryPick[] = (products ?? [])
+    .map((p) => ({
+      id: p.id,
+      label: [p.brand, p.model, p.colorway].filter(Boolean).join(" "),
+      units: (units ?? [])
+        .filter((u) => u.product_id === p.id)
+        .map((u) => ({ id: u.id, size: u.size, price: Number(u.asking_price) })),
+    }))
+    .filter((p) => p.units.length > 0);
+
+  const names = new Map((products ?? []).map((p) => [p.id, [p.brand, p.model].filter(Boolean).join(" ")]));
+  const statFor = new Map((stats ?? []).map((s) => [s.post_id, s]));
+  const host = new URL(getSiteUrl()).host;
+  const list: StoryListItem[] = (posts ?? []).map((p) => {
+    const s = statFor.get(p.id);
+    return {
+      id: p.id,
+      code: p.code,
+      shortUrl: `${host}/s/${p.code}`,
+      template: p.template,
+      headline: p.headline,
+      createdAt: p.created_at,
+      targetPath: p.target_path,
+      pairs: p.product_ids.map((id) => names.get(id) ?? "Sold out style"),
+      clicks: Number(s?.clicks ?? 0),
+      visitors: Number(s?.visitors ?? 0),
+      orders: Number(s?.orders ?? 0),
+      revenue: s?.revenue != null ? Number(s.revenue) : null,
+    };
+  });
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-5">
+      <div>
+        <h1 className="font-display text-2xl uppercase tracking-wide text-foreground">Stories</h1>
+        <p className="text-sm text-muted-foreground">
+          Make an Instagram story image and a short link for the link sticker. Taps and sales are counted for 7 days
+          after someone taps the link.
+        </p>
+      </div>
+      <StoryMaker picks={picks} />
+      <StoryList items={list} showRevenue={can(me, "view_financials")} />
+    </div>
+  );
+}

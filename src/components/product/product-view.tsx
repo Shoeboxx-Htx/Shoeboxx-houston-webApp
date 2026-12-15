@@ -1,10 +1,12 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { toast } from "sonner";
 import { createCheckoutAction } from "@/lib/actions/checkout";
+import { getMyCreditAction } from "@/lib/actions/credit";
+import { formatUsd } from "@/components/product/price";
 import { ShieldCheck, Box, Camera } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ProductImage } from "@/components/product/product-image";
@@ -19,7 +21,7 @@ import {
   productTitle,
   type UnitOption,
 } from "@/lib/domain/product";
-import { CONDITION_META } from "@/lib/constants";
+import { CONDITION_META, PICKUP_SALES_TAX_RATE } from "@/lib/constants";
 import { DeliveryPicker, type Delivery } from "@/components/product/delivery-picker";
 import { track } from "@/lib/track";
 import { SizeRunHunt } from "@/components/hunt/size-run-hunt";
@@ -49,6 +51,19 @@ export function ProductView({
 
   const [delivery, setDelivery] = useState<Delivery>({ method: "pickup" });
 
+  // Store credit: looked up after load so the page stays cached for everyone.
+  const [creditCents, setCreditCents] = useState(0);
+  const [useCredit, setUseCredit] = useState(true);
+  useEffect(() => {
+    let live = true;
+    getMyCreditAction()
+      .then((r) => live && setCreditCents(r.spendableCents))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
+
   const handleBuy = () => {
     if (!selected) return;
     if (delivery.method === "ship" && (!delivery.to || !delivery.quote)) {
@@ -60,6 +75,7 @@ export function ProductView({
       const res = await createCheckoutAction({
         unitId: selected.unitId,
         huntToken,
+        useCredit: creditCents > 0 && useCredit,
         fulfillment:
           delivery.method === "ship"
             ? { method: "ship", to: delivery.to!, token: delivery.quote!.token }
@@ -162,6 +178,28 @@ export function ProductView({
             onChange={setDelivery}
             huntToken={huntToken}
           />
+        )}
+
+        {/* Store credit */}
+        {selected && creditCents > 0 && (
+          <label className="mt-6 flex cursor-pointer items-start gap-3 rounded-lg border border-gold/50 bg-gold/5 px-4 py-3 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5 size-4 accent-[var(--color-gold,#d4af37)]"
+              checked={useCredit}
+              onChange={(e) => setUseCredit(e.target.checked)}
+            />
+            <span>
+              <span className="font-medium text-foreground">
+                Use my store credit ({formatUsd(creditCents / 100)})
+              </span>
+              <span className="mt-0.5 block text-muted-foreground">
+                {creditCents / 100 >= selected.price * (1 + PICKUP_SALES_TAX_RATE) && delivery.method === "pickup"
+                  ? "Covers this pair — no card needed for pickup."
+                  : `Takes ${formatUsd(Math.min(creditCents / 100, selected.price))} off at checkout.`}
+              </span>
+            </span>
+          </label>
         )}
 
         {/* Buy */}

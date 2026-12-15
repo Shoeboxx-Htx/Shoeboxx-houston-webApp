@@ -5,8 +5,8 @@ import type Stripe from "stripe";
 import { getStripe } from "@/lib/stripe";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { getSiteUrl } from "@/lib/env";
-import { RESERVATION_MINUTES, STORE } from "@/lib/constants";
+import { getCheckoutFlags, getSiteUrl } from "@/lib/env";
+import { PICKUP_SALES_TAX_RATE, RESERVATION_MINUTES, STORE } from "@/lib/constants";
 import { resolveImageUrl } from "@/lib/images";
 import { protectedCheckoutParams } from "@/lib/checkout-options";
 import {
@@ -18,6 +18,15 @@ import {
 import { offerUnlocks } from "@/lib/hunt/matching";
 import { currentShopper, ensureAnonId } from "@/lib/customers/identity";
 import { logCustomerEvent } from "@/lib/customers/events";
+import {
+  customerIdForUser,
+  getCreditBalance,
+  reserveCredit,
+  usdToCents,
+  voidCreditHold,
+} from "@/lib/credit/ledger";
+import { finishCreditOrder } from "@/lib/credit/orders";
+import { attributeOrderToStory, readStoryCode } from "@/lib/stories/attribution";
 
 export type CheckoutResult =
   | { ok: true; url: string }
@@ -27,6 +36,8 @@ const schema = z.object({
   unitId: z.string().uuid(),
   /** Hunt List private link: unlocks a pair still in its early-access window. */
   huntToken: z.string().max(80).optional(),
+  /** Spend the signed-in customer's store credit on this order (0030). */
+  useCredit: z.boolean().optional(),
   fulfillment: z.discriminatedUnion("method", [
     z.object({ method: z.literal("pickup") }),
     z.object({ method: z.literal("ship"), to: shipToSchema, token: z.string().min(3).max(120) }),
@@ -48,7 +59,7 @@ export type CheckoutInput = z.input<typeof schema>;
 export async function createCheckoutAction(input: CheckoutInput): Promise<CheckoutResult> {
   const parsed = schema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Invalid request." };
-  const { unitId, fulfillment, huntToken } = parsed.data;
+  const { unitId, fulfillment, huntToken, useCredit } = parsed.data;
   const offerHash = await offerUnlocks(huntToken, unitId);
 
   // 1) Shipping quote (before holding the pair, so a slow carrier API never
@@ -128,6 +139,69 @@ export async function createCheckoutAction(input: CheckoutInput): Promise<Checko
   }
 
   const site = getSiteUrl();
+
+  // Store credit (0030). Only for a signed-in customer: credit belongs to a
+  // person, so it's never spent on the strength of a cookie alone.
+  const priceCents = usdToCents(Number(unit.asking_price));
+  const pickupOrder = fulfillment.method === "pickup";
+  let credit: { entryId: string; amountCents: number } | null = null;
+  if (useCredit && user) {
+    try {
+      const creditCustomerId = await customerIdForUser(user.id);
+      if (creditCustomerId) {
+        // Credit covers the whole pickup order (pair + sales tax): no Stripe.
+        if (pickupOrder) {
+          const flags = getCheckoutFlags();
+          const taxCents = flags.automaticTax ? Math.round(priceCents * PICKUP_SALES_TAX_RATE) : 0;
+          const balance = await getCreditBalance(creditCustomerId);
+          if (balance.spendableCents >= priceCents + taxCents) {
+            const { data: orderId, error: creditErr } = await admin.rpc("complete_credit_order", {
+              p_unit_id: unitId,
+              p_hold_id: holdId,
+              p_customer_id: creditCustomerId,
+              p_user_id: user.id,
+              p_subtotal_cents: priceCents,
+              p_tax_cents: taxCents,
+              p_email: user.email ?? null,
+              p_name: null,
+              p_phone: null,
+            });
+            if (creditErr || !orderId) {
+              await releaseReservation(unitId, holdId);
+              return { ok: false, error: "Couldn't use your store credit. Try again." };
+            }
+            await finishCreditOrder({
+              orderId,
+              unitId,
+              customerId: creditCustomerId,
+              anonId,
+              email: user.email ?? null,
+            });
+            await attributeOrderToStory(orderId, await readStoryCode());
+            return { ok: true, url: `${site}/checkout/success?paid=credit` };
+          }
+        }
+        // Partial credit: Stripe needs at least $0.50 left to charge on a
+        // pickup order (shipping orders always have the postage left).
+        const maxCents = pickupOrder ? priceCents - 50 : priceCents;
+        if (maxCents > 0) {
+          credit = await reserveCredit({
+            customerId: creditCustomerId,
+            maxCents,
+            // Outlives the Checkout Session (and its webhook) a little.
+            minutes: RESERVATION_MINUTES + 15,
+            note: "Online checkout",
+          });
+        }
+      }
+    } catch (err) {
+      console.error("[checkout] store credit failed:", err);
+      await voidCreditHold(credit?.entryId);
+      await releaseReservation(unitId, holdId);
+      return { ok: false, error: "Couldn't use your store credit. Try again." };
+    }
+  }
+
   const heroUrl = resolveImageUrl(product.hero_images?.[0]);
   const title = product.colorway
     ? `${product.brand} ${product.model} "${product.colorway}"`
@@ -191,8 +265,23 @@ export async function createCheckoutAction(input: CheckoutInput): Promise<Checko
       };
     }
 
+    // Store credit -> a one-time coupon for exactly the reserved amount.
+    let couponId: string | null = null;
+    if (credit) {
+      const coupon = await stripe.coupons.create({
+        amount_off: credit.amountCents,
+        currency: "usd",
+        duration: "once",
+        max_redemptions: 1,
+        name: "Store credit",
+        metadata: { credit_entry_id: credit.entryId, unit_id: unitId },
+      });
+      couponId = coupon.id;
+    }
+
     const session = await stripe.checkout.sessions.create({
       mode: "payment",
+      ...(couponId ? { discounts: [{ coupon: couponId }] } : {}),
       // Card only, billing address, Terms checkbox, 3DS over the threshold,
       // Stripe Tax when enabled (src/lib/checkout-options.ts).
       ...protection.params,
@@ -228,6 +317,10 @@ export async function createCheckoutAction(input: CheckoutInput): Promise<Checko
         hunt_offer: offerHash ?? "",
         hold_id: holdId,
         fulfillment: fulfillment.method,
+        story_code: (await readStoryCode()) ?? "",
+        ...(credit
+          ? { credit_entry_id: credit.entryId, credit_cents: String(credit.amountCents), credit_coupon: couponId ?? "" }
+          : {}),
         ...(shipQuote && fulfillment.method === "ship"
           ? {
               ship_service: JSON.stringify({
@@ -254,7 +347,12 @@ export async function createCheckoutAction(input: CheckoutInput): Promise<Checko
           : `${site}/product/${product.slug}?canceled=1`,
     });
 
+    if (credit) {
+      await admin.rpc("attach_credit_session", { p_entry_id: credit.entryId, p_session_id: session.id });
+    }
+
     if (!session.url) {
+      await voidCreditHold(credit?.entryId);
       await releaseReservation(unitId, holdId);
       return { ok: false, error: "Could not start checkout. Try again." };
     }
@@ -271,7 +369,8 @@ export async function createCheckoutAction(input: CheckoutInput): Promise<Checko
     return { ok: true, url: session.url };
   } catch (err) {
     console.error("[checkout] session create failed:", err);
-    // Stripe failed — free the hold so the unit isn't stuck reserved.
+    // Stripe failed — free the hold (and any credit) so nothing is stuck.
+    await voidCreditHold(credit?.entryId);
     await releaseReservation(unitId, holdId);
     return { ok: false, error: "Payment could not be started. Try again." };
   }

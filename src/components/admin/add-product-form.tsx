@@ -7,6 +7,9 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { ImageUploader } from "@/components/admin/image-uploader";
 import { createProduct } from "@/lib/actions/admin-products";
+import { LabelScanner } from "@/components/admin/pricing/label-scanner";
+import { PriceAssist } from "@/components/admin/pricing/price-assist";
+import type { LabelRead } from "@/lib/pricing/engine";
 import {
   CATEGORIES,
   CATEGORY_LABELS,
@@ -76,6 +79,31 @@ export function AddProductForm({
       return src ? [...us, newUnit(src)] : us;
     });
 
+  // Box label photo -> fill what was read (staff review before saving).
+  function applyLabel(r: LabelRead) {
+    if (r.brand) setBrand(r.brand);
+    if (r.model) setModel(r.model);
+    if (r.colorway) setColorway(r.colorway);
+    if (r.style_code) setStyleCode(r.style_code);
+    if (r.retail_price != null) setRetailPrice(String(r.retail_price));
+    if (r.category) setCategory(r.category);
+    if (r.description && !description.trim()) setDescription(r.description);
+    if (r.upc) setTags((t) => (t ? t : `upc:${r.upc}`));
+    const size = r.size;
+    if (size) setUnits((us) => us.map((u, i) => (i === 0 && !u.size ? { ...u, size } : u)));
+  }
+
+  const draftFor = (u: UnitDraft) => () => ({
+    brand,
+    model,
+    colorway: colorway || undefined,
+    category,
+    size: u.size || undefined,
+    grade: u.condition_grade,
+    retailPrice: retailPrice || undefined,
+    costBasis: u.cost_basis || undefined,
+  });
+
   function submit() {
     if (!brand.trim() || !model.trim()) {
       toast.error("Brand and model are required.");
@@ -141,6 +169,12 @@ export function AddProductForm({
 
       {/* Details */}
       <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-muted-foreground">
+            New pair with a box? Scan the label to fill the details and draft the description.
+          </p>
+          <LabelScanner onRead={applyLabel} />
+        </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label className={labelCls}>Brand</label>
@@ -257,6 +291,7 @@ export function AddProductForm({
             index={i}
             canRemove={units.length > 1}
             seeCost={seeCost}
+            getDraft={draftFor(u)}
             onChange={(patch) => updateUnit(u.key, patch)}
             onDuplicate={() => duplicateUnit(u.key)}
             onRemove={() => removeUnit(u.key)}
@@ -294,6 +329,7 @@ function UnitRow({
   index,
   canRemove,
   seeCost,
+  getDraft,
   onChange,
   onDuplicate,
   onRemove,
@@ -302,6 +338,7 @@ function UnitRow({
   index: number;
   canRemove: boolean;
   seeCost: boolean;
+  getDraft: () => Record<string, unknown>;
   onChange: (patch: Partial<UnitDraft>) => void;
   onDuplicate: () => void;
   onRemove: () => void;
@@ -384,6 +421,14 @@ function UnitRow({
           </div>
         )}
       </div>
+
+      {seeCost && (
+        <PriceAssist
+          className="mt-2"
+          getDraft={getDraft}
+          onUse={(price) => onChange({ asking_price: String(price) })}
+        />
+      )}
 
       {used && (
         <div className="mt-2">

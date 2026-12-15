@@ -50,7 +50,17 @@ export async function GET(req: NextRequest) {
       personal = { error: "failed" };
     }
 
-    return NextResponse.json({ released: data ?? 0, hunt, personal });
+    // Store credit held for checkouts that never completed (webhook missed).
+    const { data: creditVoided } = await admin.rpc("void_stale_credit_holds");
+    // Trade-in offers past their date.
+    await admin.rpc("expire_trade_offers");
+
+    return NextResponse.json({
+      released: data ?? 0,
+      hunt,
+      personal,
+      creditVoided: creditVoided ?? 0,
+    });
   } catch (err) {
     console.error("[cron] release-reservations failed:", err);
     return NextResponse.json({ error: "Failed" }, { status: 500 });

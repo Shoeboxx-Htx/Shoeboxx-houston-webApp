@@ -4,6 +4,10 @@
     {
       "path": "/api/cron/release-reservations",
       "schedule": "0 8 * * *"
+    },
+    {
+      "path": "/api/cron/markdown-review",
+      "schedule": "0 13 * * 1"
     }
   ]
 }

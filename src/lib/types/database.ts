@@ -8,6 +8,8 @@
 
 export type Json = string | number | boolean | null | { [k: string]: Json } | Json[];
 
+import type { CommerceFunctions, CommerceTables, CommerceViews } from "./database-commerce";
+
 export type AppRole = "owner" | "staff" | "customer";
 export type InquiryType = "sell" | "trade" | "contact";
 export type Category = "sneakers" | "apparel" | "accessories";
@@ -71,6 +73,8 @@ type UnitsRow = {
   buyer_id: string | null;
   /** Hunt List early-access window end (0018); hidden from the public until then. */
   early_access_until: string | null;
+  /** Owner-entered resale market comp (0032). */
+  market_comp: number | null;
 }
 
 type OrdersRow = {
@@ -119,6 +123,11 @@ type OrdersRow = {
   pickup_id_name: string | null;
   pickup_id_matches: boolean | null;
   pickup_note: string | null;
+  // Store credit (0030).
+  credit_applied: number;
+  payment_method: "card" | "card_and_credit" | "store_credit";
+  /** Story post whose short link brought the buyer (0033). */
+  story_post_id: string | null;
 }
 
 export type ReleaseStatus = "upcoming" | "open" | "closed";
@@ -628,7 +637,7 @@ export type Database = {
         Update: Partial<EmailCampaignRow>;
         Relationships: [];
       };
-    };
+    } & CommerceTables;
     Views: {
       products_public: { Row: ProductPublicRow; Relationships: [] };
       units_public: { Row: UnitPublicRow; Relationships: [] };
@@ -636,7 +645,7 @@ export type Database = {
       customer_summary: { Row: CustomerSummaryRow; Relationships: [] };
       releases_public: { Row: Omit<ReleaseRow, "updated_at">; Relationships: [] };
       deals_public: { Row: Omit<DealRow, "active">; Relationships: [] };
-    };
+    } & CommerceViews;
     Functions: {
       record_rfid_reads: {
         Args: { p_count_id: string; p_epcs: string[] };
@@ -691,7 +700,7 @@ export type Database = {
       is_staff: { Args: Record<string, never>; Returns: boolean };
       is_owner: { Args: Record<string, never>; Returns: boolean };
       has_perm: { Args: { p: string }; Returns: boolean };
-    };
+    } & CommerceFunctions;
     Enums: {
       app_role: AppRole;
       release_status: ReleaseStatus;

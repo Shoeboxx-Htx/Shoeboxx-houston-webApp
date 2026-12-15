@@ -11,6 +11,8 @@ import { customerSignOut } from "@/lib/actions/account";
 import { formatUsd } from "@/components/product/price";
 import { carrierLabel, trackingUrl } from "@/lib/shipping";
 import type { MyOrder } from "@/lib/queries/account";
+import { StoreCreditCard } from "@/components/account/store-credit-card";
+import { getCreditHistory, safeCreditBalance } from "@/lib/credit/ledger";
 
 /** Customer-facing order status: refunds first, then shipping progress. */
 function orderStatusText(o: MyOrder): string {
@@ -65,6 +67,12 @@ export default async function AccountPage({
     getMyCustomer(),
     getMyHunts(),
   ]);
+  const [credit, creditHistory] = me
+    ? await Promise.all([
+        safeCreditBalance(me.id),
+        getCreditHistory(me.id, 20).catch(() => []),
+      ])
+    : [null, []];
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-12 sm:px-6">
@@ -110,6 +118,8 @@ export default async function AccountPage({
           <ProfileForm initial={me} />
         </section>
       )}
+
+      {credit && <StoreCreditCard balance={credit} history={creditHistory} />}
 
       <section className="mt-10" id="hunt-list">
         <h2 className="mb-3 flex items-center gap-2 font-display text-lg uppercase text-foreground">
