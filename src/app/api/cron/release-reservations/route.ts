@@ -9,8 +9,9 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * Daily job: releases expired reservations, runs Hunt List expiry/renewals,
- * schedules personal emails, and prunes old anonymous browsing.
+ * Daily job: releases expired reservations, quietly closes year-old Hunt List
+ * entries, schedules personal emails (only if the owner turned them on), and
+ * prunes old anonymous browsing.
  * Releasing: a backstop that returns any expired reservations to available.
  * The Stripe checkout.session.expired webhook handles this promptly in the
  * normal flow; this catches anything the webhook missed (Vercel Hobby cron is
@@ -30,7 +31,7 @@ export async function GET(req: NextRequest) {
     if (error) throw new Error(error.message);
     if ((data ?? 0) > 0) revalidateTag(CATALOG_TAG, "max");
 
-    // Hunt List: expire 90-day entries, send renewal reminders a week before.
+    // Hunt List: quietly close entries older than a year (no reminder email).
     const hunt = await runHuntMaintenance();
 
     // Anonymous browsing that never joined a profile is kept 180 days.
@@ -39,9 +40,10 @@ export async function GET(req: NextRequest) {
     await admin.from("customer_events").delete().is("customer_id", null).lt("created_at", cutoff);
     await admin.from("swipes").delete().is("customer_id", null).lt("created_at", cutoff);
 
-    // Personal emails (new in your size, markdown alerts), scheduled for the
-    // hour each customer is usually online. Isolated so a failure here
-    // doesn't fail the reservation cleanup.
+    // Automatic personal emails (new in your size, markdown alerts). Off
+    // unless the owner turns them on in Settings; then at most one per
+    // customer every N days. Isolated so a failure here doesn't fail the
+    // reservation cleanup.
     let personal: unknown = null;
     try {
       personal = await runPersonalEmails();
@@ -50,7 +52,8 @@ export async function GET(req: NextRequest) {
       personal = { error: "failed" };
     }
 
-    // Store credit held for checkouts that never completed (webhook missed).
+    // Store credit never expires. This only gives BACK credit that was set
+    // aside for a checkout the customer abandoned (webhook missed).
     const { data: creditVoided } = await admin.rpc("void_stale_credit_holds");
     // Trade-in offers past their date.
     await admin.rpc("expire_trade_offers");

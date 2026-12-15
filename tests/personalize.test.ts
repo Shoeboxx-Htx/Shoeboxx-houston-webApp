@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import type { ProductWithUnits } from "@/lib/domain/product";
 import { forYouScore, rankForYou, newInYourSize, canPersonalize, hasSizeFor } from "@/lib/personalize/rank";
 import { sendPattern, nextSendAt, DEFAULT_SEND_HOUR, storeWeekday } from "@/lib/personalize/send-time";
-import { planPersonalEmail, type PlanInput } from "@/lib/personalize/plan";
+import { effectiveGapDays, planPersonalEmail, type PlanInput } from "@/lib/personalize/plan";
 import { tasteProfile } from "@/lib/customers/affinity";
 
 const NOW = new Date("2026-12-14T12:00:00Z"); // Monday 6am Houston
@@ -141,7 +141,6 @@ describe("personal email plan", () => {
       customer: { id: "c1", alertNewInSize: true, alertPriceDrops: true, preferredSendHour: null },
       taste: { sizes: ["10"], taste: null },
       interestedIn: new Set(),
-      visits: [],
       catalog: [],
       drops: [],
       history: [],
@@ -149,7 +148,7 @@ describe("personal email plan", () => {
     };
   }
 
-  it("sends a markdown alert only for viewed pairs in their size still at the new price", () => {
+  it("sends a markdown alert only for liked/hunted pairs in their size still at the new price", () => {
     const viewed = product({ brand: "Jordan", units: [{ size: "10", price: 180, id: "u-drop" }] });
     const notViewed = product({ brand: "Jordan", units: [{ size: "10", price: 150, id: "u-other" }] });
     const plan = planPersonalEmail(
@@ -173,11 +172,11 @@ describe("personal email plan", () => {
     expect(planPersonalEmail(base({ catalog: [p], interestedIn: new Set([p.id]), drops: [drop] }))).toBeNull();
     const p2 = product({ brand: "Jordan", units: [{ size: "10", price: 180, id: "u2" }] });
     const drop2 = { ...drop, unit_id: "u2", product_id: p2.id };
-    const history = [{ kind: "price_drop" as const, created_at: daysAgo(5), unit_ids: ["u2"] }];
+    const history = [{ kind: "price_drop" as const, created_at: daysAgo(20), unit_ids: ["u2"] }];
     expect(planPersonalEmail(base({ catalog: [p2], interestedIn: new Set([p2.id]), drops: [drop2], history }))).toBeNull();
   });
 
-  it("weekly email: something new, at most once a week, respects the toggle", () => {
+  it("new in your size: something new, respects the gap and the toggle", () => {
     const fresh = product({ brand: "Nike", units: [{ size: "10", price: 200, age: 2 }] });
     const plan = planPersonalEmail(base({ catalog: [fresh] }));
     expect(plan?.kind).toBe("new_in_size");
@@ -186,10 +185,23 @@ describe("personal email plan", () => {
     expect(planPersonalEmail(base({ catalog: [] }))).toBeNull();
   });
 
-  it("one personal email a day at most", () => {
+  it("one automatic email per gap (default 14 days), shared by both kinds", () => {
     const fresh = product({ brand: "Nike", units: [{ size: "10", price: 200, age: 2 }] });
-    const history = [{ kind: "price_drop" as const, created_at: daysAgo(0.2), unit_ids: [] }];
-    expect(planPersonalEmail(base({ catalog: [fresh], history }))).toBeNull();
+    const recent = [{ kind: "price_drop" as const, created_at: daysAgo(10), unit_ids: [] }];
+    expect(planPersonalEmail(base({ catalog: [fresh], history: recent }))).toBeNull();
+    const older = [{ kind: "price_drop" as const, created_at: daysAgo(15), unit_ids: [] }];
+    expect(planPersonalEmail(base({ catalog: [fresh], history: older }))?.kind).toBe("new_in_size");
+    // Owner asked for 30 days: 15 days isn't enough.
+    expect(planPersonalEmail(base({ catalog: [fresh], history: older, gapDays: 30 }))).toBeNull();
+  });
+
+  it("the gap can't go below a week", () => {
+    expect(effectiveGapDays(1)).toBe(7);
+    expect(effectiveGapDays(undefined)).toBe(14);
+    expect(effectiveGapDays(500)).toBe(90);
+    const fresh = product({ brand: "Nike", units: [{ size: "10", price: 200, age: 2 }] });
+    const history = [{ kind: "new_in_size" as const, created_at: daysAgo(3), unit_ids: [] }];
+    expect(planPersonalEmail(base({ catalog: [fresh], history, gapDays: 1 }))).toBeNull();
   });
 
   it("no sizes, no email", () => {

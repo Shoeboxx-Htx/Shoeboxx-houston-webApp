@@ -12,9 +12,12 @@ export interface Who {
 
 export interface TasteData {
   taste: TasteProfile;
-  /** Hours (0-23, store time) of their recent visits, for send-time. */
-  activeAt: string[];
-  /** Product ids they showed interest in (viewed, liked, hunted, checkout). */
+  /**
+   * Styles they told us they want: liked or hunted in the swipe deck, or
+   * added to their Hunt List. Views alone never count (markdown alerts use
+   * this, and an email about something you only glanced at feels like being
+   * watched).
+   */
   interestedIn: Set<string>;
 }
 
@@ -81,7 +84,7 @@ export async function loadTasteData(who: Who, admin: Admin = createSupabaseAdmin
     const kind = EVENT_KIND[e.type];
     if (!kind) continue;
     const p = e.product_id ? byId.get(e.product_id) : undefined;
-    if (e.product_id) interestedIn.add(e.product_id);
+    if (e.product_id && e.type === "hunt_join") interestedIn.add(e.product_id);
     signals.push({ kind, brand: p?.brand ?? e.brand, model: p?.model ?? null, at: e.created_at });
   }
   for (const s of swipes) {
@@ -110,7 +113,6 @@ export async function loadTasteData(who: Who, admin: Admin = createSupabaseAdmin
 
   return {
     taste: tasteProfile(signals),
-    activeAt: events.map((e) => e.created_at),
     interestedIn,
   };
 }

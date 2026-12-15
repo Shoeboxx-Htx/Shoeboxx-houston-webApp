@@ -37,6 +37,8 @@ function toForm(s: ShopSettings): FormState {
     holdsEnabled: s.holdsEnabled,
     holdDepositUsd: String(s.holdDepositUsd),
     holdHours: String(s.holdHours),
+    autoEmailsEnabled: s.autoEmailsEnabled,
+    emailGapDays: String(s.emailGapDays),
   };
 }
 
@@ -174,6 +176,26 @@ export function ShopSettingsForm({ initial }: { initial: ShopSettings }) {
             <input className={field} type="number" min={1} max={72} required {...text("holdHours")} />
           </Field>
         </Row>
+      </Section>
+
+      <Section
+        title="Customer emails"
+        hint="Order, pickup and Hunt List match emails always go out (the customer asked for them). Automatic emails are the optional extras: new pairs in their size and markdowns on pairs they liked. Even when on, they only go to customers who opted in and turned that alert on themselves."
+      >
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={f.autoEmailsEnabled}
+            onChange={(e) => setF((p) => ({ ...p, autoEmailsEnabled: e.target.checked }))}
+          />
+          Send automatic emails (off by default)
+        </label>
+        <Field
+          label="Days between automatic emails to one person"
+          hint="At most one automatic email per customer in this many days. 14 is a quiet default; 7 is the minimum."
+        >
+          <input className={field} type="number" min={7} max={90} required {...text("emailGapDays")} />
+        </Field>
       </Section>
 
       <div className="sticky bottom-20 flex justify-end lg:bottom-4">

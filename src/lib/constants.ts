@@ -286,12 +286,12 @@ export const BRAND = {
 
 /**
  * Hunt List (0018). A matching new listing is visible ONLY through private
- * links for this long, then goes public. Entries expire after HUNT_EXPIRY_DAYS
- * (renewal email HUNT_RENEWAL_NOTICE_DAYS before).
+ * links for this long, then goes public. Entries quietly close after
+ * HUNT_EXPIRY_DAYS with no reminder email (0042); the shopper can stop one
+ * any time, and re-adding the pair starts it fresh.
  */
 export const HUNT_EARLY_ACCESS_MINUTES = 30;
-export const HUNT_EXPIRY_DAYS = 90;
-export const HUNT_RENEWAL_NOTICE_DAYS = 7;
+export const HUNT_EXPIRY_DAYS = 365;
 
 /** MUST match waitlist_condition_pref_check (0018). */
 export const HUNT_CONDITION_PREFS = ["any", "new", "used"] as const;
