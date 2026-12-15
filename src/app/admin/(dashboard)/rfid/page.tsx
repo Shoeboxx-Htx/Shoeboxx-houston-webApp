@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { can, getMyProfile } from "@/lib/auth/profile";
+import { can, requireInventoryView } from "@/lib/auth/profile";
 import { getRfidOverview, listCounts } from "@/lib/rfid/queries";
 import { ScanPanel } from "@/components/admin/rfid/scan-panel";
 import { StartCountForm } from "@/components/admin/rfid/count-live";
+import { DeviceCheck } from "@/components/admin/rfid/device-check";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +16,7 @@ const when = (iso: string) =>
  * selling needs mark_sold.
  */
 export default async function RfidPage() {
-  const me = await getMyProfile();
+  const me = await requireInventoryView();
   const canLink = can(me, "manage_inventory");
   const canSell = can(me, "mark_sold");
   const [overview, counts] = await Promise.all([getRfidOverview(), listCounts(20)]);
@@ -31,7 +32,7 @@ export default async function RfidPage() {
           </p>
         </div>
         <Link href="/admin/rfid/setup" className="text-sm text-primary hover:underline">
-          Reader setup &amp; which reader to buy
+          Reader setup (no app needed)
         </Link>
       </div>
 
@@ -44,6 +45,7 @@ export default async function RfidPage() {
       <section className="space-y-2">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Scan</h2>
         <ScanPanel canLink={canLink} canSell={canSell} />
+        <DeviceCheck />
       </section>
 
       <section className="space-y-3">

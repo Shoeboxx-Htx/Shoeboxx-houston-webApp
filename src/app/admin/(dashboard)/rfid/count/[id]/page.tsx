@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { can, getMyProfile } from "@/lib/auth/profile";
+import { can, requireInventoryView } from "@/lib/auth/profile";
 import { getCountReport } from "@/lib/rfid/queries";
 import { CountLive } from "@/components/admin/rfid/count-live";
 import type { CountUnit } from "@/lib/rfid/count-report";
@@ -22,7 +22,7 @@ const when = (iso: string | null) =>
 export default async function CountPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
-  const me = await getMyProfile();
+  const me = await requireInventoryView();
   const view = await getCountReport(id);
   if (!view) notFound();
   const { count, report, titles } = view;

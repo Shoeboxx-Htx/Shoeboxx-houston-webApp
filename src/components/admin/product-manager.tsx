@@ -53,10 +53,10 @@ export function ProductManager({
     <div className="mx-auto max-w-3xl space-y-6">
       <div className="flex items-center justify-between gap-3">
         <Link
-          href="/admin"
+          href="/admin/products"
           className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
         >
-          <ArrowLeft className="size-4" /> Catalog
+          <ArrowLeft className="size-4" /> Products
         </Link>
         {product.status === "live" && (
           <Link

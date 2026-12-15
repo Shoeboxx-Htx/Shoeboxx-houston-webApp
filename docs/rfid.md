@@ -1,6 +1,6 @@
 # RFID at Shoeboxx
 
-Status: phases 2–3 built (Dec 2026). Admin → **RFID**.
+Status: phases 2–3 built (Dec 2026). Admin → **RFID**. Web only, no app.
 
 ## What it does
 
@@ -30,8 +30,12 @@ selling needs **Mark items sold**.
    their reports. Readers in keyboard mode can't use this (Chrome blocks keyboards from
    WebHID) — use option 1 for them.
 
-iPhone/iPad Safari has no Web Serial, WebHID or Web Bluetooth, so **fast counts on an
-iPhone need the reader's native SDK**. That's the Capacitor path below.
+Option 2 also works on **Android phones in Chrome 137+** (Bluetooth serial only, no USB).
+
+iPhone/iPad browsers have no Web Serial, WebHID or Web Bluetooth (all iOS browsers use
+WebKit), so an iPhone uses keyboard mode. **Decision (Dec 2026): no native app.** Full-store
+counts run in Chrome on the MacBook / a laptop / a cheap Android phone kept at the shop.
+The RFID page shows a "On this device" check that says which mode works where.
 
 ## Which reader (read + write, iPhone + Mac)
 
@@ -64,18 +68,13 @@ Bluetooth + FCC work costs more than buying one, and the SDKs above already exis
   `RFID_GID_MANAGER` only if GS1 ever assigns you a GID manager number (changing it
   later doesn't break existing tags; they're stored by EPC).
 
-## iPhone fast counts: Capacitor wrapper (next step)
+## Why there's no app
 
-1. Wrap the existing site in **Capacitor** (iOS app that loads the live admin URL, so web
-   deploys still update it).
-2. Write a small Capacitor plugin around the chosen reader's iOS SDK (Zebra RFID SDK for
-   iOS, TSL ASCII 2.0 SDK, or Chainway's iOS SDK): `connect()`, `startInventory()`,
-   `stopInventory()`, `writeEpc(target, newEpc)`, emitting `tagsRead` events in batches.
-3. In `src/lib/rfid/devices.ts` add a fourth connection, `connectNative()`, used when
-   `window.Capacitor?.isNativePlatform()` is true. It feeds the same `onEpcs` callback,
-   so the count page, batching and report need no changes. `writeEpc` powers a one-tap
-   **Write** button next to **New tag number**.
-4. Distribute through TestFlight / Apple Business Manager (internal app, no App Store
-   review of the storefront).
+Michael asked for everything to live in the web admin with no app-store wait. Everything
+above runs in the browser; the admin is installable to the home screen (PWA manifest at
+`src/app/admin/manifest.webmanifest`). The only thing a native app would add is fast counts
+*on an iPhone*, and an Android phone or the laptop in Chrome covers that.
 
-Estimated effort: 2–4 days once a reader is chosen and in hand.
+If that ever changes: wrap the admin URL in Capacitor, add a plugin around the reader's iOS
+SDK, and add a `connectNative()` in `src/lib/rfid/devices.ts` that feeds the same `onEpcs`
+callback. Nothing else would change.

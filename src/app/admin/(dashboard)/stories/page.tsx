@@ -68,10 +68,10 @@ export default async function StoriesPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-5">
       <div>
-        <h1 className="font-display text-2xl uppercase tracking-wide text-foreground">Stories</h1>
+        <h1 className="font-display text-2xl uppercase tracking-wide text-foreground">Social posts</h1>
         <p className="text-sm text-muted-foreground">
-          Make an Instagram story image and a short link for the link sticker. Taps and sales are counted for 7 days
-          after someone taps the link.
+          Pick pairs and get an Instagram story, feed post, Reel/TikTok video and caption, with a short link that
+          counts taps and sales for 7 days.
         </p>
       </div>
       <StoryMaker picks={picks} />

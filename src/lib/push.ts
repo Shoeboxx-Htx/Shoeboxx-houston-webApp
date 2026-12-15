@@ -49,7 +49,10 @@ export async function notifyStaff(n: StaffNotice): Promise<number> {
     const admin = createSupabaseAdminClient();
     const { data: people } = await admin.from("profiles").select("id, role, permissions").in("role", ["owner", "staff"]);
     const allowed = (people ?? [])
-      .filter((p) => p.role === "owner" || (p.permissions as Record<string, boolean> | null)?.manage_orders === true)
+      .filter((p) => {
+        const perms = p.permissions as Record<string, boolean> | null;
+        return p.role === "owner" || (perms?.manage_orders === true && perms?.paused !== true);
+      })
       .map((p) => p.id);
     if (allowed.length === 0) return 0;
     const { data: subs } = await admin

@@ -1,14 +1,17 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
-import { Copy, Trash2, Plus } from "lucide-react";
+import { useMemo, useState, useTransition } from "react";
+import { ArrowRight, ChevronDown, Copy, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { Switch } from "@/components/ui/switch";
 import { ImageUploader } from "@/components/admin/image-uploader";
 import { createProduct } from "@/lib/actions/admin-products";
 import { LabelScanner } from "@/components/admin/label-scanner";
 import type { LabelRead } from "@/lib/labels/read-label";
+import type { ExistingStyle } from "@/lib/queries/admin";
 import {
   CATEGORIES,
   CATEGORY_LABELS,
@@ -30,8 +33,18 @@ interface UnitDraft {
 }
 
 const field =
-  "w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:border-ring focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
+  "w-full rounded-lg border border-input bg-background px-3 py-2.5 text-base focus-visible:border-ring focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:text-sm";
 const labelCls = "mb-1 block text-xs font-medium text-foreground";
+const chip = "rounded-full border px-3 py-1.5 text-sm transition-colors";
+const chipOn = "border-primary bg-primary text-primary-foreground";
+const chipOff = "border-border text-foreground hover:bg-secondary";
+
+/** Quick-tap sizes. Anything else can be typed. */
+const QUICK_SIZES: Record<Category, string[]> = {
+  sneakers: ["7", "7.5", "8", "8.5", "9", "9.5", "10", "10.5", "11", "11.5", "12", "13"],
+  apparel: ["XS", "S", "M", "L", "XL", "XXL"],
+  accessories: ["OS"],
+};
 
 function newUnit(from?: Partial<UnitDraft>): UnitDraft {
   return {
@@ -45,11 +58,33 @@ function newUnit(from?: Partial<UnitDraft>): UnitDraft {
   };
 }
 
+function Step({ n, title, hint, children }: { n: number; title: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <section className="space-y-4">
+      <div className="flex items-baseline gap-3">
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-foreground text-sm font-semibold text-background">
+          {n}
+        </span>
+        <div>
+          <h2 className="font-display text-lg uppercase tracking-wide text-foreground">{title}</h2>
+          {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
+        </div>
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/**
+ * Add a product in four steps, phone first: photos, what it is (scan the box
+ * label to fill it), the pairs (tap a size, a condition, type a price), then
+ * go live. Afterwards the product page opens with "Post it" ready.
+ */
 export function AddProductForm({
   suggestions,
   seeCost = true,
 }: {
-  suggestions: { brands: string[]; models: string[] };
+  suggestions: { brands: string[]; models: string[]; styles: ExistingStyle[] };
   /** Show the private Cost field (view_financials). Server enforces too. */
   seeCost?: boolean;
 }) {
@@ -65,18 +100,35 @@ export function AddProductForm({
   const [retailPrice, setRetailPrice] = useState("");
   const [description, setDescription] = useState("");
   const [tags, setTags] = useState("");
-  const [publishLive, setPublishLive] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [publishLive, setPublishLive] = useState(true);
   const [units, setUnits] = useState<UnitDraft[]>([newUnit()]);
 
   const updateUnit = (key: string, patch: Partial<UnitDraft>) =>
     setUnits((us) => us.map((u) => (u.key === key ? { ...u, ...patch } : u)));
-  const removeUnit = (key: string) =>
-    setUnits((us) => (us.length > 1 ? us.filter((u) => u.key !== key) : us));
+  const removeUnit = (key: string) => setUnits((us) => (us.length > 1 ? us.filter((u) => u.key !== key) : us));
   const duplicateUnit = (key: string) =>
     setUnits((us) => {
       const src = us.find((u) => u.key === key);
-      return src ? [...us, newUnit(src)] : us;
+      return src ? [...us, newUnit({ ...src, size: "", unit_photos: [] })] : us;
     });
+
+  // Same style already in the catalog? Then add a pair to it instead.
+  const matches = useMemo(() => {
+    const code = styleCode.trim().toLowerCase();
+    const b = brand.trim().toLowerCase();
+    const m = model.trim().toLowerCase();
+    if (!code && (b.length < 2 || m.length < 3)) return [];
+    return suggestions.styles
+      .filter((s) =>
+        code
+          ? (s.styleCode ?? "").toLowerCase() === code
+          : s.brand.toLowerCase() === b &&
+            s.model.toLowerCase().includes(m) &&
+            (!colorway.trim() || (s.colorway ?? "").toLowerCase().includes(colorway.trim().toLowerCase())),
+      )
+      .slice(0, 3);
+  }, [suggestions.styles, brand, model, colorway, styleCode]);
 
   // Box label photo -> fill what was read (staff review before saving).
   function applyLabel(r: LabelRead) {
@@ -94,19 +146,21 @@ export function AddProductForm({
 
   function submit() {
     if (!brand.trim() || !model.trim()) {
-      toast.error("Brand and model are required.");
+      toast.error("Add the brand and model (or scan the box label).");
       return;
     }
     for (const u of units) {
       if (!u.size.trim() || !u.asking_price) {
-        toast.error("Every unit needs a size and price.");
+        toast.error("Every pair needs a size and a price.");
         return;
       }
       if (isUsedGrade(u.condition_grade) && !u.condition_notes.trim()) {
-        toast.error(`${u.condition_grade} units need condition notes.`);
+        toast.error(`${u.condition_grade} pairs need a line about the condition.`);
         return;
       }
     }
+    const live = publishLive && heroImages.length > 0;
+    if (publishLive && !live) toast.message("No photos yet, so it's saved as a draft.");
 
     startTransition(async () => {
       const res = await createProduct({
@@ -122,7 +176,7 @@ export function AddProductForm({
           .map((t) => t.trim())
           .filter(Boolean),
         hero_images: heroImages,
-        status: publishLive ? "live" : "draft",
+        status: live ? "live" : "draft",
         units: units.map((u) => ({
           size: u.size,
           condition_grade: u.condition_grade,
@@ -134,8 +188,8 @@ export function AddProductForm({
       });
 
       if (res.ok && res.productId) {
-        toast.success("Product created.");
-        router.push(`/admin/products/${res.productId}`);
+        toast.success(live ? "It's live." : "Saved as a draft.");
+        router.push(`/admin/products/${res.productId}${live ? "?new=1" : ""}`);
       } else {
         toast.error(res.message ?? "Could not create product.");
       }
@@ -143,36 +197,17 @@ export function AddProductForm({
   }
 
   return (
-    <div className="space-y-8">
-      {/* Photos first */}
-      <section>
-        <ImageUploader
-          value={heroImages}
-          onChange={setHeroImages}
-          folder="products"
-          label="Photos"
-          hint="First is the cover"
-        />
-      </section>
+    <div className="space-y-10 pb-24 sm:pb-0">
+      <Step n={1} title="Photos" hint="Shoot the pair. The first photo is the cover.">
+        <ImageUploader value={heroImages} onChange={setHeroImages} folder="products" />
+      </Step>
 
-      {/* Details */}
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs text-muted-foreground">
-            New pair with a box? Scan the label to fill the details and draft the description.
-          </p>
-          <LabelScanner onRead={applyLabel} />
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2">
+      <Step n={2} title="What is it" hint="Got the box? Scan the label and we fill this in.">
+        <LabelScanner onRead={applyLabel} />
+        <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <label className={labelCls}>Brand</label>
-            <input
-              list="brand-list"
-              value={brand}
-              onChange={(e) => setBrand(e.target.value)}
-              className={field}
-              placeholder="Jordan"
-            />
+            <input list="brand-list" value={brand} onChange={(e) => setBrand(e.target.value)} className={field} placeholder="Jordan" />
             <datalist id="brand-list">
               {suggestions.brands.map((b) => (
                 <option key={b} value={b} />
@@ -194,89 +229,85 @@ export function AddProductForm({
               ))}
             </datalist>
           </div>
-          <div>
+          <div className="sm:col-span-2">
             <label className={labelCls}>Colorway</label>
-            <input
-              value={colorway}
-              onChange={(e) => setColorway(e.target.value)}
-              className={field}
-              placeholder="Chicago Lost & Found"
-            />
+            <input value={colorway} onChange={(e) => setColorway(e.target.value)} className={field} placeholder="Chicago Lost & Found" />
           </div>
-          <div>
-            <label className={labelCls}>Category</label>
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value as Category)}
-              className={field}
-            >
-              {CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {CATEGORY_LABELS[c]}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className={labelCls}>Style code (optional)</label>
-            <input
-              value={styleCode}
-              onChange={(e) => setStyleCode(e.target.value)}
-              className={field}
-              placeholder="DZ5485-612"
-            />
-          </div>
-          <div>
-            <label className={labelCls}>Retail price (optional)</label>
-            <input
-              type="number"
-              value={retailPrice}
-              onChange={(e) => setRetailPrice(e.target.value)}
-              className={cn(field, "tabular-nums")}
-              placeholder="180"
-            />
-          </div>
-        </div>
-        <div>
-          <label className={labelCls}>Description (optional)</label>
-          <textarea
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            rows={3}
-            className={field}
-          />
-        </div>
-        <div>
-          <label className={labelCls}>Tags (comma-separated, optional)</label>
-          <input
-            value={tags}
-            onChange={(e) => setTags(e.target.value)}
-            className={field}
-            placeholder="jordan, aj1, chicago"
-          />
-        </div>
-      </section>
-
-      {/* Units */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-sm uppercase tracking-widest text-foreground">
-            Pairs / Units
-          </h2>
-          <button
-            type="button"
-            onClick={() => setUnits((us) => [...us, newUnit()])}
-            className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:border-ring"
-          >
-            <Plus className="size-3.5" /> Add unit
-          </button>
         </div>
 
+        {matches.length > 0 && (
+          <div className="space-y-2 rounded-xl border border-primary/40 bg-primary/5 p-3">
+            <p className="text-sm font-medium text-foreground">Already in the catalog. Add a pair to it instead?</p>
+            {matches.map((s) => (
+              <Link
+                key={s.id}
+                href={`/admin/products/${s.id}`}
+                className="flex items-center justify-between gap-2 rounded-lg bg-background px-3 py-2 text-sm hover:bg-secondary"
+              >
+                <span className="min-w-0 truncate">
+                  {s.brand} {s.model}
+                  {s.colorway ? ` “${s.colorway}”` : ""}
+                  {s.styleCode ? <span className="text-muted-foreground"> · {s.styleCode}</span> : null}
+                </span>
+                <ArrowRight className="size-4 shrink-0" />
+              </Link>
+            ))}
+          </div>
+        )}
+
+        <div className="flex flex-wrap gap-2">
+          {CATEGORIES.map((c) => (
+            <button key={c} type="button" onClick={() => setCategory(c)} className={cn(chip, category === c ? chipOn : chipOff)}>
+              {CATEGORY_LABELS[c]}
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setMoreOpen((o) => !o)}
+          className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+          aria-expanded={moreOpen}
+        >
+          <ChevronDown className={cn("size-4 transition-transform", moreOpen && "rotate-180")} />
+          More details (style code, retail, description, tags)
+        </button>
+        {moreOpen && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className={labelCls}>Style code</label>
+              <input value={styleCode} onChange={(e) => setStyleCode(e.target.value)} className={field} placeholder="DZ5485-612" />
+            </div>
+            <div>
+              <label className={labelCls}>Retail price</label>
+              <input
+                type="number"
+                inputMode="decimal"
+                value={retailPrice}
+                onChange={(e) => setRetailPrice(e.target.value)}
+                className={cn(field, "tnum")}
+                placeholder="180"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className={labelCls}>Description</label>
+              <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} className={field} />
+            </div>
+            <div className="sm:col-span-2">
+              <label className={labelCls}>Tags (comma-separated)</label>
+              <input value={tags} onChange={(e) => setTags(e.target.value)} className={field} placeholder="jordan, aj1, chicago" />
+            </div>
+          </div>
+        )}
+      </Step>
+
+      <Step n={3} title="Pairs" hint="One card per physical pair. Tap a size and condition, type the price.">
         {units.map((u, i) => (
-          <UnitRow
+          <UnitCard
             key={u.key}
             unit={u}
             index={i}
+            category={category}
             canRemove={units.length > 1}
             seeCost={seeCost}
             onChange={(patch) => updateUnit(u.key, patch)}
@@ -284,36 +315,46 @@ export function AddProductForm({
             onRemove={() => removeUnit(u.key)}
           />
         ))}
-      </section>
+        <button
+          type="button"
+          onClick={() => setUnits((us) => [...us, newUnit({ condition_grade: us[us.length - 1]?.condition_grade, asking_price: us[us.length - 1]?.asking_price })])}
+          className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-border py-3 text-sm font-medium text-foreground hover:bg-secondary"
+        >
+          <Plus className="size-4" /> Another pair of this style
+        </button>
+      </Step>
 
-      {/* Publish */}
-      <section className="flex flex-col gap-4 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between">
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={publishLive}
-            onChange={(e) => setPublishLive(e.target.checked)}
-            className="size-4 accent-[var(--gold-deep)]"
-          />
-          Publish live now{" "}
-          <span className="text-muted-foreground">(otherwise saved as draft)</span>
+      <Step n={4} title="Go live">
+        <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-border bg-card p-4">
+          <span>
+            <span className="block text-sm font-medium text-foreground">Live on the site now</span>
+            <span className="block text-xs text-muted-foreground">
+              Off saves a draft only staff can see. Next you can post it to Instagram and TikTok.
+            </span>
+          </span>
+          <Switch checked={publishLive} onCheckedChange={setPublishLive} />
         </label>
+      </Step>
+
+      {/* Phones: the button stays in reach above the tab bar. */}
+      <div className="fixed inset-x-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-30 border-t border-border bg-background/95 p-3 backdrop-blur sm:static sm:border-0 sm:bg-transparent sm:p-0">
         <button
           type="button"
           onClick={submit}
           disabled={isPending}
-          className="rounded-md bg-primary px-6 py-3 text-sm font-medium text-primary-foreground hover:opacity-90 disabled:opacity-60"
+          className="w-full rounded-xl bg-primary px-6 py-3.5 text-base font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-60 sm:w-auto"
         >
-          {isPending ? "Saving…" : "Create product"}
+          {isPending ? "Saving…" : publishLive ? `Put ${units.length === 1 ? "it" : `${units.length} pairs`} live` : "Save draft"}
         </button>
-      </section>
+      </div>
     </div>
   );
 }
 
-function UnitRow({
+function UnitCard({
   unit,
   index,
+  category,
   canRemove,
   seeCost,
   onChange,
@@ -322,6 +363,7 @@ function UnitRow({
 }: {
   unit: UnitDraft;
   index: number;
+  category: Category;
   canRemove: boolean;
   seeCost: boolean;
   onChange: (patch: Partial<UnitDraft>) => void;
@@ -329,67 +371,67 @@ function UnitRow({
   onRemove: () => void;
 }) {
   const used = isUsedGrade(unit.condition_grade);
+  const [photosOpen, setPhotosOpen] = useState(unit.unit_photos.length > 0);
   return (
-    <div className="rounded-xl border border-border bg-card p-3">
-      <div className="mb-2 flex items-center justify-between">
-        <span className="text-xs font-medium text-muted-foreground">
-          Unit {index + 1}
-        </span>
+    <div className="space-y-4 rounded-2xl border border-border bg-card p-4">
+      <div className="flex items-center justify-between">
+        <span className="text-sm font-medium text-foreground">Pair {index + 1}</span>
         <div className="flex gap-1">
-          <button
-            type="button"
-            onClick={onDuplicate}
-            title="Duplicate"
-            className="rounded p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground"
-          >
+          <button type="button" onClick={onDuplicate} title="Same again, different size" className="rounded p-1.5 text-muted-foreground hover:bg-secondary hover:text-foreground">
             <Copy className="size-4" />
           </button>
           {canRemove && (
-            <button
-              type="button"
-              onClick={onRemove}
-              title="Remove"
-              className="rounded p-1.5 text-muted-foreground hover:bg-secondary hover:text-red-500"
-            >
+            <button type="button" onClick={onRemove} title="Remove" className="rounded p-1.5 text-muted-foreground hover:bg-secondary hover:text-red-500">
               <Trash2 className="size-4" />
             </button>
           )}
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <div>
-          <label className={labelCls}>Size</label>
-          <input
-            value={unit.size}
-            onChange={(e) => onChange({ size: e.target.value })}
-            className={field}
-            placeholder="M 10"
-          />
+      <div>
+        <label className={labelCls}>Size</label>
+        <div className="mb-2 flex flex-wrap gap-1.5">
+          {QUICK_SIZES[category].map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => onChange({ size: s })}
+              className={cn(chip, "min-w-11 px-2.5 py-1 tnum", unit.size === s ? chipOn : chipOff)}
+            >
+              {s}
+            </button>
+          ))}
         </div>
-        <div>
-          <label className={labelCls}>Condition</label>
-          <select
-            value={unit.condition_grade}
-            onChange={(e) =>
-              onChange({ condition_grade: e.target.value as ConditionGrade })
-            }
-            className={field}
-          >
-            {CONDITION_GRADES.map((g) => (
-              <option key={g} value={g}>
-                {CONDITION_META[g].label}
-              </option>
-            ))}
-          </select>
+        <input value={unit.size} onChange={(e) => onChange({ size: e.target.value })} className={field} placeholder="Or type it: W 8, GS 6, 32x30…" />
+      </div>
+
+      <div>
+        <label className={labelCls}>Condition</label>
+        <div className="flex flex-wrap gap-1.5">
+          {CONDITION_GRADES.map((g) => (
+            <button
+              key={g}
+              type="button"
+              title={CONDITION_META[g].meaning}
+              onClick={() => onChange({ condition_grade: g })}
+              className={cn(chip, "py-1", unit.condition_grade === g ? chipOn : chipOff)}
+            >
+              {CONDITION_META[g].label}
+            </button>
+          ))}
         </div>
+        <p className="mt-1 text-xs text-muted-foreground">{CONDITION_META[unit.condition_grade].meaning}</p>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
         <div>
           <label className={labelCls}>Price</label>
           <input
             type="number"
+            inputMode="decimal"
             value={unit.asking_price}
             onChange={(e) => onChange({ asking_price: e.target.value })}
-            className={cn(field, "tabular-nums")}
+            className={cn(field, "price text-lg")}
             placeholder="450"
           />
         </div>
@@ -398,9 +440,10 @@ function UnitRow({
             <label className={labelCls}>Cost (private)</label>
             <input
               type="number"
+              inputMode="decimal"
               value={unit.cost_basis}
               onChange={(e) => onChange({ cost_basis: e.target.value })}
-              className={cn(field, "tabular-nums")}
+              className={cn(field, "tnum")}
               placeholder="300"
             />
           </div>
@@ -408,7 +451,7 @@ function UnitRow({
       </div>
 
       {used && (
-        <div className="mt-2">
+        <div>
           <label className={labelCls}>
             Condition notes <span className="text-red-500">*</span>
           </label>
@@ -422,15 +465,19 @@ function UnitRow({
         </div>
       )}
 
-      <div className="mt-3">
+      {used || photosOpen ? (
         <ImageUploader
           value={unit.unit_photos}
           onChange={(paths) => onChange({ unit_photos: paths })}
           folder="units"
-          label="Photos of the actual pair"
-          hint={used ? "Required for used" : "Optional"}
+          label="Photos of this exact pair"
+          hint={used ? "Show any wear" : "Optional"}
         />
-      </div>
+      ) : (
+        <button type="button" onClick={() => setPhotosOpen(true)} className="text-sm text-muted-foreground hover:text-foreground">
+          + Photos of this exact pair (optional)
+        </button>
+      )}
     </div>
   );
 }
