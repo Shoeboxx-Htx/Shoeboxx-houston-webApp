@@ -683,6 +683,21 @@ export async function getOpenInquiryCount(): Promise<number> {
   return count ?? 0;
 }
 
+/**
+ * Menu pages the owner switched off for the whole shop (0060). Empty if the
+ * column isn't there yet, so the menu keeps working before the migration.
+ */
+export async function getAdminHiddenPages(): Promise<string[]> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("shop_settings")
+    .select("admin_hidden_pages")
+    .eq("id", 1)
+    .maybeSingle();
+  if (error || !data) return [];
+  return (data.admin_hidden_pages ?? []).filter((x): x is string => typeof x === "string");
+}
+
 /** Paid online orders still waiting to ship, for the nav badge. 0 on error. */
 export async function getToShipCount(): Promise<number> {
   const supabase = await createSupabaseServerClient();
@@ -745,4 +760,45 @@ export async function getActiveHolds(): Promise<AdminHold[]> {
     staff_note: r.staff_note,
     paid: Number(r.deposit) > 0,
   }));
+}
+
+export interface HomeCounts {
+  toShip: number;
+  pickupsWaiting: number;
+  drafts: number;
+}
+
+/**
+ * Small counts for the admin Home "needs you" row. Each count only runs for
+ * people who can open that page (null = hidden); 0 on error.
+ */
+export async function getHomeCounts(opts: { orders: boolean; inventory: boolean }): Promise<HomeCounts> {
+  const supabase = await createSupabaseServerClient();
+  const count = async (q: PromiseLike<{ count: number | null }>) => (await q).count ?? 0;
+  const [toShip, pickupsWaiting, drafts] = await Promise.all([
+    opts.orders
+      ? count(
+          supabase
+            .from("orders")
+            .select("id", { count: "exact", head: true })
+            .eq("payment_status", "paid")
+            .eq("fulfillment_method", "ship")
+            .in("fulfillment_status", ["unfulfilled", "packed"]),
+        )
+      : 0,
+    opts.orders
+      ? count(
+          supabase
+            .from("orders")
+            .select("id", { count: "exact", head: true })
+            .eq("payment_status", "paid")
+            .eq("fulfillment_method", "pickup")
+            .in("fulfillment_status", ["unfulfilled", "packed", "ready_for_pickup"]),
+        )
+      : 0,
+    opts.inventory
+      ? count(supabase.from("products").select("id", { count: "exact", head: true }).eq("status", "draft"))
+      : 0,
+  ]);
+  return { toShip, pickupsWaiting, drafts };
 }

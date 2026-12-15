@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { can, getMyProfile } from "@/lib/auth/profile";
+import { can, requireInventoryView } from "@/lib/auth/profile";
 import { getRfidOverview, listCounts } from "@/lib/rfid/queries";
 import { ScanPanel } from "@/components/admin/rfid/scan-panel";
 import { StartCountForm } from "@/components/admin/rfid/count-live";
@@ -15,7 +15,7 @@ const when = (iso: string) =>
  * selling needs mark_sold.
  */
 export default async function RfidPage() {
-  const me = await getMyProfile();
+  const me = await requireInventoryView();
   const canLink = can(me, "manage_inventory");
   const canSell = can(me, "mark_sold");
   const [overview, counts] = await Promise.all([getRfidOverview(), listCounts(20)]);

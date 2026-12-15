@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { can, getMyProfile, isStaff } from "@/lib/auth/profile";
-import { getOpenInquiryCount, getToShipCount } from "@/lib/queries/admin";
+import { getAdminHiddenPages, getOpenInquiryCount, getToShipCount } from "@/lib/queries/admin";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { OrderAlertsListener } from "@/components/admin/orders/order-alerts";
 
@@ -15,17 +15,19 @@ export default async function DashboardLayout({
   if (!profile) redirect("/admin/login");
   if (!isStaff(profile)) redirect("/admin/login?denied=1");
 
-  const [openInquiries, toShip] = await Promise.all([
+  const [openInquiries, toShip, hiddenPages] = await Promise.all([
     can(profile, "manage_inquiries") ? getOpenInquiryCount() : 0,
     can(profile, "manage_orders") ? getToShipCount() : 0,
+    getAdminHiddenPages(),
   ]);
 
   return (
     <AdminShell
-      email={profile.email ?? "admin"}
+      email={profile.fullName || profile.email || "admin"}
       role={profile.role}
       permissions={profile.permissions}
-      badges={{ Inbox: openInquiries, Orders: toShip }}
+      hiddenPages={hiddenPages}
+      badges={{ inbox: openInquiries, orders: toShip }}
     >
       {can(profile, "manage_orders") && <OrderAlertsListener />}
       {children}

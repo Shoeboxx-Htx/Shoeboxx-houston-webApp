@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { getAdminProduct } from "@/lib/queries/admin";
 import { ProductManager } from "@/components/admin/product-manager";
-import { can, getMyProfile } from "@/lib/auth/profile";
+import { can, requireInventoryView } from "@/lib/auth/profile";
 import { TasteTagsEditor } from "@/components/admin/taste-tags-editor";
 import { styleAttributes, TASTE_SUGGESTIONS } from "@/lib/taste/attributes";
 
@@ -19,7 +19,7 @@ export default async function AdminProductPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const [data, profile] = await Promise.all([getAdminProduct(id), getMyProfile()]);
+  const [data, profile] = await Promise.all([getAdminProduct(id), requireInventoryView()]);
   if (!data) notFound();
 
   const perms = {
