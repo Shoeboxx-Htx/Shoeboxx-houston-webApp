@@ -606,12 +606,26 @@ export async function getStaff(): Promise<StaffMember[]> {
 }
 
 /** Distinct brands + models for autocomplete in the add-product flow. */
+export interface ExistingStyle {
+  id: string;
+  brand: string;
+  model: string;
+  colorway: string | null;
+  styleCode: string | null;
+}
+
 export async function getBrandModelSuggestions(): Promise<{
   brands: string[];
   models: string[];
+  /** Existing styles, so Add product can say "you already have this one". */
+  styles: ExistingStyle[];
 }> {
   const supabase = await createSupabaseServerClient();
-  const { data } = await supabase.from("products").select("brand, model");
+  const { data } = await supabase
+    .from("products")
+    .select("id, brand, model, colorway, style_code, status")
+    .neq("status", "archived")
+    .limit(3000);
   const brands = new Set<string>();
   const models = new Set<string>();
   for (const r of data ?? []) {
@@ -621,6 +635,13 @@ export async function getBrandModelSuggestions(): Promise<{
   return {
     brands: [...brands].sort(),
     models: [...models].sort(),
+    styles: (data ?? []).map((r) => ({
+      id: r.id,
+      brand: r.brand,
+      model: r.model,
+      colorway: r.colorway,
+      styleCode: r.style_code,
+    })),
   };
 }
 

@@ -9,12 +9,8 @@ export default async function NewProductPage() {
   const [suggestions, profile] = await Promise.all([getBrandModelSuggestions(), getMyProfile()]);
   return (
     <div className="mx-auto max-w-2xl">
-      <h1 className="font-display text-2xl uppercase tracking-wide text-foreground">
-        Add product
-      </h1>
-      <p className="mb-6 mt-1 text-sm text-muted-foreground">
-        Snap the photos, drop the details, add your pairs. Under a minute.
-      </p>
+      <h1 className="font-display text-3xl uppercase tracking-wide text-foreground">Add a pair</h1>
+      <p className="mb-8 mt-1 text-sm text-muted-foreground">Photos, box label, size, price. Live in about a minute.</p>
       <AddProductForm suggestions={suggestions} seeCost={can(profile, "view_financials")} />
     </div>
   );

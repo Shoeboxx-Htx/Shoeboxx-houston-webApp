@@ -50,7 +50,9 @@ export async function updateSession(request: NextRequest) {
   }
 
   // Already signed in but sitting on the login page -> send to dashboard.
-  if (isLogin && user) {
+  // Not when the dashboard just turned them away (a customer, or paused
+  // staff): that would bounce between the two pages forever.
+  if (isLogin && user && !request.nextUrl.searchParams.has("denied")) {
     const url = request.nextUrl.clone();
     url.pathname = "/admin";
     url.search = "";
