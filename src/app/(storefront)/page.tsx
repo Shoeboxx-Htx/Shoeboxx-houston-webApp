@@ -1,189 +1,235 @@
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowRight } from "lucide-react";
-import { InstagramGlyph } from "@/components/brand/icons";
-import { getFreshIn, getFeatured } from "@/lib/queries/products";
+import { getCatalog } from "@/lib/queries/products";
+import { getHomeLayout } from "@/lib/home-layout-server";
+import { HERO_DEFAULT_COPY, type BuiltInSection } from "@/lib/home-layout";
+import { heroProduct, justIn, rowHref, rowProducts, staffPicks } from "@/lib/home-content";
 import { ProductRail } from "@/components/product/product-grid";
 import { DropAlertForm } from "@/components/storefront/drop-alert-form";
-import { LaceDivider } from "@/components/brand/lace";
 import { Reveal } from "@/components/motion/reveal";
 import { PersonalRails } from "@/components/storefront/personal-rails";
+import { RailSection } from "@/components/storefront/rail-section";
 import { getShopSettings } from "@/lib/shop-settings";
+import { resolveImageUrl, SHIMMER_BLUR } from "@/lib/images";
+import { CATEGORY_LABELS, type Category } from "@/lib/constants";
+import type { ProductWithUnits } from "@/lib/domain/product";
 
+const TILE_CATEGORIES: Category[] = ["sneakers", "apparel", "accessories"];
+
+const QUICK: { label: string; href: string }[] = [
+  { label: "High tops", href: "/shop?category=sneakers&height=high" },
+  { label: "Mid tops", href: "/shop?category=sneakers&height=mid" },
+  { label: "Low tops", href: "/shop?category=sneakers&height=low" },
+  { label: "Brand new", href: "/shop?condition=ds" },
+  { label: "Pre-owned", href: "/shop?condition=used" },
+  { label: "Under $150", href: "/shop?max=150" },
+];
+
+const photoOf = (p: ProductWithUnits | null | undefined) => resolveImageUrl(p?.hero_images?.[0]);
+
+/**
+ * The home page, as set up at /admin/home-page: the hero, then the sections
+ * in the shop's order. Same for every shopper apart from the optional
+ * personal row (loaded in the browser so this page stays cached).
+ */
 export default async function HomePage() {
-  const shop = await getShopSettings();
-  const [freshIn, heat] = await Promise.all([getFreshIn(8), getFeatured(8)]);
+  const [shop, layout, catalog] = await Promise.all([getShopSettings(), getHomeLayout(), getCatalog()]);
+  const { hero } = layout;
+  const heroPair = heroProduct(catalog, hero);
+  const heroSrc = photoOf(heroPair);
+  const rows = new Map(layout.rows.map((r) => [r.id, r]));
+
+  const tiles = TILE_CATEGORIES.map((c) => {
+    const inCat = catalog.filter((p) => p.category === c);
+    return { category: c, count: inCat.length, src: photoOf(inCat.find((p) => p.hero_images?.length)) };
+  }).filter((t) => t.count > 0);
+
+  const section = (id: string): React.ReactNode => {
+    const row = rows.get(id);
+    if (row) {
+      const products = rowProducts(catalog, row);
+      return products.length > 0 ? (
+        <RailSection key={id} title={row.title} href={rowHref(row)}>
+          <ProductRail products={products} />
+        </RailSection>
+      ) : null;
+    }
+    switch (id as BuiltInSection) {
+      case "just_in": {
+        const fresh = justIn(catalog);
+        return fresh.length > 0 ? (
+          <RailSection key={id} title="Just in" href="/shop?sort=newest">
+            <ProductRail products={fresh} />
+          </RailSection>
+        ) : null;
+      }
+      case "your_size":
+        return layout.personalize === "off" ? null : <PersonalRails key={id} />;
+      case "staff_picks": {
+        const picks = staffPicks(catalog);
+        return picks.length > 0 ? (
+          <RailSection key={id} title="Staff picks" href="/shop">
+            <ProductRail products={picks} />
+          </RailSection>
+        ) : null;
+      }
+      case "categories":
+        return tiles.length > 1 ? <CategoryTiles key={id} tiles={tiles} /> : null;
+      case "quick_finds":
+        return <QuickFinds key={id} />;
+      case "sell":
+        return <SellBanner key={id} />;
+      case "newsletter":
+        return <Newsletter key={id} />;
+      default:
+        return null;
+    }
+  };
 
   return (
     <>
       {/* ---------------------------------------------------------------- Hero */}
-      <section className="relative overflow-hidden">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(80%_60%_at_70%_-10%,rgba(201,162,75,0.12),transparent_60%)]" />
-        <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-2 lg:gap-12 lg:px-8 lg:py-24">
-          <div className="order-2 lg:order-1">
-            <p className="font-display text-xs uppercase tracking-[0.35em] text-gold">
-              {shop.cityLabel} · Est. {shop.shortName}
-            </p>
-            <h1 className="mt-4 font-display text-5xl uppercase leading-[0.9] text-foreground sm:text-6xl lg:text-7xl">
-              Authentic heat.
-              <br />
-              <span className="text-metallic">One pair</span> at a time.
-            </h1>
-            <p className="mt-6 max-w-lg text-base leading-relaxed text-muted-foreground sm:text-lg">
-              New and certified pre-owned sneakers and designer fits. Every used
-              pair inspected, graded, and photographed. When it&rsquo;s gone,
-              it&rsquo;s gone.
-            </p>
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Link
-                href="/shop"
-                className="group inline-flex items-center gap-2 rounded-md bg-metallic px-6 py-3 font-display text-sm uppercase tracking-widest text-black transition-opacity hover:opacity-90"
-              >
-                Shop all
-                <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
-              </Link>
-              <Link
-                href="/shop?category=sneakers"
-                className="inline-flex items-center gap-2 rounded-md border border-border px-6 py-3 font-display text-sm uppercase tracking-widest text-foreground transition-colors hover:border-gold/50 hover:text-gold"
-              >
-                Sneakers
-              </Link>
-            </div>
+      <section className="mx-auto max-w-[1440px] px-0 sm:px-6 lg:px-10">
+        {heroSrc ? (
+          <Link
+            href={heroPair ? `/product/${heroPair.slug}` : "/shop"}
+            className="relative block aspect-[4/5] w-full overflow-hidden bg-card sm:aspect-[16/9] sm:rounded-md lg:aspect-[21/9]"
+          >
+            <Image
+              src={heroSrc}
+              alt={heroPair ? `${heroPair.brand} ${heroPair.model}` : shop.name}
+              fill
+              priority
+              placeholder="blur"
+              blurDataURL={SHIMMER_BLUR}
+              sizes="(max-width: 1440px) 100vw, 1360px"
+              className="object-cover"
+            />
+          </Link>
+        ) : (
+          // No product photos yet (or the shop chose the logo): the logo art, kept to its own shape.
+          <div className="relative mx-auto mt-6 aspect-square w-[min(80vw,22rem)] overflow-hidden rounded-md">
+            <Image
+              src="/brand/logo-gold.jpg"
+              alt={`${shop.name} logo`}
+              fill
+              priority
+              sizes="352px"
+              className="object-cover"
+            />
           </div>
+        )}
 
-          <div className="order-1 lg:order-2">
-            <div className="relative mx-auto aspect-square w-full max-w-md overflow-hidden rounded-2xl border border-gold/20 shadow-2xl">
-              <Image
-                src="/brand/logo-gold.jpg"
-                alt={`${shop.name} logo on a sneaker collage`}
-                fill
-                priority
-                sizes="(max-width: 1024px) 90vw, 460px"
-                className="scale-[1.02] object-cover object-center"
-              />
-              <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
-            </div>
+        <div className="px-4 pb-4 pt-8 text-center sm:px-0 sm:pt-10">
+          <p className="text-[15px] font-medium text-foreground">{hero.eyebrow || shop.cityLabel}</p>
+          <h1 className="mt-2 font-display text-5xl uppercase leading-[0.9] text-foreground sm:text-7xl lg:text-8xl">
+            {hero.headline || HERO_DEFAULT_COPY.headline}
+          </h1>
+          <p className="mx-auto mt-4 max-w-xl text-[15px] leading-relaxed text-foreground/85 sm:text-base">
+            {hero.subhead || shop.tagline || HERO_DEFAULT_COPY.subhead}
+          </p>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            {hero.primary.label && (
+              <Link href={hero.primary.href} className="btn-pill">
+                {hero.primary.label}
+              </Link>
+            )}
+            {hero.secondary.label && (
+              <Link href={hero.secondary.href} className="btn-pill btn-pill-outline">
+                {hero.secondary.label}
+              </Link>
+            )}
           </div>
         </div>
       </section>
 
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <LaceDivider />
-      </div>
-
-      {/* --------------------------------------------- Personal rails (if known) */}
-      <PersonalRails />
-
-      {/* -------------------------------------------------------------- Fresh In */}
-      {freshIn.length > 0 && (
-        <Section
-          title="Fresh In"
-          subtitle="The latest through the door"
-          href="/shop?sort=newest"
-        >
-          <ProductRail products={freshIn} />
-        </Section>
-      )}
-
-      {/* ------------------------------------------------------------------ Heat */}
-      {heat.length > 0 && (
-        <Section title="Heat" subtitle="Hand-picked by the shop" href="/shop">
-          <ProductRail products={heat} />
-        </Section>
-      )}
-
-      {/* ----------------------------------------------------- We buy anything */}
-      <section className="mx-auto max-w-7xl px-4 pt-16 sm:px-6 lg:px-8">
-        <Reveal className="relative overflow-hidden rounded-2xl border border-gold/30 bg-card/40 p-8 sm:p-12">
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(70%_80%_at_100%_0%,rgba(201,162,75,0.14),transparent_60%)]" />
-          <div className="relative flex flex-col items-start justify-between gap-8 lg:flex-row lg:items-center">
-            <div className="max-w-xl">
-              <p className="font-display text-xs uppercase tracking-[0.35em] text-gold">
-                Sell or trade
-              </p>
-              <h2 className="mt-3 font-display text-4xl uppercase leading-none text-foreground sm:text-5xl">
-                We buy <span className="text-metallic">anything</span>
-              </h2>
-              <p className="mt-3 text-muted-foreground">
-                Sneakers, designer, streetwear, bags, accessories — new or worn,
-                one piece or a whole closet. Snap a few photos and get a real
-                offer, cash or trade. Not sure? Send it anyway.
-              </p>
-            </div>
-            <Link
-              href="/sell"
-              className="group inline-flex shrink-0 items-center gap-2 rounded-md bg-metallic px-6 py-3 font-display text-sm uppercase tracking-widest text-black transition-opacity hover:opacity-90"
-            >
-              Get an offer
-              <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
-            </Link>
-          </div>
-        </Reveal>
-      </section>
-
-      {/* --------------------------------------------------------- Drop alerts */}
-      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
-        <Reveal className="overflow-hidden rounded-2xl border border-border/60 bg-card/40 p-8 sm:p-12">
-          <div className="flex flex-col items-start justify-between gap-8 lg:flex-row lg:items-center">
-            <div className="max-w-xl">
-              <h2 className="font-display text-3xl uppercase leading-none text-foreground sm:text-4xl">
-                Never miss a drop
-              </h2>
-              <p className="mt-3 text-muted-foreground">
-                One-of-one inventory moves fast. Get on the list for new
-                arrivals and restocks before they hit the grid.
-              </p>
-            </div>
-            <div className="w-full lg:w-auto">
-              <DropAlertForm />
-              <p className="mt-3 text-xs text-muted-foreground">
-                Or follow{" "}
-                <Link
-                  href={(shop.instagramUrl ?? "/contact")}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-gold hover:underline"
-                >
-                  <InstagramGlyph className="size-3" /> {(shop.instagramHandle ?? "Instagram")}
-                </Link>
-              </p>
-            </div>
-          </div>
-        </Reveal>
-      </section>
+      {layout.sections.filter((s) => s.on).map((s) => section(s.id))}
     </>
   );
 }
 
-function Section({
-  title,
-  subtitle,
-  href,
-  children,
-}: {
-  title: string;
-  subtitle: string;
-  href: string;
-  children: React.ReactNode;
-}) {
+type Tile = { category: Category; count: number; src: string | null };
+
+function CategoryTiles({ tiles }: { tiles: Tile[] }) {
   return (
-    <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-      <div className="mb-6 flex items-end justify-between gap-4">
-        <div>
-          <h2 className="font-display text-3xl uppercase leading-none text-foreground sm:text-4xl">
-            {title}
-          </h2>
-          <p className="mt-1.5 text-sm text-muted-foreground">{subtitle}</p>
-        </div>
-        <Link
-          href={href}
-          className="group inline-flex shrink-0 items-center gap-1.5 text-sm font-medium uppercase tracking-wider text-muted-foreground transition-colors hover:text-gold"
-        >
-          View all
-          <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
-        </Link>
+    <section className="mx-auto max-w-[1440px] px-4 py-10 sm:px-6 lg:px-10">
+      <h2 className="mb-5 text-2xl font-medium tracking-tight text-foreground">Shop by category</h2>
+      <div className="no-scrollbar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-4 sm:px-0">
+        {tiles.map((t) => (
+          <Link
+            key={t.category}
+            href={`/shop?category=${t.category}`}
+            className="group relative aspect-[4/5] w-[72vw] shrink-0 snap-start overflow-hidden rounded-md bg-card sm:w-auto"
+          >
+            {t.src ? (
+              <Image
+                src={t.src}
+                alt=""
+                fill
+                sizes="(max-width: 640px) 72vw, 33vw"
+                className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+              />
+            ) : (
+              <span className="absolute inset-0 flex items-center justify-center font-display text-5xl uppercase text-foreground/10">
+                {CATEGORY_LABELS[t.category]}
+              </span>
+            )}
+            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent p-5 pt-16">
+              <span className="btn-pill px-5 py-2 text-sm">{CATEGORY_LABELS[t.category]}</span>
+            </div>
+          </Link>
+        ))}
       </div>
-      {children}
+    </section>
+  );
+}
+
+function QuickFinds() {
+  return (
+    <section className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-10">
+      <h2 className="mb-4 text-2xl font-medium tracking-tight text-foreground">Find your pair</h2>
+      <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
+        {QUICK.map((q) => (
+          <Link key={q.label} href={q.href} className="chip">
+            {q.label}
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function SellBanner() {
+  return (
+    <section className="mx-auto max-w-[1440px] px-4 py-10 sm:px-6 lg:px-10">
+      <Reveal className="rounded-md bg-card px-6 py-14 text-center sm:px-12 sm:py-20">
+        <p className="text-[15px] font-medium text-foreground">Sell or trade</p>
+        <h2 className="mt-2 font-display text-4xl uppercase leading-[0.95] text-foreground sm:text-6xl">
+          We buy anything
+        </h2>
+        <p className="mx-auto mt-4 max-w-lg text-[15px] text-foreground/85 sm:text-base">
+          Sneakers, designer, streetwear, bags. Send a few photos and get a real offer, cash or trade.
+        </p>
+        <Link href="/sell" className="btn-pill mt-6">
+          Get an offer
+        </Link>
+      </Reveal>
+    </section>
+  );
+}
+
+function Newsletter() {
+  return (
+    <section className="mx-auto max-w-[1440px] px-4 pb-6 pt-10 sm:px-6 lg:px-10">
+      <div className="flex flex-col items-start justify-between gap-6 border-t border-border pt-10 lg:flex-row lg:items-center">
+        <div className="max-w-xl">
+          <h2 className="text-2xl font-medium tracking-tight text-foreground">Hear about new arrivals</h2>
+          <p className="mt-1 text-[15px] text-muted-foreground">Occasional emails about new arrivals. Unsubscribe any time.</p>
+        </div>
+        <div className="w-full lg:w-auto">
+          <DropAlertForm />
+        </div>
+      </div>
     </section>
   );
 }

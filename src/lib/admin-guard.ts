@@ -19,10 +19,11 @@ export async function requireAdmin() {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("role")
+    .select("role, permissions")
     .eq("id", user.id)
     .maybeSingle();
-  if (profile?.role !== "owner" && profile?.role !== "staff") {
+  const paused = (profile?.permissions as Record<string, unknown> | null)?.paused === true;
+  if (profile?.role !== "owner" && (profile?.role !== "staff" || paused)) {
     throw new Error("Staff access required");
   }
   return supabase;
@@ -49,5 +50,5 @@ export async function canSeeFinancials(): Promise<boolean> {
 /** Invalidate the public catalog + admin views after a mutation. */
 export function refreshCaches() {
   revalidateTag(CATALOG_TAG, "max");
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
 }

@@ -6,8 +6,9 @@ import { StoryMaker, StoryList, type StoryPick, type StoryListItem } from "@/com
 export const dynamic = "force-dynamic";
 
 /**
- * Story posts: pick pairs, get a story-sized image (1080x1920) and a short
- * link for the link sticker. Taps and sales per post show below.
+ * Social posts: get a tracked short link to a pair, a few pairs or any page,
+ * plus (for pairs) a ready story, feed picture, video and caption. Taps and
+ * sales per link show below.
  */
 export default async function StoriesPage() {
   await requirePermission("manage_marketing");
@@ -38,6 +39,7 @@ export default async function StoriesPage() {
     .map((p) => ({
       id: p.id,
       label: [p.brand, p.model, p.colorway].filter(Boolean).join(" "),
+      brand: p.brand,
       units: (units ?? [])
         .filter((u) => u.product_id === p.id)
         .map((u) => ({ id: u.id, size: u.size, price: Number(u.asking_price) })),
@@ -68,10 +70,10 @@ export default async function StoriesPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-5">
       <div>
-        <h1 className="font-display text-2xl uppercase tracking-wide text-foreground">Stories</h1>
+        <h1 className="font-display text-2xl uppercase tracking-wide text-foreground">Get a link</h1>
         <p className="text-sm text-muted-foreground">
-          Make an Instagram story image and a short link for the link sticker. Taps and sales are counted for 7 days
-          after someone taps the link.
+          Make a short link for an Instagram story, a post or your TikTok bio. Every link counts taps and sales for 7
+          days, so you can see which posts sell.
         </p>
       </div>
       <StoryMaker picks={picks} />

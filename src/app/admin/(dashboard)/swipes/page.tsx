@@ -89,7 +89,7 @@ export default async function SwipeInsightsPage() {
         <h2 className="mb-2 font-medium text-foreground">Demand by style</h2>
         {demand.length === 0 ? (
           <div className="rounded-xl border border-dashed border-border py-16 text-center text-sm text-muted-foreground">
-            No swipes yet. Share <Link href="/back-room" className="underline">/back-room</Link> on Instagram to get started.
+            No swipes yet. Share <Link href="/discover" className="underline">/discover</Link> on Instagram to get started.
           </div>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-border bg-card">

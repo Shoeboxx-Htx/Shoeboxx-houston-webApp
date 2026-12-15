@@ -36,12 +36,12 @@ export function HoldButton({ unitId, price }: { unitId: string; price: number })
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="flex w-full items-center justify-center gap-2 rounded-lg border border-border px-4 py-3 text-sm text-foreground transition-colors hover:border-gold"
+          className="btn-pill btn-pill-outline w-full py-3.5"
         >
           <Clock className="size-4 text-gold" /> Hold it {shop.holdHours} hours · {usd(deposit)} deposit
         </button>
       ) : (
-        <div className="space-y-3 rounded-lg border border-border p-4 text-sm">
+        <div className="space-y-3 rounded-md bg-card p-4 text-sm">
           <p className="text-foreground">
             Pay <b>{usd(deposit)}</b> now and we hold this pair for you for {shop.holdHours} hours. The deposit comes off the
             price when you pick it up. If you don&rsquo;t make it, the pair goes back on sale and the deposit isn&rsquo;t
@@ -73,7 +73,7 @@ export function HoldButton({ unitId, price }: { unitId: string; price: number })
                   else toast.error(res.error);
                 })
               }
-              className="flex-1 rounded-lg bg-gold px-4 py-2.5 font-display text-sm uppercase tracking-widest text-black disabled:opacity-60"
+              className="btn-pill btn-pill-gold flex-1 py-2.5 text-sm"
             >
               {pending ? "…" : `Pay ${usd(deposit)} deposit`}
             </button>

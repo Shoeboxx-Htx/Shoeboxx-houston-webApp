@@ -2,9 +2,12 @@ import "server-only";
 import { ImageResponse } from "next/og";
 import type { StoryContent, StoryPair } from "@/lib/stories/content";
 
-/** Instagram story size. */
+/** Instagram/TikTok story size (9:16) and feed post size (4:5). */
 export const STORY_W = 1080;
 export const STORY_H = 1920;
+export const POST_H = 1350;
+
+export type StoryFormat = "story" | "post";
 
 const GOLD = "#c9a24b";
 const INK = "#f5f3ef";
@@ -20,27 +23,39 @@ function sizeLine(p: StoryPair, max = 8) {
   return p.sizes.length > max ? `${shown} +${p.sizes.length - max}` : shown;
 }
 
-function Header({ text }: { text: string }) {
+/** The shop's name and city on the image (from Settings, not hard-coded). */
+export interface StoryBrand {
+  name: string;
+  city: string;
+}
+
+const DEFAULT_BRAND: StoryBrand = { name: "Shoeboxx Houston", city: "Houston" };
+
+function Header({ text, small = false, brand }: { text: string; small?: boolean; brand: StoryBrand }) {
+  const [first, ...rest] = brand.name.split(/\s+/);
   return (
     <div style={{ display: "flex", flexDirection: "column" }}>
       <div style={{ display: "flex", fontSize: 40, fontWeight: 800, letterSpacing: 6, textTransform: "uppercase" }}>
-        <span>Shoe</span>
-        <span style={{ color: GOLD }}>boxx</span>
-        <span style={{ color: MUTED, marginLeft: 16 }}>Houston</span>
+        <span style={{ borderBottom: `6px solid ${GOLD}`, paddingBottom: 4 }}>{first}</span>
+        {rest.length > 0 && <span style={{ color: MUTED, marginLeft: 16 }}>{rest.join(" ")}</span>}
       </div>
-      <div style={{ display: "flex", fontSize: 120, fontWeight: 900, textTransform: "uppercase", lineHeight: 1, marginTop: 28, color: INK }}>
-        {text}
-      </div>
+      {text && (
+        <div style={{ display: "flex", fontSize: small ? 84 : 120, fontWeight: 900, textTransform: "uppercase", lineHeight: 1, marginTop: small ? 16 : 28, color: INK }}>
+          {text}
+        </div>
+      )}
     </div>
   );
 }
 
-function Footer({ c }: { c: StoryContent }) {
+function Footer({ c, post = false, brand }: { c: StoryContent; post?: boolean; brand: StoryBrand }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-      <div style={{ display: "flex", fontSize: 40, color: INK, fontWeight: 700 }}>Tap the link to shop</div>
+      <div style={{ display: "flex", fontSize: post ? 34 : 40, color: INK, fontWeight: 700 }}>
+        {post ? "Link in bio to shop" : "Tap the link to shop"}
+      </div>
       <div style={{ display: "flex", fontSize: 30, color: MUTED, marginTop: 10 }}>
-        {c.shortUrl} · Pickup today in Houston
+        {c.shortUrl} · Pickup today in {brand.city}
       </div>
     </div>
   );
@@ -70,18 +85,18 @@ function Photo({ src, w, h }: { src: string | null; w: number; h: number }) {
   );
 }
 
-function Single({ c, drop }: { c: StoryContent; drop: boolean }) {
+function Single({ c, drop, post, brand }: { c: StoryContent; drop: boolean; post: boolean; brand: StoryBrand }) {
   const p = c.pairs[0];
   const now = p?.unit?.price ?? p?.price ?? null;
   return (
     <div style={{ display: "flex", flexDirection: "column", width: 940, height: "100%", justifyContent: "space-between" }}>
-      <Header text={c.headline || (drop ? "Price drop" : "Just in")} />
+      <Header brand={brand} small={post} text={c.headline || (drop ? "Price drop" : "Just in")} />
       {p && (
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
-          <Photo src={p.image} w={940} h={820} />
-          <div style={{ display: "flex", flexDirection: "column", width: 940, marginTop: 40 }}>
+          <Photo src={p.image} w={940} h={post ? 560 : 820} />
+          <div style={{ display: "flex", flexDirection: "column", width: 940, marginTop: post ? 24 : 40 }}>
             <div style={{ display: "flex", fontSize: 36, letterSpacing: 8, color: MUTED, textTransform: "uppercase" }}>{p.brand}</div>
-            <div style={{ display: "flex", fontSize: 76, fontWeight: 900, textTransform: "uppercase", lineHeight: 1.05, marginTop: 8 }}>
+            <div style={{ display: "flex", fontSize: post ? 60 : 76, fontWeight: 900, textTransform: "uppercase", lineHeight: 1.05, marginTop: 8 }}>
               {p.model}
             </div>
             {p.colorway && <div style={{ display: "flex", fontSize: 40, color: "#cfcfcf", marginTop: 10 }}>“{p.colorway}”</div>}
@@ -114,28 +129,29 @@ function Single({ c, drop }: { c: StoryContent; drop: boolean }) {
               )}
               <div style={{ display: "flex", fontSize: 96, fontWeight: 900, color: GOLD }}>{usd(now)}</div>
             </div>
-            {!p.unit && p.sizes.length > 0 && (
+            {!post && !p.unit && p.sizes.length > 0 && (
               <div style={{ display: "flex", fontSize: 34, color: "#cfcfcf", marginTop: 24 }}>Sizes: {sizeLine(p, 12)}</div>
             )}
-            {p.unit && p.sizes.length > 1 && (
+            {!post && p.unit && p.sizes.length > 1 && (
               <div style={{ display: "flex", fontSize: 30, color: MUTED, marginTop: 20 }}>Also in stock: {sizeLine(p, 10)}</div>
             )}
           </div>
         </div>
       )}
-      <Footer c={c} />
+      <Footer brand={brand} c={c} post={post} />
     </div>
   );
 }
 
-function Multi({ c }: { c: StoryContent }) {
+function Multi({ c, post, brand }: { c: StoryContent; post: boolean; brand: StoryBrand }) {
   const pairs = c.pairs.slice(0, 6);
   const cols = pairs.length <= 2 ? 1 : 2;
   const tileW = cols === 1 ? 940 : 455;
-  const tileH = pairs.length <= 2 ? 520 : pairs.length <= 4 ? 470 : 250;
+  const fullH = pairs.length <= 2 ? 520 : pairs.length <= 4 ? 470 : 250;
+  const tileH = post ? Math.round(fullH * (pairs.length <= 2 ? 0.55 : 0.45)) : fullH;
   return (
     <div style={{ display: "flex", flexDirection: "column", width: 940, height: "100%", justifyContent: "space-between" }}>
-      <Header text={c.headline || "New drop"} />
+      <Header brand={brand} small={post} text={c.headline || "New drop"} />
       <div style={{ display: "flex", flexWrap: "wrap", width: 940, justifyContent: "space-between" }}>
         {pairs.map((p) => (
           <div key={p.productId} style={{ display: "flex", flexDirection: "column", width: tileW, marginBottom: pairs.length > 4 ? 22 : 34 }}>
@@ -155,13 +171,31 @@ function Multi({ c }: { c: StoryContent }) {
           </div>
         ))}
       </div>
-      <Footer c={c} />
+      <Footer brand={brand} c={c} post={post} />
     </div>
   );
 }
 
-/** Render a story post as a 1080x1920 PNG. */
-export function renderStory(c: StoryContent, opts: { download?: boolean } = {}) {
+/** A link post: no pairs, just the headline and where to tap. */
+function LinkCard({ c, post, brand }: { c: StoryContent; post: boolean; brand: StoryBrand }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", width: 940, height: "100%", justifyContent: "space-between" }}>
+      <Header brand={brand} small={post} text="" />
+      <div style={{ display: "flex", fontSize: post ? 120 : 150, fontWeight: 900, textTransform: "uppercase", lineHeight: 0.95, color: INK }}>
+        {c.headline || "Shop now"}
+      </div>
+      <Footer brand={brand} c={c} post={post} />
+    </div>
+  );
+}
+
+/** Render a post as a 1080x1920 story PNG, or a 1080x1350 feed PNG. */
+export function renderStory(
+  c: StoryContent,
+  opts: { download?: boolean; format?: StoryFormat; brand?: StoryBrand } = {},
+) {
+  const post = opts.format === "post";
+  const brand = opts.brand ?? DEFAULT_BRAND;
   return new ImageResponse(
     (
       <div
@@ -174,19 +208,25 @@ export function renderStory(c: StoryContent, opts: { download?: boolean } = {}) 
           alignItems: "center",
           background: "linear-gradient(170deg, #0a0a0a 0%, #121212 55%, #241c0a 100%)",
           color: INK,
-          padding: "90px 70px 80px",
+          padding: post ? "56px 70px 48px" : "90px 70px 80px",
           fontFamily: "sans-serif",
         }}
       >
-        {c.template === "multi" ? <Multi c={c} /> : <Single c={c} drop={c.template === "price_drop"} />}
+        {c.template === "link" ? (
+          <LinkCard brand={brand} c={c} post={post} />
+        ) : c.template === "multi" ? (
+          <Multi brand={brand} c={c} post={post} />
+        ) : (
+          <Single brand={brand} c={c} drop={c.template === "price_drop"} post={post} />
+        )}
       </div>
     ),
     {
       width: STORY_W,
-      height: STORY_H,
+      height: post ? POST_H : STORY_H,
       headers: {
         "cache-control": "private, no-store",
-        ...(opts.download ? { "content-disposition": `attachment; filename="shoeboxx-story-${c.code}.png"` } : {}),
+        ...(opts.download ? { "content-disposition": `attachment; filename="shoeboxx-${post ? "post" : "story"}-${c.code}.png"` } : {}),
       },
     },
   );

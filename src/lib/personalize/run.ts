@@ -10,6 +10,8 @@ import { getSiteUrl } from "@/lib/env";
 import { firstImage } from "@/lib/images";
 import { productTitle } from "@/lib/domain/product";
 import { BRAND } from "@/lib/constants";
+import { getShopSettings } from "@/lib/shop-settings";
+import { effectiveGapDays } from "@/lib/personalize/plan";
 
 export interface PersonalRunResult {
   skipped?: string;
@@ -23,14 +25,19 @@ export interface PersonalRunResult {
 const MAX_CUSTOMERS_PER_RUN = 1500;
 
 /**
- * Daily job (from the cron route): plans and schedules today's personal
- * emails. Each one is handed to Resend with `scheduledAt` set to the hour the
- * customer is usually online, so a daily cron still delivers at the right
- * time. Never sends without consent, an unsubscribe link and the postal
- * address (CAN-SPAM).
+ * Daily job (from the cron route): plans and schedules personal emails.
+ * OFF unless the owner turns on "Automatic emails" in Admin > Settings, and
+ * then at most one per customer every N days (owner setting, default 14).
+ * Each one is handed to Resend with `scheduledAt` set to the hour the
+ * customer chose (or a fixed default), so a daily cron still delivers at a
+ * sensible time. Never sends without consent, an unsubscribe link and the
+ * postal address (CAN-SPAM).
  */
 export async function runPersonalEmails(now: Date = new Date()): Promise<PersonalRunResult> {
   const result: PersonalRunResult = { considered: 0, scheduled: 0, failed: 0, byKind: {} };
+  const shop = await getShopSettings();
+  if (!shop.autoEmailsEnabled) return { ...result, skipped: "Automatic emails are off in Settings" };
+  const gapDays = effectiveGapDays(shop.emailGapDays);
   const postal = getPostalAddress();
   if (!postal) return { ...result, skipped: "SHOP_POSTAL_ADDRESS not set" };
   const cfg = await tryGetResend();
@@ -49,13 +56,15 @@ export async function runPersonalEmails(now: Date = new Date()): Promise<Persona
   if (!list.length) return result;
 
   const ids = list.map((c) => c.id);
-  const since14 = new Date(+now - 14 * 86_400_000).toISOString();
+  // History far enough back to enforce the gap (max 90 days).
+  const sinceGap = new Date(+now - (gapDays + 1) * 86_400_000).toISOString();
   const since2 = new Date(+now - 2 * 86_400_000).toISOString();
-  const [suppressedRes, historyRes, dropsRes, catalog] = await Promise.all([
+  const [suppressedRes, historyRes, dropsRes, catalog, huntRes] = await Promise.all([
     admin.from("email_suppressions").select("email"),
-    admin.from("personal_emails").select("customer_id, kind, created_at, unit_ids").in("customer_id", ids).gte("created_at", since14),
+    admin.from("personal_emails").select("customer_id, kind, created_at, unit_ids").in("customer_id", ids).gte("created_at", sinceGap),
     admin.from("price_drops").select("unit_id, product_id, old_price, new_price, created_at").gte("created_at", since2),
     getCatalog(),
+    admin.from("waitlist_entries").select("customer_id, product_id").in("customer_id", ids).eq("status", "open"),
   ]);
   if (suppressedRes.error) return { ...result, skipped: "Could not read the unsubscribe list" };
   const suppressed = new Set((suppressedRes.data ?? []).map((r) => r.email.toLowerCase()));
@@ -64,6 +73,13 @@ export async function runPersonalEmails(now: Date = new Date()): Promise<Persona
     const arr = history.get(h.customer_id) ?? [];
     arr.push(h);
     history.set(h.customer_id, arr);
+  }
+  const hunting = new Map<string, Set<string>>();
+  for (const h of huntRes.data ?? []) {
+    if (!h.customer_id || !h.product_id) continue;
+    const set = hunting.get(h.customer_id) ?? new Set<string>();
+    set.add(h.product_id);
+    hunting.set(h.customer_id, set);
   }
   const drops = (dropsRes.data ?? []).map((d) => ({ ...d, old_price: Number(d.old_price), new_price: Number(d.new_price) }));
 
@@ -81,8 +97,8 @@ export async function runPersonalEmails(now: Date = new Date()): Promise<Persona
         preferredSendHour: c.preferred_send_hour,
       },
       taste: { sizes: [...new Set([...cleanSizeList(c.shoe_sizes), ...cleanSizeList(c.apparel_sizes)])], taste: data?.taste ?? null },
-      interestedIn: data?.interestedIn ?? new Set(),
-      visits: data?.activeAt ?? [],
+      interestedIn: new Set([...(data?.interestedIn ?? []), ...(hunting.get(c.id) ?? [])]),
+      gapDays,
       catalog,
       drops,
       history: history.get(c.id) ?? [],
@@ -136,19 +152,19 @@ export function buildPersonalEmail(
     plan.kind === "price_drop"
       ? plan.items.length === 1
         ? `Marked down: ${productTitle(plan.items[0].product)}`
-        : `Store markdowns on ${plan.items.length} pairs you looked at`
+        : `Store markdowns on ${plan.items.length} pairs in your size`
       : plan.items.length === 1
         ? `New in your size: ${productTitle(plan.items[0].product)}`
-        : `${plan.items.length} new this week in your size`;
+        : `${plan.items.length} new pairs in your size`;
 
   const lead =
     plan.kind === "price_drop"
-      ? "We just marked these down in the store. The new price is the same for everyone, online and at the counter. They're in your size, and you'd checked them out:"
-      : "Here's what came in this week in your size:";
+      ? "We marked these down in the store. Same price for everyone, online and at the counter:"
+      : "A few new pairs came in, in your size:";
   const why =
     plan.kind === "price_drop"
-      ? "You're getting this because you turned on markdown alerts for pairs you viewed."
-      : "You're getting this because you asked for a weekly email of new pairs in your size.";
+      ? "You're getting this because you turned on markdown alerts for pairs you liked or are hunting."
+      : "You're getting this because you turned on new-in-your-size emails. We send these rarely.";
 
   const cards = plan.items
     .map((i) => {

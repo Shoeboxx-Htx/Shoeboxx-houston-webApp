@@ -37,8 +37,13 @@ export async function getMyProfile(): Promise<MyProfile | null> {
   };
 }
 
+/** Owner paused this staff account (0061): no admin access until resumed. */
+export function isPaused(p: Pick<MyProfile, "role" | "permissions"> | null): boolean {
+  return !!p && p.role === "staff" && p.permissions.paused === true;
+}
+
 export function isStaff(p: MyProfile | null): boolean {
-  return !!p && (p.role === "owner" || p.role === "staff");
+  return !!p && (p.role === "owner" || (p.role === "staff" && !isPaused(p)));
 }
 
 export function isOwner(p: MyProfile | null): boolean {
@@ -49,8 +54,22 @@ export function isOwner(p: MyProfile | null): boolean {
 export function can(p: MyProfile | null, perm: StaffPermission): boolean {
   if (!p) return false;
   if (p.role === "owner") return true;
-  if (p.role === "staff") return p.permissions[perm] === true;
+  if (p.role === "staff") return !isPaused(p) && p.permissions[perm] === true;
   return false;
+}
+
+/** Seeing products is implied by selling or editing them (0061). */
+export const INVENTORY_VIEW_PERMS: StaffPermission[] = ["view_inventory", "manage_inventory", "mark_sold"];
+
+export function canAny(p: MyProfile | null, perms: readonly StaffPermission[]): boolean {
+  return perms.some((perm) => can(p, perm));
+}
+
+/** Page guard for the Products list, Scan, RFID and a pair's page. */
+export async function requireInventoryView(): Promise<MyProfile> {
+  const profile = await getMyProfile();
+  if (!profile || !canAny(profile, INVENTORY_VIEW_PERMS)) redirect("/admin");
+  return profile;
 }
 
 /**

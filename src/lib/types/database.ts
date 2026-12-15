@@ -184,6 +184,20 @@ export type ShopSettingsRow = {
   holds_enabled: boolean;
   hold_deposit_usd: number;
   hold_hours: number;
+  /** 0042: automatic personal emails on/off (default off). */
+  auto_emails_enabled: boolean;
+  /** 0042: min days between automatic emails to one person (7-90). */
+  email_gap_days: number;
+  /** Admin menu pages the owner switched off for everyone (0061). */
+  admin_hidden_pages: string[];
+};
+
+/** Home page layout the shop edits at /admin/home-page (0062). See src/lib/home-layout.ts. */
+export type StorefrontHomeRow = {
+  id: number;
+  updated_at: string;
+  updated_by: string | null;
+  layout: Record<string, unknown>;
 };
 
 /** UPC/EAN/GTIN-14 -> product (+ size) (0021). */
@@ -785,6 +799,12 @@ export type Database = {
         Update: Partial<ShopSettingsRow>;
         Relationships: [];
       };
+      storefront_home: {
+        Row: StorefrontHomeRow;
+        Insert: Partial<StorefrontHomeRow>;
+        Update: Partial<StorefrontHomeRow>;
+        Relationships: [];
+      };
       product_gtins: {
         Row: ProductGtinRow;
         Insert: Partial<ProductGtinRow> & Pick<ProductGtinRow, "gtin" | "product_id">;
@@ -827,7 +847,8 @@ export type Database = {
       units_public: { Row: UnitPublicRow; Relationships: [] };
       units_financials: { Row: UnitFinancialsRow; Relationships: [] };
       customer_summary: { Row: CustomerSummaryRow; Relationships: [] };
-      shop_settings_public: { Row: Omit<ShopSettingsRow, "updated_by">; Relationships: [] };
+      shop_settings_public: { Row: Omit<ShopSettingsRow, "updated_by" | "admin_hidden_pages">; Relationships: [] };
+      storefront_home_public: { Row: Pick<StorefrontHomeRow, "id" | "updated_at" | "layout">; Relationships: [] };
       releases_public: { Row: Omit<ReleaseRow, "updated_at">; Relationships: [] };
       deals_public: { Row: Omit<DealRow, "active">; Relationships: [] };
     } & CommerceViews;

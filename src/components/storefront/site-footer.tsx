@@ -1,17 +1,16 @@
 import Link from "next/link";
 import { Wordmark } from "@/components/brand/wordmark";
-import { LaceDivider } from "@/components/brand/lace";
 import { getShopSettings } from "@/lib/shop-settings";
 import { shopAddressLine } from "@/lib/shop";
+import { DISCOVER } from "@/lib/discover";
 
 export async function SiteFooter() {
   const shop = await getShopSettings();
   const address = shopAddressLine(shop);
   const year = new Date().getFullYear();
   return (
-    <footer className="mt-24 border-t border-border/60 bg-background">
-      <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
-        <LaceDivider className="mb-12 opacity-70" />
+    <footer className="mt-20 border-t border-border bg-background">
+      <div className="mx-auto max-w-[1440px] px-4 py-12 sm:px-6 lg:px-10">
 
         <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
           <div className="sm:col-span-2 lg:col-span-1">
@@ -22,9 +21,9 @@ export async function SiteFooter() {
               <Wordmark className="text-3xl" />
             )}
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted-foreground">
-              {shop.tagline ?? `${shop.city}’s home for premium sneakers and designer apparel.`}
-              New and certified pre-owned — one pair at a time.{" "}
-              <Link href="/sell" className="text-gold hover:underline">
+              {shop.tagline ?? `${shop.city}’s home for premium sneakers and designer apparel.`}{" "}
+              New and pre-owned, one pair at a time.{" "}
+              <Link href="/sell" className="text-foreground underline-offset-4 hover:underline">
                 And we buy anything.
               </Link>
             </p>
@@ -38,6 +37,7 @@ export async function SiteFooter() {
               { label: "Apparel", href: "/shop?category=apparel" },
               { label: "Drops", href: "/drops" },
               { label: "Deals", href: "/deals" },
+              { label: DISCOVER.name, href: DISCOVER.href },
             ]}
           />
           <FooterCol
@@ -49,7 +49,7 @@ export async function SiteFooter() {
             ]}
           />
           <div>
-            <h4 className="font-display text-sm uppercase tracking-widest text-foreground">
+            <h4 className="text-[15px] font-medium text-foreground">
               Follow
             </h4>
             <ul className="mt-4 space-y-2 text-sm">
@@ -59,7 +59,7 @@ export async function SiteFooter() {
                     href={shop.instagramUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-muted-foreground transition-colors hover:text-gold"
+                    className="text-muted-foreground transition-colors hover:text-foreground"
                   >
                     Instagram {shop.instagramHandle ?? ""}
                   </Link>
@@ -68,7 +68,7 @@ export async function SiteFooter() {
               <li>
                 <a
                   href={`mailto:${shop.email}`}
-                  className="text-muted-foreground transition-colors hover:text-gold"
+                  className="text-muted-foreground transition-colors hover:text-foreground"
                 >
                   {shop.email}
                 </a>
@@ -79,9 +79,9 @@ export async function SiteFooter() {
           </div>
         </div>
 
-        <p className="mt-12 border-t border-border/40 pt-6 text-center text-xs font-medium uppercase tracking-widest text-gold/80">
+        <p className="mt-12 border-t border-border pt-6 text-center text-xs font-medium text-muted-foreground">
           <Link href="/terms#final" className="hover:underline">
-            All sales final · No refunds or returns
+            All sales final. No refunds or returns.
           </Link>
         </p>
         <div className="mt-4 flex flex-col items-start justify-between gap-2 text-xs text-muted-foreground sm:flex-row sm:items-center">
@@ -89,10 +89,10 @@ export async function SiteFooter() {
             &copy; {year} {shop.name}. All rights reserved.
           </p>
           <nav aria-label="Legal" className="flex items-center gap-4 tracking-wide">
-            <Link href="/terms" className="transition-colors hover:text-gold">
+            <Link href="/terms" className="transition-colors hover:text-foreground">
               Terms of Sale
             </Link>
-            <Link href="/privacy" className="transition-colors hover:text-gold">
+            <Link href="/privacy" className="transition-colors hover:text-foreground">
               Privacy
             </Link>
             <span>{shop.cityLabel}</span>
@@ -112,7 +112,7 @@ function FooterCol({
 }) {
   return (
     <div>
-      <h4 className="font-display text-sm uppercase tracking-widest text-foreground">
+      <h4 className="text-[15px] font-medium text-foreground">
         {title}
       </h4>
       <ul className="mt-4 space-y-2 text-sm">
@@ -120,7 +120,7 @@ function FooterCol({
           <li key={l.label}>
             <Link
               href={l.href}
-              className="text-muted-foreground transition-colors hover:text-gold"
+              className="text-muted-foreground transition-colors hover:text-foreground"
             >
               {l.label}
             </Link>

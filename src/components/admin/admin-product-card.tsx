@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useTransition } from "react";
-import { Flame } from "lucide-react";
+import { Star } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { ProductImage } from "@/components/product/product-image";
@@ -22,7 +22,7 @@ export function AdminProductCard({ product }: { product: AdminProductSummary }) 
       else toast.success(`${product.model} → ${status}`);
     });
 
-  const toggleHeat = () =>
+  const toggleStaffPick = () =>
     startTransition(async () => {
       const res = await setProductFeatured(product.id, !product.featured);
       if (!res.ok) toast.error(res.message ?? "Failed to update.");
@@ -50,9 +50,10 @@ export function AdminProductCard({ product }: { product: AdminProductSummary }) 
           type="button"
           onClick={(e) => {
             e.preventDefault();
-            toggleHeat();
+            toggleStaffPick();
           }}
-          aria-label={product.featured ? "Remove from Heat" : "Add to Heat"}
+          aria-label={product.featured ? "Remove from staff picks" : "Add to staff picks"}
+          title={product.featured ? "Staff pick (shows on the home page)" : "Make it a staff pick"}
           className={cn(
             "absolute right-2 top-2 rounded-full p-1.5 backdrop-blur-sm transition-colors",
             product.featured
@@ -60,7 +61,7 @@ export function AdminProductCard({ product }: { product: AdminProductSummary }) 
               : "bg-black/40 text-white hover:bg-black/60",
           )}
         >
-          <Flame className="size-4" />
+          <Star className={cn("size-4", product.featured && "fill-current")} />
         </button>
       </Link>
 

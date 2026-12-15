@@ -1,14 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import { ArrowRight } from "lucide-react";
 import { ProductRail } from "@/components/product/product-grid";
+import { RailSection } from "@/components/storefront/rail-section";
+import { buildShopQuery } from "@/lib/shop-params";
 import type { ForYouPayload } from "@/app/api/for-you/route";
 
 /**
- * "New in your size" and "Picked for you" on the home page. Loaded after the
- * page so the page stays static; renders nothing for shoppers we don't know.
+ * The home page's personal rows: "New in your size" (only from sizes the
+ * shopper told us) and, if the shop turned it on, "Picked for you". Loaded
+ * after the page so the page stays cached; renders nothing for everyone else.
  */
 export function PersonalRails() {
   const [data, setData] = useState<ForYouPayload | null>(null);
@@ -26,47 +27,23 @@ export function PersonalRails() {
     };
   }, []);
 
-  if (!data || (!data.fresh.length && !data.picked.length)) return null;
-  const sizeLabel = data.sizes.slice(0, 3).join(", ") + (data.sizes.length > 3 ? " and more" : "");
+  if (!data || (!data.fresh.length && !data.picks?.length)) return null;
 
   return (
     <>
       {data.fresh.length > 0 && (
-        <Rail title="New in your size" subtitle={`This week, in ${sizeLabel}`}>
+        <RailSection
+          title="New in your size"
+          href={`/shop${buildShopQuery({ sizes: data.sizes, sort: "newest" })}`}
+        >
           <ProductRail products={data.fresh} />
-        </Rail>
+        </RailSection>
       )}
-      {data.picked.length > 0 && (
-        <Rail title="Picked for you" subtitle="From the brands and styles you look at">
-          <ProductRail products={data.picked} />
-        </Rail>
+      {data.picks?.length > 0 && (
+        <RailSection title="Picked for you" href="/account" linkLabel="Change this">
+          <ProductRail products={data.picks} />
+        </RailSection>
       )}
     </>
-  );
-}
-
-function Rail({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
-  return (
-    <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-      <div className="mb-6 flex items-end justify-between gap-4">
-        <div>
-          <h2 className="font-display text-3xl uppercase leading-none text-foreground sm:text-4xl">{title}</h2>
-          <p className="mt-1.5 text-sm text-muted-foreground">
-            {subtitle} ·{" "}
-            <Link href="/account#personalization" className="underline underline-offset-2 hover:text-foreground">
-              why
-            </Link>
-          </p>
-        </div>
-        <Link
-          href="/shop"
-          className="group inline-flex shrink-0 items-center gap-1.5 text-sm font-medium uppercase tracking-wider text-muted-foreground transition-colors hover:text-gold"
-        >
-          View all
-          <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" />
-        </Link>
-      </div>
-      {children}
-    </section>
   );
 }

@@ -27,9 +27,9 @@ export function SizeRunHunt({
   const missing = run.filter((s) => !have.has(normalizeSize(s)));
 
   return (
-    <div className="mt-6 rounded-xl border border-border/60 p-4">
-      <p className="font-display text-xs uppercase tracking-widest text-foreground">Not your size?</p>
-      <p className="mt-1 text-xs text-muted-foreground">
+    <div className="mt-6 rounded-md bg-card p-4">
+      <p className="text-[15px] font-medium text-foreground">Not your size?</p>
+      <p className="mt-1 text-sm text-muted-foreground">
         {missing.length > 0
           ? "Tap your size to join the Hunt List. If one comes in, you get first dibs before it goes public."
           : "Join the Hunt List and we'll give you first dibs on the next pair."}

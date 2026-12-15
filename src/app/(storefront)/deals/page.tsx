@@ -17,15 +17,12 @@ export default async function DealsPage() {
   const deals = await getActiveDeals();
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-      <header className="mb-8 max-w-2xl">
-        <p className="font-display text-xs uppercase tracking-[0.3em] text-gold">
-          Priced to move
-        </p>
-        <h1 className="mt-3 font-display text-4xl uppercase leading-none text-foreground sm:text-5xl">
+    <div className="mx-auto max-w-[1440px] px-4 pb-12 pt-6 sm:px-6 lg:px-10">
+      <header className="mb-6 max-w-2xl">
+        <h1 className="text-2xl font-medium tracking-tight text-foreground sm:text-[1.75rem]">
           Deals
         </h1>
-        <p className="mt-4 text-muted-foreground">
+        <p className="mt-2 text-[15px] text-muted-foreground">
           Quick-sale pairs, refreshed often. First come, first served — DM{" "}
           <Link href={(shop.instagramUrl ?? "/contact")} target="_blank" rel="noopener noreferrer" className="text-gold hover:underline">
             {(shop.instagramHandle ?? "Instagram")}
@@ -35,15 +32,15 @@ export default async function DealsPage() {
       </header>
 
       {deals.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border py-24 text-center">
-          <p className="font-display text-2xl uppercase text-foreground">No deals right now</p>
+        <div className="py-24 text-center">
+          <p className="text-2xl font-medium text-foreground">No deals right now</p>
           <p className="mt-2 text-sm text-muted-foreground">Check back — new deals drop daily.</p>
         </div>
       ) : (
-        <Stagger className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
+        <Stagger className="grid grid-cols-2 gap-x-3 gap-y-8 sm:gap-x-4 md:grid-cols-3 lg:grid-cols-4">
           {deals.map((d, i) => (
             <StaggerItem key={d.id}>
-              <div className="relative flex flex-col overflow-hidden rounded-xl border border-border/60 bg-card/40">
+              <div className="relative flex flex-col">
                 <div className="relative">
                   <ProductImage path={d.image_url} alt={d.title} brand={d.brand ?? undefined} label={d.title} priority={i < 4} />
                   {d.sold && (

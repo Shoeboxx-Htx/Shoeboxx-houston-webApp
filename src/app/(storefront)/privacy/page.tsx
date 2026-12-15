@@ -55,7 +55,7 @@ function buildSections(shop: ShopSettings): LegalSection[] {
           </li>
           <li>
             <strong>How you use the site:</strong> pairs you view, sizes you pick, searches, and
-            your picks in the Back Room (including how long you looked at a card). Before you
+            your picks in Discover (including how long you looked at a card). Before you
             sign up this is tied to a random ID in a cookie, not to you; when you give us your
             email it joins your profile. Browsers that send a Global Privacy Control signal
             aren&rsquo;t tracked this way.
@@ -114,8 +114,9 @@ function buildSections(shop: ShopSettings): LegalSection[] {
           (for example, putting pairs in your size first). Everyone sees the same prices.
         </li>
         <li>
-          Marketing emails and texts only if you opted in. Every email has an unsubscribe link;
-          reply STOP to any text. We never sell or share our customer list.
+          Marketing emails and texts only if you opted in, and we keep them rare. Alerts like
+          &ldquo;new in my size&rdquo; stay off until you turn them on. Every email has an
+          unsubscribe link; reply STOP to any text. We never sell or share our customer list.
         </li>
         <li>To tell you when a pair you&rsquo;re waiting on comes back in your size.</li>
         <li>

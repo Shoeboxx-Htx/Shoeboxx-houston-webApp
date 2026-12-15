@@ -16,8 +16,8 @@ export function MyHuntList({ hunts }: { hunts: MyHunt[] }) {
     return (
       <p className="rounded-lg border border-dashed border-border py-8 text-center text-sm text-muted-foreground">
         Nothing on your Hunt List.{" "}
-        <Link href="/back-room" className="text-gold hover:underline">
-          Look through the Back Room
+        <Link href="/discover" className="text-gold hover:underline">
+          Browse in your size on Discover
         </Link>
       </p>
     );

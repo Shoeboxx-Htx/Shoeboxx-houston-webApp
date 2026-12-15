@@ -108,6 +108,7 @@ export const APP_ROLES = ["owner", "staff", "customer"] as const;
 export type AppRole = (typeof APP_ROLES)[number];
 
 export const STAFF_PERMISSIONS = [
+  "view_inventory",
   "manage_inventory",
   "mark_sold",
   "view_financials",
@@ -122,19 +123,58 @@ export const STAFF_PERMISSIONS = [
 ] as const;
 export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
 
-export const PERMISSION_LABELS: Record<StaffPermission, string> = {
-  manage_inventory: "Manage inventory (add/edit/delete products & units)",
-  mark_sold: "Mark items sold",
-  view_financials: "View cost basis, margin & analytics",
-  manage_orders: "View & manage orders",
-  manage_preorders: "Manage pre-orders & drops",
-  manage_deals: "Manage the deals page",
-  manage_email: "Send emails & manage lists",
-  manage_inquiries: "View & answer sell/trade offers and contact messages",
-  manage_customers: "View & manage customer profiles (sizes, history, spend, Hunt List, swipes)",
-  manage_credit: "Store credit & trade-ins (issue/spend credit, send trade-in offers, pay out)",
-  manage_marketing: "Story posts & tracked links",
+/** Short name + one plain sentence for the Team page toggles. */
+export const PERMISSION_META: Record<StaffPermission, { label: string; hint: string }> = {
+  view_inventory: { label: "See products", hint: "Products list, Scan and RFID look-up." },
+  mark_sold: { label: "Sell in store", hint: "Ring up pairs, holds and the daily cash-up." },
+  manage_orders: { label: "Orders & pickups", hint: "Pack, ship, hand over pickups, Hunt List." },
+  manage_inventory: { label: "Add & edit products", hint: "Add pairs, photos, prices, labels, RFID tags, counts." },
+  manage_customers: { label: "Customers", hint: "Profiles, sizes, history, swipes." },
+  manage_inquiries: { label: "Inbox", hint: "Sell/trade offers and contact messages." },
+  manage_credit: { label: "Store credit & trade-ins", hint: "Issue and spend credit, send trade-in offers." },
+  manage_marketing: { label: "Social posts", hint: "Instagram and TikTok posts with tracked links." },
+  manage_email: { label: "Email", hint: "Send emails and manage lists." },
+  manage_deals: { label: "Deals", hint: "The deals page." },
+  manage_preorders: { label: "Drops & pre-orders", hint: "Upcoming drops and pre-order requests." },
+  view_financials: { label: "Money", hint: "Cost, margin, sales totals and analytics." },
 };
+
+/** How the Team page groups the toggles. */
+export const PERMISSION_GROUPS: { title: string; perms: StaffPermission[] }[] = [
+  { title: "Selling", perms: ["view_inventory", "mark_sold", "manage_orders"] },
+  { title: "Stock", perms: ["manage_inventory"] },
+  { title: "Customers", perms: ["manage_customers", "manage_inquiries", "manage_credit"] },
+  { title: "Marketing", perms: ["manage_marketing", "manage_email", "manage_deals", "manage_preorders"] },
+  { title: "Money", perms: ["view_financials"] },
+];
+
+/** One-tap starting points on the Team page (the owner can fine-tune after). */
+export const ROLE_PRESETS: { id: string; label: string; hint: string; perms: StaffPermission[] }[] = [
+  {
+    id: "floor",
+    label: "Sales floor",
+    hint: "Look up, sell, hand over pickups.",
+    perms: ["view_inventory", "mark_sold", "manage_orders"],
+  },
+  {
+    id: "stock",
+    label: "Stock & shipping",
+    hint: "Add pairs, labels, counts, pack orders.",
+    perms: ["view_inventory", "manage_inventory", "manage_orders"],
+  },
+  {
+    id: "social",
+    label: "Social media",
+    hint: "Make and track Instagram/TikTok posts.",
+    perms: ["view_inventory", "manage_marketing"],
+  },
+  {
+    id: "manager",
+    label: "Manager",
+    hint: "Everything except money.",
+    perms: STAFF_PERMISSIONS.filter((p) => p !== "view_financials"),
+  },
+];
 
 /** MUST match customer_events_type_check (0016). */
 export const CUSTOMER_EVENT_TYPES = [
@@ -286,12 +326,12 @@ export const BRAND = {
 
 /**
  * Hunt List (0018). A matching new listing is visible ONLY through private
- * links for this long, then goes public. Entries expire after HUNT_EXPIRY_DAYS
- * (renewal email HUNT_RENEWAL_NOTICE_DAYS before).
+ * links for this long, then goes public. Entries quietly close after
+ * HUNT_EXPIRY_DAYS with no reminder email (0042); the shopper can stop one
+ * any time, and re-adding the pair starts it fresh.
  */
 export const HUNT_EARLY_ACCESS_MINUTES = 30;
-export const HUNT_EXPIRY_DAYS = 90;
-export const HUNT_RENEWAL_NOTICE_DAYS = 7;
+export const HUNT_EXPIRY_DAYS = 365;
 
 /** MUST match waitlist_condition_pref_check (0018). */
 export const HUNT_CONDITION_PREFS = ["any", "new", "used"] as const;

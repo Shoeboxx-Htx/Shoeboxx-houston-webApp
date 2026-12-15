@@ -40,15 +40,18 @@ function absolute(url: string | null): string | null {
  */
 export async function loadStoryContent(post: StoryPostRow): Promise<StoryContent> {
   const admin = createSupabaseAdminClient();
-  const [{ data: products }, { data: units }] = await Promise.all([
-    admin.from("products").select("id, brand, model, colorway, hero_images").in("id", post.product_ids),
-    admin
-      .from("units")
-      .select("id, product_id, size, condition_grade, asking_price, status, unit_photos")
-      .in("product_id", post.product_ids)
-      .in("status", ["available", "reserved"])
-      .limit(500),
-  ]);
+  // Link posts can have no pairs at all.
+  const [{ data: products }, { data: units }] = post.product_ids.length
+    ? await Promise.all([
+        admin.from("products").select("id, brand, model, colorway, hero_images").in("id", post.product_ids),
+        admin
+          .from("units")
+          .select("id, product_id, size, condition_grade, asking_price, status, unit_photos")
+          .in("product_id", post.product_ids)
+          .in("status", ["available", "reserved"])
+          .limit(500),
+      ])
+    : [{ data: [] }, { data: [] }];
   const chosen = new Set(post.unit_ids);
   const pairs: StoryPair[] = post.product_ids
     .map((pid) => (products ?? []).find((p) => p.id === pid))

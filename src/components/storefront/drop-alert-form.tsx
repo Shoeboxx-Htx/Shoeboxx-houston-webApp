@@ -12,7 +12,7 @@ function SubmitButton() {
     <button
       type="submit"
       disabled={pending}
-      className="shrink-0 rounded-md bg-metallic px-5 py-2.5 font-display text-sm uppercase tracking-widest text-black transition-opacity hover:opacity-90 disabled:opacity-60"
+      className="btn-pill shrink-0 px-5 py-2.5"
     >
       {pending ? "…" : "Notify me"}
     </button>
@@ -52,7 +52,7 @@ export function DropAlertForm({ className }: { className?: string }) {
         required
         autoComplete="email"
         placeholder="you@email.com"
-        className="min-w-0 flex-1 rounded-md border border-input bg-background/60 px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus-visible:border-gold focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-gold"
+        className="min-w-0 flex-1 rounded-full bg-secondary px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground/40"
       />
       <SubmitButton />
     </form>

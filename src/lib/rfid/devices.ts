@@ -5,16 +5,18 @@
  *      iPhone, iPad, Mac, Windows, Android in any browser. Each read is typed
  *      into the focused box followed by Enter. Slow (~1–2 tags/s), fine for
  *      receive / sell / lookup and OK for small counts.
- *   2. Web Serial — reader on USB (or Bluetooth SPP) that prints one EPC per
- *      line. Chrome/Edge on a Mac or PC only. Fast: hundreds of tags/s, which
- *      is what a full-store count needs.
+ *   2. Web Serial ("Fast link" in the UI) — reader on USB or Bluetooth serial
+ *      (SPP/RFCOMM) that prints one EPC per line. Chrome/Edge on a Mac or PC
+ *      (Bluetooth since Chrome 117) and Chrome 137+ on Android (Bluetooth
+ *      only). Fast: hundreds of tags/s, which is what a full-store count needs.
  *   3. WebHID — vendor HID readers that send reads as reports. Chrome/Edge
  *      desktop only, experimental: we look for EPC hex in each report. Readers
  *      in keyboard mode can't use this (Chrome blocks keyboards from WebHID);
  *      use mode 1 for them.
  *
- * iPhone/iPad Safari has neither Web Serial nor WebHID, so fast counts on iOS
- * need the reader's SDK in a native wrapper (see docs/rfid.md, Capacitor).
+ * iPhone/iPad browsers have neither Web Serial, WebHID nor Web Bluetooth, so
+ * on iOS the reader runs in keyboard mode. Fast full-store counts happen on a
+ * computer or Android phone in Chrome. No native app (see docs/rfid.md).
  */
 import { extractEpcs } from "@/lib/rfid/epc";
 
@@ -65,7 +67,7 @@ export interface ReaderConnection {
  */
 export async function connectSerial(onEpcs: (epcs: string[]) => void, baudRate = 115200): Promise<ReaderConnection> {
   const serial = nav().serial;
-  if (!serial) throw new Error("This browser can't use USB/serial readers. Use Chrome or Edge on a computer.");
+  if (!serial) throw new Error("This browser can't use Fast link. Use Chrome on a computer or an Android phone.");
   const port = await serial.requestPort();
   await port.open({ baudRate });
   if (!port.readable) throw new Error("The reader isn't sending data.");
@@ -94,7 +96,7 @@ export async function connectSerial(onEpcs: (epcs: string[]) => void, baudRate =
   })();
 
   return {
-    label: "USB/serial reader",
+    label: "Reader",
     async close() {
       stopped = true;
       try {

@@ -14,12 +14,12 @@ import { PhotoViewer } from "@/components/product/photo-viewer";
 import { resolveImageUrl } from "@/lib/images";
 import { ConditionBadge } from "@/components/product/condition-badge";
 import { Price, RetailCompare } from "@/components/product/price";
-import { ScarcityTag } from "@/components/product/scarcity-tag";
 import {
   type ProductWithUnits,
   unitOptions,
   isOneOfOne,
   retailDelta,
+  productName,
   productTitle,
   type UnitOption,
 } from "@/lib/domain/product";
@@ -98,7 +98,7 @@ export function ProductView({
 
   return (
     <>
-    <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
+    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-12 xl:grid-cols-[minmax(0,1fr)_440px]">
       <Gallery
         // Remount when the selected pair changes so its own photos show from
         // the first frame (the cover is only the fallback when a unit has none).
@@ -110,19 +110,14 @@ export function ProductView({
         isActualPair={!!selectedUnit?.unit_photos?.length}
       />
 
-      <div className="lg:py-2">
-        {isOneOfOne(product) && <ScarcityTag className="mb-4" />}
+      <div className="lg:sticky lg:top-24 lg:self-start lg:py-2">
+        {isOneOfOne(product) && <p className="mb-1 text-[15px] font-medium text-gold">1 of 1</p>}
 
-        <p className="font-display text-sm uppercase tracking-[0.2em] text-muted-foreground">
-          {product.brand}
-        </p>
-        <h1 className="mt-1 font-display text-3xl uppercase leading-tight text-foreground sm:text-4xl">
-          {product.model}
+        <h1 className="text-2xl font-medium leading-tight tracking-tight text-foreground sm:text-[1.75rem]">
+          {productName(product)}
         </h1>
         {product.colorway && (
-          <p className="mt-1 text-lg text-muted-foreground">
-            &ldquo;{product.colorway}&rdquo;
-          </p>
+          <p className="mt-0.5 text-base text-muted-foreground">{product.colorway}</p>
         )}
 
         {rd && (
@@ -133,18 +128,16 @@ export function ProductView({
 
         {/* Selected price */}
         {selected && (
-          <div className="mt-5">
-            <Price amount={selected.price} metallic size="xl" />
+          <div className="mt-4">
+            <Price amount={selected.price} size="lg" />
           </div>
         )}
 
         {/* Size / condition selector */}
         <div className="mt-7">
           <div className="mb-3 flex items-baseline justify-between">
-            <h2 className="font-display text-sm uppercase tracking-widest text-foreground">
-              Select — Size &amp; Condition
-            </h2>
-            <span className="text-xs text-muted-foreground">
+            <h2 className="text-base font-medium text-foreground">Select size</h2>
+            <span className="text-sm text-muted-foreground">
               {options.length} available
             </span>
           </div>
@@ -187,7 +180,7 @@ export function ProductView({
 
         {/* Store credit */}
         {selected && creditCents > 0 && (
-          <label className="mt-6 flex cursor-pointer items-start gap-3 rounded-lg border border-gold/50 bg-gold/5 px-4 py-3 text-sm">
+          <label className="mt-6 flex cursor-pointer items-start gap-3 rounded-md bg-secondary px-4 py-3 text-sm">
             <input
               type="checkbox"
               className="mt-0.5 size-4 accent-[var(--color-gold,#d4af37)]"
@@ -212,8 +205,8 @@ export function ProductView({
           <BuyButton selected={selected} onBuy={handleBuy} pending={isPending} />
           {selected && !huntToken && <HoldButton key={selected.unitId} unitId={selected.unitId} price={selected.price} />}
           <TrustRow />
-          <p className="mt-3 text-center text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            All sales final · No refunds or returns
+          <p className="mt-3 text-center text-xs text-muted-foreground">
+            All sales final. No refunds or returns.
           </p>
         </div>
 
@@ -228,11 +221,9 @@ export function ProductView({
 
         {/* Details */}
         {product.description && (
-          <div className="mt-8 border-t border-border/60 pt-6">
-            <h2 className="font-display text-sm uppercase tracking-widest text-foreground">
-              Details
-            </h2>
-            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+          <div className="mt-8 border-t border-border pt-6">
+            <h2 className="text-base font-medium text-foreground">Details</h2>
+            <p className="mt-3 text-[15px] leading-relaxed text-foreground/85">
               {product.description}
             </p>
             {product.style_code && (
@@ -247,21 +238,21 @@ export function ProductView({
 
     {/* Sticky mobile buy bar */}
     {selected && (
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border/60 bg-background/95 px-4 py-3 backdrop-blur-md lg:hidden">
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-background/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-md lg:hidden">
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
             <p className="truncate text-xs text-muted-foreground">
               {product.model} · {selected.size}
             </p>
-            <Price amount={selected.price} metallic size="md" />
+            <Price amount={selected.price} size="md" />
           </div>
           <button
             type="button"
             onClick={handleBuy}
             disabled={isPending}
-            className="shrink-0 rounded-lg bg-metallic px-6 py-3 font-display text-sm uppercase tracking-widest text-black disabled:opacity-60"
+            className="btn-pill btn-pill-gold shrink-0 px-7"
           >
-            {isPending ? "…" : "Buy Now"}
+            {isPending ? "…" : "Buy now"}
           </button>
         </div>
       </div>
@@ -291,9 +282,9 @@ function Gallery({
 
   return (
     <div>
-      <div className="relative overflow-hidden rounded-xl border border-border/60">
+      <div className="relative overflow-hidden rounded-md">
         {isActualPair && (
-          <span className="absolute left-3 top-3 z-10 rounded-full bg-black/70 px-2.5 py-1 font-display text-[10px] uppercase tracking-widest text-gold backdrop-blur-sm">
+          <span className="absolute left-3 top-3 z-10 rounded-full bg-black/70 px-3 py-1 text-xs font-medium text-white backdrop-blur-sm">
             Photos of this pair
           </span>
         )}
@@ -359,8 +350,8 @@ function Gallery({
               type="button"
               onClick={() => setIdx(i)}
               className={cn(
-                "relative size-16 shrink-0 overflow-hidden rounded-md border transition-colors",
-                i === idx ? "border-gold" : "border-border/60 hover:border-border",
+                "relative size-16 shrink-0 overflow-hidden rounded-md transition-opacity",
+                i === idx ? "ring-2 ring-foreground" : "opacity-70 hover:opacity-100",
               )}
               aria-label={`View image ${i + 1}`}
             >
@@ -394,14 +385,14 @@ function OptionButton({
       onClick={onSelect}
       aria-pressed={selected}
       className={cn(
-        "flex flex-col items-start gap-1 rounded-lg border p-2.5 text-left transition-colors",
+        "flex flex-col items-start gap-1 rounded-md p-3 text-left ring-1 transition-shadow",
         selected
-          ? "border-gold bg-gold/5"
-          : "border-border hover:border-gold/40",
+          ? "ring-2 ring-foreground"
+          : "ring-border hover:ring-foreground/50",
       )}
     >
       <div className="flex w-full items-center justify-between">
-        <span className="font-display text-sm uppercase tracking-wide text-foreground">
+        <span className="text-[15px] font-medium text-foreground">
           {option.size}
         </span>
         <ConditionBadge grade={option.grade} size="sm" />
@@ -424,12 +415,10 @@ function ConditionReport({
 }) {
   const meta = CONDITION_META[grade];
   return (
-    <div className="mt-8 rounded-xl border border-border/60 bg-card/40 p-5">
+    <div className="mt-8 rounded-md bg-card p-5">
       <div className="flex items-center gap-2">
-        <ShieldCheck className="size-4 text-gold" />
-        <h2 className="font-display text-sm uppercase tracking-widest text-foreground">
-          Condition Report
-        </h2>
+        <ShieldCheck className="size-4 text-foreground" />
+        <h2 className="text-base font-medium text-foreground">Condition report</h2>
       </div>
       <div className="mt-3 flex items-center gap-2">
         <ConditionBadge grade={grade} />
@@ -458,7 +447,7 @@ function TrustRow() {
     <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
       {items.map(({ icon: Icon, label }) => (
         <li key={label} className="flex items-center gap-1.5">
-          <Icon className="size-3.5 text-gold/80" />
+          <Icon className="size-3.5 text-foreground/70" />
           {label}
         </li>
       ))}
@@ -480,12 +469,12 @@ function BuyButton({
       type="button"
       onClick={onBuy}
       disabled={!selected || pending}
-      className="w-full rounded-lg bg-metallic px-6 py-4 font-display text-base uppercase tracking-widest text-black transition-opacity hover:opacity-90 disabled:opacity-50"
+      className="btn-pill btn-pill-gold w-full py-4 text-base"
     >
       {pending
         ? "Taking you to checkout…"
         : selected
-          ? `Buy Now — ${selected.size} · $${selected.price.toLocaleString()}`
+          ? `Buy now · ${selected.size}`
           : "Select a size"}
     </button>
   );

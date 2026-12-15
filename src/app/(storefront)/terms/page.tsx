@@ -252,7 +252,9 @@ function buildSections(shop: ShopSettings): LegalSection[] {
           Sending us a sell or trade offer through the <Link href="/sell">Sell to Us</Link> page
           doesn&rsquo;t commit you or us to anything. Any deal is final only once we&rsquo;ve
           inspected the item in person and we both agree on terms. You confirm that anything you
-          offer us is authentic and yours to sell.
+          offer us is authentic and yours to sell. Store credit from a trade never expires and
+          works online and in store. A trade offer we send you is open for a limited time because
+          prices change; once you accept it, the credit is yours to keep.
         </p>
       ),
     },

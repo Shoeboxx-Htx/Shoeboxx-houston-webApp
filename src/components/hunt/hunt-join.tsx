@@ -190,7 +190,7 @@ export function HuntJoinForm({
       </button>
       <p className="text-[11px] leading-relaxed text-muted-foreground">
         When a matching pair comes in, Hunt List members get a private link before it goes public. First to pay gets it.
-        Entries last 90 days.
+        We only email when a match comes in. Entries last a year.
       </p>
     </form>
   );

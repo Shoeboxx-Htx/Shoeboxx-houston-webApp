@@ -8,7 +8,7 @@ import { currentShopper, ensureAnonId, identifyShopper } from "@/lib/customers/i
 import { logCustomerEvent } from "@/lib/customers/events";
 import { allowPerHour } from "@/lib/rate-limit";
 import { upsertHuntEntry } from "@/lib/hunt/matching";
-import { buildDeck, SWIPE_KINDS, SWIPE_KIND_CATEGORIES, type DeckStyle, type SwipeCard, type SwipeKind } from "@/lib/swipe/deck-rules";
+import { buildDeck, SWIPE_KINDS, SWIPE_KIND_CATEGORIES, type DeckStyle, type SwipeCard } from "@/lib/swipe/deck-rules";
 import { cardPrice } from "@/lib/swipe/pricing";
 import { loadInStock, loadShopperTaste } from "@/lib/taste/load";
 import { shopperInsights, tasteIdentity, type ShopperInsight, type TasteIdentity } from "@/lib/taste/insights";
