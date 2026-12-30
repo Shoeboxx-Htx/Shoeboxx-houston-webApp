@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
+import { Photo } from "@/components/product/photo";
 import { getCatalog } from "@/lib/queries/products";
 import { getHomeLayout } from "@/lib/home-layout-server";
 import { HERO_DEFAULT_COPY, type BuiltInSection } from "@/lib/home-layout";
@@ -96,7 +97,8 @@ export default async function HomePage() {
             href={heroPair ? `/product/${heroPair.slug}` : "/shop"}
             className="relative block aspect-[4/5] w-full overflow-hidden bg-card sm:aspect-[16/9] sm:rounded-md lg:aspect-[21/9]"
           >
-            <Image
+            <Photo
+              fallback={<Image src="/brand/logo-gold.jpg" alt={`${shop.name} logo`} fill sizes="100vw" className="object-contain" />}
               src={heroSrc}
               alt={heroPair ? pairName(heroPair) : shop.name}
               fill
@@ -163,7 +165,8 @@ function CategoryTiles({ tiles }: { tiles: Tile[] }) {
             className="group relative aspect-[4/5] w-[72vw] shrink-0 snap-start overflow-hidden rounded-md bg-card sm:w-auto"
           >
             {t.src ? (
-              <Image
+              <Photo
+                fallback={null}
                 src={t.src}
                 alt=""
                 fill

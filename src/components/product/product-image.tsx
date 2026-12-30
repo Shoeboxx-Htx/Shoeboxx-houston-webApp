@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { Photo } from "@/components/product/photo";
 import { cn } from "@/lib/utils";
 import { resolveImageUrl, SHIMMER_BLUR } from "@/lib/images";
 
@@ -30,8 +30,10 @@ export function ProductImage({
   return (
     <div className={cn("relative aspect-square overflow-hidden bg-card", className)}>
       {src ? (
-        <Image
+        <Photo
+          key={src}
           src={src}
+          fallback={<PlaceholderTile brand={brand} label={label ?? alt} />}
           alt={alt}
           fill
           sizes={sizes}
