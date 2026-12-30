@@ -9,6 +9,7 @@ import { ProductImage } from "@/components/product/product-image";
 import { setProductStatus, setProductFeatured } from "@/lib/actions/admin-products";
 import type { AdminProductSummary } from "@/lib/queries/admin";
 import { PRODUCT_STATUSES } from "@/lib/constants";
+import { pairName } from "@/lib/product-name";
 
 export function AdminProductCard({ product }: { product: AdminProductSummary }) {
   const [isPending, startTransition] = useTransition();
@@ -38,7 +39,7 @@ export function AdminProductCard({ product }: { product: AdminProductSummary }) 
       <Link href={`/admin/products/${product.id}`} className="relative block">
         <ProductImage
           path={product.hero_images?.[0]}
-          alt={`${product.brand} ${product.model}`}
+          alt={pairName(product)}
           brand={product.brand}
           label={product.model}
           sizes="(max-width: 640px) 50vw, 240px"

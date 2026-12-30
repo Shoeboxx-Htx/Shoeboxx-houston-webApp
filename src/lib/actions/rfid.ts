@@ -7,6 +7,7 @@ import { classifyCode, cleanEpc, decodeEpc, encodeOurEpc, toGtin14, DEFAULT_GID_
 import { gtinProductMap } from "@/lib/rfid/queries";
 import { buildCountReport } from "@/lib/rfid/count-report";
 import type { UnitStatus } from "@/lib/types/database";
+import { pairTitle } from "@/lib/product-name";
 
 export interface UnitHit {
   unitId: string;
@@ -68,7 +69,7 @@ async function hits(supabase: Client, unitIds: string[]): Promise<UnitHit[]> {
     return {
       unitId: u.id,
       productId: u.product_id,
-      title: p ? `${p.brand} ${p.model}${p.colorway ? ` "${p.colorway}"` : ""}` : "Item",
+      title: p ? pairTitle(p) : "Item",
       size: u.size,
       grade: u.condition_grade,
       status: u.status,

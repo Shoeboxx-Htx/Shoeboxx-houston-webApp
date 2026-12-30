@@ -3,6 +3,7 @@ import { Anton, Hanken_Grotesk, Geist_Mono } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
 import { getSiteUrl } from "@/lib/env";
 import { getShopSettings } from "@/lib/shop-settings";
+import { getStoreFeatures } from "@/lib/store-features";
 import { ShopProvider } from "@/components/shop-provider";
 import { ViewportLock } from "@/components/viewport-lock";
 import "./globals.css";
@@ -64,14 +65,14 @@ export const viewport: Viewport = {
 export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
-  const shop = await getShopSettings();
+  const [shop, features] = await Promise.all([getShopSettings(), getStoreFeatures()]);
   return (
     <html
       lang="en"
       className={`${anton.variable} ${hanken.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full">
-        <ShopProvider value={shop}>
+        <ShopProvider value={shop} features={features}>
           <ViewportLock />
           {children}
           <Toaster />

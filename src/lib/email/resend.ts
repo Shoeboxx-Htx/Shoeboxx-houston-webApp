@@ -51,13 +51,14 @@ export async function sendOrderConfirmation(o: OrderConfirmation): Promise<boole
     return false;
   }
   try {
-    await cfg.resend.emails.send({
+    const { error } = await cfg.resend.emails.send({
       from: cfg.from,
       replyTo: shop.email,
       to: o.to,
       subject: `Order confirmed — ${o.productTitle}`,
       html: confirmationHtml(o),
     });
+    if (error) throw new Error(error.message);
     return true;
   } catch (err) {
     console.error(`[email] failed to send confirmation for order ${o.orderId}:`, err);
@@ -75,13 +76,14 @@ export async function sendBackInStock(params: {
   const cfg = await tryGetResend();
   if (!cfg) return false;
   try {
-    await cfg.resend.emails.send({
+    const { error } = await cfg.resend.emails.send({
       from: cfg.from,
       replyTo: shop.email,
       to: params.to,
       subject: `It's back — ${params.productTitle}`,
       html: backInStockHtml(params),
     });
+    if (error) throw new Error(error.message);
     return true;
   } catch (err) {
     console.error("[email] failed to send back-in-stock:", err);
@@ -177,8 +179,8 @@ function confirmationHtml(o: OrderConfirmation) {
     <h1 style="font-size:20px;margin:0 0 8px;">You copped it. 🔥</h1>
     <p style="color:#c9c9c9;line-height:1.6;">Your order is confirmed and we're getting it boxed up. Because our inventory is one-of-one, this pair is now yours.</p>
     <table style="width:100%;margin-top:16px;border-collapse:collapse;">
-      <tr><td style="padding:6px 0;color:#9a9a9a;">Item</td><td style="padding:6px 0;text-align:right;">${o.productTitle}</td></tr>
-      <tr><td style="padding:6px 0;color:#9a9a9a;">Size / Condition</td><td style="padding:6px 0;text-align:right;">${o.size} · ${o.conditionGrade}</td></tr>
+      <tr><td style="padding:6px 0;color:#9a9a9a;">Item</td><td style="padding:6px 0;text-align:right;">${escapeHtml(o.productTitle)}</td></tr>
+      <tr><td style="padding:6px 0;color:#9a9a9a;">Size / Condition</td><td style="padding:6px 0;text-align:right;">${escapeHtml(o.size)} · ${o.conditionGrade}</td></tr>
       <tr><td style="padding:6px 0;color:#9a9a9a;">Total</td><td style="padding:6px 0;text-align:right;color:#c9a24b;font-weight:700;">${usd(o.amount)}</td></tr>
       <tr><td style="padding:6px 0;color:#9a9a9a;">Order</td><td style="padding:6px 0;text-align:right;font-family:monospace;font-size:12px;">${o.orderId}</td></tr>
     </table>
@@ -268,7 +270,7 @@ export async function sendInquiryConfirmation(o: InquiryConfirmation): Promise<b
       ? "Thanks for reaching out — we've got your message and we'll get back to you shortly."
       : "Thanks for the offer. We'll review the details and reach out with a number.";
   try {
-    await cfg.resend.emails.send({
+    const { error } = await cfg.resend.emails.send({
       from: cfg.from,
       replyTo: shop.email,
       to: o.to,
@@ -279,6 +281,7 @@ export async function sendInquiryConfirmation(o: InquiryConfirmation): Promise<b
         <p style="color:#c9c9c9;line-height:1.6;margin-top:12px;">In the meantime, the fastest way to reach us is a DM on Instagram.</p>
       `),
     });
+    if (error) throw new Error(error.message);
     return true;
   } catch (err) {
     console.error("[email] failed to send inquiry confirmation:", err);
@@ -439,8 +442,8 @@ export async function sendInquiryAlert(a: InquiryAlert): Promise<boolean> {
 function backInStockHtml(p: { productTitle: string; size: string | null; url: string }) {
   return shell(`
     <h1 style="font-size:20px;margin:0 0 8px;">It's back. 👀</h1>
-    <p style="color:#c9c9c9;line-height:1.6;">A pair you were watching just landed${p.size ? ` in size <b>${p.size}</b>` : ""}:</p>
-    <p style="font-size:18px;font-weight:700;margin:12px 0;">${p.productTitle}</p>
+    <p style="color:#c9c9c9;line-height:1.6;">A pair you were watching just landed${p.size ? ` in size <b>${escapeHtml(p.size)}</b>` : ""}:</p>
+    <p style="font-size:18px;font-weight:700;margin:12px 0;">${escapeHtml(p.productTitle)}</p>
     <p style="color:#c9c9c9;line-height:1.6;">It's one pair, first come first served. Move fast.</p>
     <a href="${p.url}" style="display:inline-block;margin-top:12px;background:#c9a24b;color:#0a0a0a;text-decoration:none;font-weight:700;text-transform:uppercase;letter-spacing:1px;padding:12px 22px;border-radius:6px;">View it now</a>
   `);
@@ -533,7 +536,7 @@ export async function sendHuntMatch(m: HuntMatchEmail): Promise<boolean> {
     timeZone: "America/Chicago",
   });
   try {
-    await cfg.resend.emails.send({
+    const { error } = await cfg.resend.emails.send({
       from: cfg.from,
       replyTo: shop.email,
       to: m.to,
@@ -550,6 +553,7 @@ export async function sendHuntMatch(m: HuntMatchEmail): Promise<boolean> {
         `<p style="font-size:11px;color:#6a6a6a;">You asked us to hunt this pair for you. <a href="${m.stopUrl}" style="color:#8a8a8a;">Stop alerts for this pair</a>.</p>`,
       ),
     });
+    if (error) throw new Error(error.message);
     return true;
   } catch (err) {
     console.error("[email] failed to send hunt match:", err);

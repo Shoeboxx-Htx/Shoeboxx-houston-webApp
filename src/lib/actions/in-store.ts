@@ -14,16 +14,17 @@ import { logCustomerEvent } from "@/lib/customers/events";
 import { closeHuntsForPurchase } from "@/lib/hunt/matching";
 import { resolveScanCode, type ScanResolution } from "@/lib/scan/resolve";
 import { normalizeGtin } from "@/lib/scan/gtin";
-import { protectedCheckoutParams } from "@/lib/checkout-options";
+import { createCheckoutSession, protectedCheckoutParams } from "@/lib/checkout-options";
 import { resolveImageUrl } from "@/lib/images";
 import { qrDataUrl } from "@/lib/qr";
 import { sendInStoreReceipt } from "@/lib/email/resend";
 import { sendSms, smsConfigured } from "@/lib/sms";
+import { pairTitle } from "@/lib/product-name";
 
 type Result = { ok: boolean; message?: string };
 
 function productTitle(p: { brand: string; model: string; colorway: string | null }) {
-  return p.colorway ? `${p.brand} ${p.model} "${p.colorway}"` : `${p.brand} ${p.model}`;
+  return pairTitle(p);
 }
 
 function money(n: number) {
@@ -437,7 +438,7 @@ export async function startInStoreCheckout(input: { unitId: string; price?: numb
   const expiresAt = new Date(Date.now() + RESERVATION_MINUTES * 60 * 1000);
 
   try {
-    const session = await getStripe().checkout.sessions.create({
+    const session = await createCheckoutSession({
       mode: "payment",
       ...protection.params,
       expires_at: Math.floor(expiresAt.getTime() / 1000),

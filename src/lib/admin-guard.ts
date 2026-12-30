@@ -1,4 +1,4 @@
-import { revalidateTag, revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { CATALOG_TAG } from "@/lib/queries/products";
 import { can, getMyProfile } from "@/lib/auth/profile";
@@ -47,8 +47,8 @@ export async function canSeeFinancials(): Promise<boolean> {
   return can(await getMyProfile(), "view_financials");
 }
 
-/** Invalidate the public catalog + admin views after a mutation. */
+/** Refresh the public catalog + admin views after a mutation (server actions only: the next page view is already fresh). */
 export function refreshCaches() {
-  revalidateTag(CATALOG_TAG, "max");
+  updateTag(CATALOG_TAG);
   revalidatePath("/admin", "layout");
 }

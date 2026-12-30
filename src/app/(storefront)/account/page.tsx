@@ -13,15 +13,18 @@ import { carrierLabel, trackingUrl } from "@/lib/shipping";
 import type { MyOrder } from "@/lib/queries/account";
 import { StoreCreditCard } from "@/components/account/store-credit-card";
 import { getCreditHistory, safeCreditBalance } from "@/lib/credit/ledger";
+import { pairName } from "@/lib/product-name";
+import { getShopSettings } from "@/lib/shop-settings";
+import { shopTime } from "@/lib/shop-time";
 
 /** Customer-facing order status: refunds first, then shipping progress. */
-function orderStatusText(o: MyOrder): string {
+function orderStatusText(o: MyOrder, tz: string): string {
   if (o.paymentStatus?.includes("refunded")) return "Refunded";
   if (o.paymentStatus !== "paid") return "Processing";
   switch (o.fulfillmentStatus) {
     case "shipped":
       return o.shippedAt
-        ? `Shipped ${new Date(o.shippedAt).toLocaleDateString()}`
+        ? `Shipped ${shopTime(o.shippedAt, tz)}`
         : "Shipped";
     case "delivered":
       return "Delivered";
@@ -45,6 +48,7 @@ export default async function AccountPage({
   searchParams: Promise<{ password?: string }>;
 }) {
   const { password } = await searchParams;
+  const { timezone: tz } = await getShopSettings();
   const profile = await getMyProfile();
 
   if (!profile) {
@@ -125,7 +129,7 @@ export default async function AccountPage({
         </section>
       )}
 
-      {credit && <StoreCreditCard balance={credit} history={creditHistory} />}
+      {credit && <StoreCreditCard balance={credit} history={creditHistory} timeZone={tz} />}
 
       <section className="mt-10" id="hunt-list">
         <h2 className="mb-3 flex items-center gap-2 font-display text-lg uppercase text-foreground">
@@ -149,11 +153,11 @@ export default async function AccountPage({
               <li key={o.id} className="flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-card/40 px-4 py-3">
                 <div className="min-w-0">
                   <p className="truncate text-sm text-foreground">
-                    {o.item ? `${o.item.brand} ${o.item.model}` : "Item"}
+                    {o.item ? pairName(o.item) : "Item"}
                     {o.item && <span className="text-muted-foreground"> · {o.item.size}</span>}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {new Date(o.createdAt).toLocaleDateString()} · {orderStatusText(o)}
+                    {shopTime(o.createdAt, tz)} · {orderStatusText(o, tz)}
                   </p>
                   {o.pickupToken && o.paymentStatus === "paid" && o.fulfillmentStatus !== "picked_up" && (
                     <Link href={`/pickup/${o.pickupToken}`} className="mt-0.5 inline-block text-xs text-gold hover:underline">
@@ -200,7 +204,7 @@ export default async function AccountPage({
                     {s.item}
                     {s.size && <span className="text-muted-foreground"> · {s.size}</span>}
                   </p>
-                  <p className="text-xs text-muted-foreground">{new Date(s.createdAt).toLocaleDateString()} · in store</p>
+                  <p className="text-xs text-muted-foreground">{shopTime(s.createdAt, tz)} · in store</p>
                 </div>
                 <span className="price shrink-0 font-semibold tabular-nums text-foreground">{formatUsd(s.total)}</span>
               </li>
@@ -224,11 +228,11 @@ export default async function AccountPage({
               <li key={p.id} className="flex items-center justify-between gap-3 rounded-lg border border-border/60 bg-card/40 px-4 py-3">
                 <div className="min-w-0">
                   <p className="truncate text-sm text-foreground">
-                    {p.release ? `${p.release.brand} ${p.release.model}` : "Pre-order"}
+                    {p.release ? pairName(p.release) : "Pre-order"}
                     {p.size && <span className="text-muted-foreground"> · {p.size}</span>}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {new Date(p.createdAt).toLocaleDateString()} · {p.status} · pickup in store
+                    {shopTime(p.createdAt, tz)} · {p.status} · pickup in store
                   </p>
                 </div>
                 <span className="price shrink-0 font-semibold tabular-nums text-foreground">

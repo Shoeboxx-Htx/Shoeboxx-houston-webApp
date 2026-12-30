@@ -13,6 +13,7 @@ import { getShopSettings } from "@/lib/shop-settings";
 import { resolveImageUrl, SHIMMER_BLUR } from "@/lib/images";
 import { CATEGORY_LABELS, type Category } from "@/lib/constants";
 import type { ProductWithUnits } from "@/lib/domain/product";
+import { pairName } from "@/lib/product-name";
 
 const TILE_CATEGORIES: Category[] = ["sneakers", "apparel", "accessories"];
 
@@ -97,7 +98,7 @@ export default async function HomePage() {
           >
             <Image
               src={heroSrc}
-              alt={heroPair ? `${heroPair.brand} ${heroPair.model}` : shop.name}
+              alt={heroPair ? pairName(heroPair) : shop.name}
               fill
               priority
               placeholder="blur"

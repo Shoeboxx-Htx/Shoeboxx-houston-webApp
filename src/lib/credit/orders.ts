@@ -5,6 +5,7 @@ import { CATALOG_TAG } from "@/lib/queries/products";
 import { sendOrderConfirmation } from "@/lib/email/resend";
 import { closeHuntsForPurchase } from "@/lib/hunt/matching";
 import { logCustomerEvent } from "@/lib/customers/events";
+import { pairTitle } from "@/lib/product-name";
 
 /**
  * After an order paid entirely with store credit (complete_credit_order):
@@ -74,9 +75,7 @@ export async function finishCreditOrder(opts: {
       const { data: order } = await admin.from("orders").select("amount").eq("id", opts.orderId).maybeSingle();
       await sendOrderConfirmation({
         to: opts.email,
-        productTitle: product.colorway
-          ? `${product.brand} ${product.model} "${product.colorway}"`
-          : `${product.brand} ${product.model}`,
+        productTitle: pairTitle(product),
         size: unit.size,
         conditionGrade: unit.condition_grade,
         amount: Number(order?.amount ?? 0),

@@ -1,14 +1,15 @@
 "use server";
 
 import { z } from "zod";
-import { getStripe } from "@/lib/stripe";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSiteUrl } from "@/lib/env";
 import { getShopSettings } from "@/lib/shop-settings";
 import { RESERVATION_MINUTES } from "@/lib/constants";
 import { loadSellableUnit } from "@/lib/shipping-rates";
-import { protectedCheckoutParams } from "@/lib/checkout-options";
+import { createCheckoutSession, protectedCheckoutParams } from "@/lib/checkout-options";
+import { closeOpenCheckout, rememberCheckout } from "@/lib/open-checkout";
+import { pairTitle } from "@/lib/product-name";
 
 export type HoldCheckoutResult = { ok: true; url: string } | { ok: false; error: string; soldOut?: boolean };
 
@@ -37,6 +38,8 @@ export async function createHoldCheckoutAction(input: z.input<typeof schema>): P
     return { ok: false, error: `Pick a time within the next ${shop.holdHours} hours.` };
   }
 
+  // Their own abandoned checkout for this pair must not block them.
+  await closeOpenCheckout(unitId);
   const sellable = await loadSellableUnit(unitId);
   if (!sellable) return { ok: false, soldOut: true, error: "Just sold — this pair was claimed moments ago." };
   const deposit = Math.min(shop.holdDepositUsd, sellable.priceUsd);
@@ -71,7 +74,7 @@ export async function createHoldCheckoutAction(input: z.input<typeof schema>): P
     data: { user },
   } = await server.auth.getUser();
   const site = getSiteUrl();
-  const title = product.colorway ? `${product.brand} ${product.model} "${product.colorway}"` : `${product.brand} ${product.model}`;
+  const title = pairTitle(product);
   const protection = await protectedCheckoutParams({
     amountUsd: deposit,
     submitMessage: `Deposit to hold this pair for ${shop.holdHours} hours. It counts toward the price at pickup. No-show: the pair goes back on sale and the deposit isn't refunded.`,
@@ -82,7 +85,7 @@ export async function createHoldCheckoutAction(input: z.input<typeof schema>): P
   void _tax;
 
   try {
-    const session = await getStripe().checkout.sessions.create({
+    const session = await createCheckoutSession({
       mode: "payment",
       ...params,
       expires_at: Math.floor(Date.now() / 1000) + RESERVATION_MINUTES * 60,
@@ -115,12 +118,13 @@ export async function createHoldCheckoutAction(input: z.input<typeof schema>): P
       },
       payment_intent_data: { metadata: { unit_id: unitId, hold_id: holdId, type: "hold" } },
       success_url: `${site}/checkout/success?session_id={CHECKOUT_SESSION_ID}&hold=1`,
-      cancel_url: `${site}/product/${product.slug}?canceled=1`,
+      cancel_url: `${site}/checkout/cancel?to=${encodeURIComponent(`/product/${product.slug}`)}`,
     });
     if (!session.url) {
       await release();
       return { ok: false, error: "Couldn't start the hold. Try again." };
     }
+    await rememberCheckout(session.id);
     return { ok: true, url: session.url };
   } catch (err) {
     console.error("[hold] session create failed:", err);

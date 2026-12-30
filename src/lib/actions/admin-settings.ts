@@ -1,10 +1,11 @@
 "use server";
 
 import { z } from "zod";
-import { revalidatePath, revalidateTag } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { requireAdmin } from "@/lib/admin-guard";
 import { getMyProfile, isOwner } from "@/lib/auth/profile";
-import { SHOP_SETTINGS_TAG } from "@/lib/shop-settings";
+import { SHOP_SETTINGS_TAG, getShopSettings } from "@/lib/shop-settings";
+import { escapeHtml, shell, tryGetResend } from "@/lib/email/resend";
 
 type Result = { ok: boolean; message?: string };
 
@@ -112,7 +113,32 @@ export async function saveShopSettings(input: ShopSettingsInput): Promise<Result
   if (error) return { ok: false, message: error.message };
   if (!data) return { ok: false, message: "Settings row is missing — run migration 0020 first." };
 
-  revalidateTag(SHOP_SETTINGS_TAG, "max");
+  updateTag(SHOP_SETTINGS_TAG);
   revalidatePath("/", "layout");
   return { ok: true, message: "Saved. The site uses the new settings now." };
+}
+
+/** Owner only: one test email to the owner's own login address. */
+export async function sendTestEmail(): Promise<Result> {
+  const profile = await getMyProfile();
+  if (!isOwner(profile) || !profile?.email) return { ok: false, message: "Only the owner can do this." };
+  const cfg = await tryGetResend();
+  if (!cfg) return { ok: false, message: "Email isn't set up yet: add RESEND_API_KEY and RESEND_FROM_EMAIL." };
+  const shop = await getShopSettings();
+  try {
+    const { error } = await cfg.resend.emails.send({
+      from: cfg.from,
+      replyTo: shop.email,
+      to: profile.email,
+      subject: `Test email from ${shop.name}`,
+      html: shell(
+        `<p style="color:#c9c9c9;line-height:1.6;">Email works. Customers will see messages from ${escapeHtml(cfg.from)}, and replies go to ${escapeHtml(shop.email)}.</p>`,
+      ),
+    });
+    if (error) return { ok: false, message: `Resend said: ${error.message}` };
+    return { ok: true, message: `Sent to ${profile.email}. Check spam too.` };
+  } catch (err) {
+    console.error("[email] test email failed:", err);
+    return { ok: false, message: "Couldn't reach Resend. Try again." };
+  }
 }

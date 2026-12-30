@@ -1,10 +1,36 @@
 import "server-only";
 import { headers } from "next/headers";
 import type Stripe from "stripe";
+import { getStripe } from "@/lib/stripe";
 import { getCheckoutFlags, getSiteUrl } from "@/lib/env";
 import { THREE_DS_THRESHOLD_USD } from "@/lib/constants";
 
 type SessionParams = Stripe.Checkout.SessionCreateParams;
+
+/** Stripe refuses the Terms checkbox until a Terms URL is saved in its Dashboard. */
+export function isTermsUrlError(err: unknown): boolean {
+  const e = err as { param?: unknown; message?: unknown } | null;
+  return /consent_collection|terms_of_service|terms of service/i.test(`${e?.param ?? ""} ${e?.message ?? ""}`);
+}
+
+/**
+ * Create a Checkout Session. If the Terms URL isn't set in Stripe yet, sell
+ * without Stripe's checkbox instead of failing every checkout: "all sales
+ * final" still shows above the Pay button, and Settings > Setup check tells
+ * the owner to add the URL.
+ */
+export async function createCheckoutSession(params: SessionParams): Promise<Stripe.Checkout.Session> {
+  const sessions = getStripe().checkout.sessions;
+  try {
+    return await sessions.create(params);
+  } catch (err) {
+    if (!params.consent_collection || !isTermsUrlError(err)) throw err;
+    console.error("[checkout] no Terms URL in Stripe (Settings > Public details); selling without the checkbox");
+    const { consent_collection: _consent, custom_text, ...rest } = params;
+    void _consent;
+    return sessions.create({ ...rest, ...(custom_text?.submit ? { custom_text: { submit: custom_text.submit } } : {}) });
+  }
+}
 
 /**
  * Fraud and dispute protection shared by every Checkout Session (Payments &

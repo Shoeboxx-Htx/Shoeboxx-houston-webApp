@@ -17,6 +17,9 @@ import { CustomerEditor } from "@/components/admin/customers/customer-editor";
 import { CustomerNotes } from "@/components/admin/customers/customer-notes";
 import { AdminAddHunt } from "@/components/admin/customers/admin-add-hunt";
 import { TasteProfileCard } from "@/components/admin/customers/taste-profile";
+import { pairTitle } from "@/lib/product-name";
+import { getShopSettings } from "@/lib/shop-settings";
+import { shopTime } from "@/lib/shop-time";
 
 export const dynamic = "force-dynamic";
 
@@ -53,6 +56,7 @@ function Bars({ items }: { items: { label: string; pct: number }[] }) {
 export default async function CustomerPage({ params }: { params: Promise<{ id: string }> }) {
   await requirePermission("manage_customers");
   const { id } = await params;
+  const { timezone: tz } = await getShopSettings();
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const profile = await getCustomerProfile(id);
   if (!profile) notFound();
@@ -97,7 +101,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           {s.email && <span className="break-all">{s.email}</span>}
           {s.phone && <span className="whitespace-nowrap">{formatPhone(s.phone)}</span>}
           <span>
-            Customer since {new Date(s.created_at).toLocaleDateString()} ({s.source.replace("_", " ")})
+            Customer since {shopTime(s.created_at, tz)} ({s.source.replace("_", " ")})
             {s.user_id ? " · has an account" : ""}
           </span>
         </p>
@@ -124,7 +128,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
           {
             label: "Buys every",
             value: rhythm ? `${rhythm} days` : "—",
-            sub: due ? `next due ${due.toLocaleDateString()}` : "needs 2+ purchases",
+            sub: due ? `next due ${shopTime(due, tz)}` : "needs 2+ purchases",
           },
           { label: "Views, 30 days", value: `${s.views_30d}`, sub: `last seen ${agoText(s.last_seen_at)}` },
         ].map((t) => (
@@ -195,7 +199,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                     {p.title} <span className="text-muted-foreground">· {p.size} · {p.grade}</span>
                   </span>
                   <span className="shrink-0 text-xs text-muted-foreground">
-                    {p.channel === "in_store" ? "store" : "online"} · {p.soldAt ? new Date(p.soldAt).toLocaleDateString() : ""}
+                    {p.channel === "in_store" ? "store" : "online"} · {p.soldAt ? shopTime(p.soldAt, tz) : ""}
                   </span>
                 </li>
               ))}
@@ -229,7 +233,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
             customerId={s.id}
             products={(products ?? []).map((p) => ({
               id: p.id,
-              label: `${p.brand} ${p.model}${p.colorway ? ` "${p.colorway}"` : ""}`,
+              label: pairTitle(p),
             }))}
             defaultSize={s.shoe_sizes[0]}
           />
@@ -249,7 +253,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
                     {e.label}
                     {e.size ? <span className="text-muted-foreground"> · {e.size}</span> : null}
                   </span>
-                  <span className="shrink-0 text-muted-foreground">{new Date(e.at).toLocaleString()}</span>
+                  <span className="shrink-0 text-muted-foreground">{shopTime(e.at, tz, "dateTime")}</span>
                 </li>
               ))}
             </ul>
@@ -291,7 +295,7 @@ export default async function CustomerPage({ params }: { params: Promise<{ id: s
               <ul className="space-y-0.5 text-xs text-muted-foreground">
                 {profile.consents.map((c, i) => (
                   <li key={i}>
-                    {new Date(c.at).toLocaleString()} · {c.channel} {c.granted ? "opted in" : "opted out"} (by {c.actor})
+                    {shopTime(c.at, tz, "dateTime")} · {c.channel} {c.granted ? "opted in" : "opted out"} (by {c.actor})
                   </li>
                 ))}
               </ul>

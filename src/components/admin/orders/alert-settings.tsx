@@ -93,7 +93,7 @@ export function AlertSettings({ vapidPublicKey }: { vapidPublicKey: string | nul
         New orders chime here live.
         {state === "needs_install" && " For alerts when the app is closed: tap Share → Add to Home Screen, open it from there, then turn on notifications."}
         {state === "denied" && " Notifications are blocked for this site in your browser settings."}
-        {state === "not_configured" && " Push notifications need VAPID keys (see .env.example)."}
+        {state === "not_configured" && ""}
         {state === "unsupported" && " This browser can't do push notifications."}
       </span>
       <button type="button" onClick={() => playChime()} className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 hover:bg-secondary">

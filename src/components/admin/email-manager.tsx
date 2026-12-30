@@ -9,6 +9,7 @@ import {
   createList, deleteList, addMembers, importMembers, removeMember, sendCampaign,
 } from "@/lib/actions/admin-email";
 import type { EmailAdminData } from "@/lib/queries/admin";
+import { useShopTime } from "@/components/shop-provider";
 
 const field =
   "w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:border-ring focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
@@ -29,10 +30,12 @@ export function EmailManager({
         <div role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-amber-900">
           <p className="font-medium">Add the shop&rsquo;s mailing address before sending</p>
           <p className="mt-1">
-            US law (CAN-SPAM) requires a physical postal address in every marketing email. Set{" "}
-            <code className="rounded bg-amber-500/15 px-1">SHOP_POSTAL_ADDRESS</code> in Vercel → Settings →
-            Environment Variables (e.g. &ldquo;123 Main St, Houston, TX 77002&rdquo; or a PO box), then redeploy.
-            Sending is blocked until then.
+            US law (CAN-SPAM) requires a physical postal address in every marketing email. Fill in the store&rsquo;s address
+            in{" "}
+            <a href="/admin/settings" className="underline underline-offset-2">
+              Settings
+            </a>
+            . Sending is blocked until then.
           </p>
         </div>
       )}
@@ -109,6 +112,7 @@ function Compose({ data, onDone }: { data: EmailAdminData; onDone: () => void })
 }
 
 function History({ data }: { data: EmailAdminData }) {
+  const at = useShopTime();
   if (data.campaigns.length === 0) return null;
   return (
     <section>
@@ -124,7 +128,7 @@ function History({ data }: { data: EmailAdminData }) {
                 <td className="px-4 py-2 text-foreground">{c.subject}</td>
                 <td className="px-4 py-2 tabular-nums text-muted-foreground">{c.sentCount}/{c.recipientCount}</td>
                 <td className="px-4 py-2 capitalize text-muted-foreground">{c.status}</td>
-                <td className="px-4 py-2 text-muted-foreground">{c.sentAt ? new Date(c.sentAt).toLocaleDateString() : "—"}</td>
+                <td className="px-4 py-2 text-muted-foreground">{c.sentAt ? at(c.sentAt) : "—"}</td>
               </tr>
             ))}
           </tbody>

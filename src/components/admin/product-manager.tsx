@@ -21,6 +21,7 @@ import {
   type Category,
   type ConditionGrade,
 } from "@/lib/constants";
+import { useShopTime } from "@/components/shop-provider";
 
 type Product = Database["public"]["Tables"]["products"]["Row"];
 
@@ -215,6 +216,7 @@ function UnitCard({
   perms: ProductPerms;
   onDone: () => void;
 }) {
+  const at = useShopTime();
   const [isPending, startTransition] = useTransition();
   const [editing, setEditing] = useState(false);
   const [askingPrice, setAskingPrice] = useState(String(unit.asking_price));
@@ -286,7 +288,7 @@ function UnitCard({
           Sold {unit.sale_channel === "in_store" ? "in store" : "online"}
           {perms.seeCost && unit.sold_price != null && ` · $${Number(unit.sold_price).toLocaleString()}`}
           {unit.sold_price_estimated && " (estimated)"}
-          {unit.sold_at && ` · ${new Date(unit.sold_at).toLocaleDateString()}`}
+          {unit.sold_at && ` · ${at(unit.sold_at)}`}
         </p>
       )}
 

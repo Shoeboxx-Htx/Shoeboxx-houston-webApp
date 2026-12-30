@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { staffCreditAction } from "@/lib/actions/admin-credit";
 import { CREDIT_REASON_LABELS, type CreditReason, type CreditStatus } from "@/lib/constants";
+import { useShopTime } from "@/components/shop-provider";
 
 export interface CreditEntryView {
   id: string;
@@ -43,6 +44,7 @@ export function CustomerCreditPanel({
   entries: CreditEntryView[];
   canEdit: boolean;
 }) {
+  const at = useShopTime();
   const [kind, setKind] = useState<(typeof KINDS)[number]["value"]>("spend_in_store");
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
@@ -118,7 +120,7 @@ export function CustomerCreditPanel({
           {entries.map((e) => (
             <li key={e.id} className={"flex justify-between gap-2 " + (e.status === "void" ? "opacity-40 line-through" : "")}>
               <span className="min-w-0 truncate text-muted-foreground">
-                {new Date(e.at).toLocaleDateString()} · {CREDIT_REASON_LABELS[e.reason]}
+                {at(e.at)} · {CREDIT_REASON_LABELS[e.reason]}
                 {e.status === "pending" && " · pending"}
                 {e.note ? ` · ${e.note}` : ""}
               </span>

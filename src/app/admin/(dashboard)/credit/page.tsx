@@ -4,6 +4,8 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { CREDIT_REASON_LABELS } from "@/lib/constants";
 import { formatPhone } from "@/lib/customers/phone";
+import { getShopSettings } from "@/lib/shop-settings";
+import { shopTime } from "@/lib/shop-time";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +20,7 @@ function usd(cents: number) {
  */
 export default async function CreditPage() {
   await requirePermission("manage_credit");
+  const { timezone: tz } = await getShopSettings();
   const supabase = await createSupabaseServerClient();
 
   const [{ data: balances }, { data: recent }] = await Promise.all([
@@ -87,7 +90,7 @@ export default async function CreditPage() {
             {(recent ?? []).map((e) => (
               <li key={e.id} className={"flex items-center justify-between gap-3 py-2 " + (e.status === "void" ? "opacity-40" : "")}>
                 <span className="min-w-0 truncate">
-                  <span className="text-muted-foreground">{new Date(e.created_at).toLocaleString()} · </span>
+                  <span className="text-muted-foreground">{shopTime(e.created_at, tz, "dateTime")} · </span>
                   <Link href={`/admin/customers/${e.customer_id}`} className="text-foreground hover:underline">
                     {name(e.customer_id)}
                   </Link>

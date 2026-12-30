@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { requireStaffPermission } from "@/lib/admin-guard";
+import { getShopSettings } from "@/lib/shop-settings";
 import { getPostalAddress } from "@/lib/email/unsubscribe";
 
 /** Every action here needs the manage_email permission (owner implied). */
@@ -117,12 +118,12 @@ export async function sendCampaign(input: unknown): Promise<Result> {
   const supabase = await requireAdmin();
 
   // CAN-SPAM: every marketing email must carry a physical postal address.
-  const postalAddress = getPostalAddress();
+  const postalAddress = getPostalAddress(await getShopSettings());
   if (!postalAddress) {
     return {
       ok: false,
       message:
-        "Add the shop's mailing address first (SHOP_POSTAL_ADDRESS in Vercel → Settings → Environment Variables). The law requires it in every marketing email.",
+        "Add the store's address in Settings first. The law requires it in every marketing email.",
     };
   }
 

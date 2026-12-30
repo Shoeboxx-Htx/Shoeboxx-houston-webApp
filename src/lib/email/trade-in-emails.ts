@@ -1,5 +1,6 @@
 import "server-only";
-import { BRAND, STORE, storeAddressLine } from "@/lib/constants";
+import { getShopSettings } from "@/lib/shop-settings";
+import { shopAddressLine } from "@/lib/shop";
 import { escapeHtml, shell, tryGetResend } from "@/lib/email/resend";
 
 function usd(n: number) {
@@ -25,6 +26,8 @@ export async function sendTradeOffer(p: {
     console.warn("[email] Resend not configured — skipping trade-in offer email");
     return false;
   }
+  const shop = await getShopSettings();
+  const address = shopAddressLine(shop);
   const lines = [
     p.credit != null
       ? `<p style="margin:6px 0;font-size:18px;"><strong style="color:#c9a24b;">${usd(p.credit)}</strong> in store credit</p>`
@@ -34,7 +37,7 @@ export async function sendTradeOffer(p: {
   try {
     const { error } = await cfg.resend.emails.send({
       from: cfg.from,
-      replyTo: BRAND.email,
+      replyTo: shop.email,
       to: p.to,
       subject: `Our offer for your ${p.item}`.slice(0, 120),
       html: shell(`
@@ -44,9 +47,9 @@ export async function sendTradeOffer(p: {
         ${p.note ? `<p style="color:#c9c9c9;line-height:1.6;margin-top:12px;">${escapeHtml(p.note)}</p>` : ""}
         ${button(p.url, "See the offer")}
         <p style="color:#8a8a8a;font-size:13px;line-height:1.6;margin-top:20px;">
-          Pick cash or credit on the page, then drop the pair off at the store${storeAddressLine() ? ` (${escapeHtml(storeAddressLine()!)})` : ""}.
+          Pick cash or credit on the page, then drop the pair off at the store${address ? ` (${escapeHtml(address)})` : ""}.
           The final number is confirmed when we see the pair in person.
-          ${p.expiresAt ? `This offer is good until ${new Date(p.expiresAt).toLocaleDateString("en-US", { month: "long", day: "numeric" })}.` : ""}
+          ${p.expiresAt ? `This offer is good until ${new Date(p.expiresAt).toLocaleDateString("en-US", { timeZone: shop.timezone, month: "long", day: "numeric" })}.` : ""}
         </p>
       `),
     });
@@ -68,21 +71,24 @@ export async function sendTradeAnswerAlert(p: {
 }): Promise<boolean> {
   const cfg = await tryGetResend();
   if (!cfg) return false;
+  const shop = await getShopSettings();
+  const to = (process.env.INQUIRY_NOTIFY_EMAIL || shop.email).split(",").map((e) => e.trim()).filter(Boolean);
   const what =
     p.answer === "declined"
       ? "declined your offer"
       : `accepted ${p.answer === "credit" ? "store credit" : "cash"}${p.amount != null ? ` (${usd(p.amount)})` : ""}`;
   try {
-    await cfg.resend.emails.send({
+    const { error } = await cfg.resend.emails.send({
       from: cfg.from,
-      to: BRAND.email,
+      to,
       subject: `Trade-in: ${p.name} ${what}`.slice(0, 120),
       html: shell(`
         <p style="color:#c9c9c9;line-height:1.6;">${escapeHtml(p.name)} ${escapeHtml(what)} for their ${escapeHtml(p.item)}.</p>
-        ${p.answer !== "declined" ? `<p style="color:#c9c9c9;line-height:1.6;">They'll drop it off at ${escapeHtml(STORE.name)}. Check the pair, then tap “Received” on the trade-in.</p>` : ""}
+        ${p.answer !== "declined" ? `<p style="color:#c9c9c9;line-height:1.6;">They'll drop it off at ${escapeHtml(shop.name)}. Check the pair, then tap “Received” on the trade-in.</p>` : ""}
         ${button(p.adminUrl, "Open trade-ins")}
       `),
     });
+    if (error) throw new Error(error.message);
     return true;
   } catch (err) {
     console.error("[email] failed to send trade answer alert:", err);

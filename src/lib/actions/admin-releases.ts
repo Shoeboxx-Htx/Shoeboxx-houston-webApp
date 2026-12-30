@@ -1,7 +1,8 @@
 "use server";
 
 import { z } from "zod";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
+import { STORE_FEATURES_TAG } from "@/lib/store-features";
 import { requireStaffPermission, refreshCaches } from "@/lib/admin-guard";
 
 const requireAdmin = () => requireStaffPermission("manage_preorders");
@@ -54,6 +55,7 @@ export async function createRelease(input: unknown): Promise<Result> {
   if (error || !data) return { ok: false, message: error?.message ?? "Could not create drop." };
 
   revalidatePath("/drops");
+  updateTag(STORE_FEATURES_TAG);
   revalidatePath("/admin/drops");
   return { ok: true, releaseId: data.id };
 }
@@ -70,6 +72,7 @@ export async function setReleaseStatus(id: string, status: string): Promise<Resu
     .eq("id", parsed.data.id);
   if (error) return { ok: false, message: error.message };
   revalidatePath("/drops");
+  updateTag(STORE_FEATURES_TAG);
   revalidatePath("/admin/drops");
   return { ok: true };
 }

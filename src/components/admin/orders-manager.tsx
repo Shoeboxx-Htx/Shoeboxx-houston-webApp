@@ -29,6 +29,8 @@ import { releaseHoldAction } from "@/lib/actions/in-store";
 import type { AdminHold, AdminOrder } from "@/lib/queries/admin";
 import { resolveImageUrl } from "@/lib/images";
 import { THREE_DS_THRESHOLD_USD } from "@/lib/constants";
+import { pairName } from "@/lib/product-name";
+import { useShopTime } from "@/components/shop-provider";
 
 export type QueueView = "new" | "packed" | "ready" | "holds" | "done" | "all";
 type View = QueueView;
@@ -38,10 +40,6 @@ const field =
 
 function usd(n: number) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n);
-}
-
-function day(iso: string) {
-  return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 }
 
 const isPaid = (o: AdminOrder) => o.payment_status === "paid";
@@ -150,6 +148,7 @@ export function OrdersManager({
 }
 
 function OrderCard({ order: o }: { order: AdminOrder }) {
+  const at = useShopTime();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [carrier, setCarrier] = useState<Carrier>((o.carrier as Carrier) ?? "usps");
@@ -206,7 +205,7 @@ function OrderCard({ order: o }: { order: AdminOrder }) {
         <div className="min-w-0">
           {o.item ? (
             <Link href={`/product/${o.item.slug}`} target="_blank" className="font-medium text-foreground hover:underline">
-              {o.item.brand} {o.item.model}
+              {pairName(o.item)}
               {o.item.colorway && <span className="text-muted-foreground"> &ldquo;{o.item.colorway}&rdquo;</span>}
             </Link>
           ) : (
@@ -214,7 +213,7 @@ function OrderCard({ order: o }: { order: AdminOrder }) {
           )}
           <p className="text-sm text-muted-foreground">
             {o.item && <>Size {o.item.size} · </>}
-            {day(o.created_at)} · #{o.id.slice(0, 8).toUpperCase()}
+            {at(o.created_at)} · #{o.id.slice(0, 8).toUpperCase()}
           </p>
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
@@ -355,8 +354,8 @@ function OrderCard({ order: o }: { order: AdminOrder }) {
                 )}
               </>
             )}
-            {o.shipped_at && <span className="text-muted-foreground"> · shipped {day(o.shipped_at)}</span>}
-            {o.delivered_at && <span className="text-muted-foreground"> · delivered {day(o.delivered_at)}</span>}
+            {o.shipped_at && <span className="text-muted-foreground"> · shipped {at(o.shipped_at)}</span>}
+            {o.delivered_at && <span className="text-muted-foreground"> · delivered {at(o.delivered_at)}</span>}
           </p>
           <div className="flex flex-wrap gap-2">
             {o.fulfillment_status === "shipped" && (
@@ -446,6 +445,7 @@ function OrderCard({ order: o }: { order: AdminOrder }) {
 const OPEN_DISPUTE = new Set(["warning_needs_response", "needs_response", "warning_under_review", "under_review"]);
 
 function DisputeBanner({ order: o }: { order: AdminOrder }) {
+  const at = useShopTime();
   const d = o.evidence.dispute!;
   const open = OPEN_DISPUTE.has(d.status);
   return (
@@ -458,13 +458,14 @@ function DisputeBanner({ order: o }: { order: AdminOrder }) {
       <span className="font-semibold">Dispute: {d.status.replace(/_/g, " ")}</span>
       {d.reason && <> · {d.reason.replace(/_/g, " ")}</>}
       {d.amount != null && <> · {usd(Number(d.amount))}</>}
-      {open && d.dueBy && <> · respond by <b>{day(d.dueBy)}</b> in Stripe</>}
+      {open && d.dueBy && <> · respond by <b>{at(d.dueBy)}</b> in Stripe</>}
     </div>
   );
 }
 
 /** Everything Stripe asks for when fighting a dispute, in one place. */
 function EvidencePanel({ order: o }: { order: AdminOrder }) {
+  const at = useShopTime();
   const e = o.evidence;
   const billing = parseShipping(e.billingAddress);
   const ship = parseShipping(o.shipping);
@@ -491,7 +492,7 @@ function EvidencePanel({ order: o }: { order: AdminOrder }) {
         ? `${e.card.brand ?? "card"} ••${e.card.last4}${e.card.wallet ? ` · ${e.card.wallet.replace(/_/g, " ")}` : ""}`
         : "—",
     ],
-    ["Terms accepted", e.termsAcceptedAt ? new Date(e.termsAcceptedAt).toLocaleString() : "—"],
+    ["Terms accepted", e.termsAcceptedAt ? at(e.termsAcceptedAt, "dateTime") : "—"],
     [
       "Billing address",
       billing ? (
@@ -513,7 +514,7 @@ function EvidencePanel({ order: o }: { order: AdminOrder }) {
       e.pickupCheck ? (
         <span>
           ID name &ldquo;{e.pickupCheck.idName}&rdquo; matched the cardholder
-          {e.pickupCheck.at ? ` · ${new Date(e.pickupCheck.at).toLocaleString()}` : ""}
+          {e.pickupCheck.at ? ` · ${at(e.pickupCheck.at, "dateTime")}` : ""}
           {e.pickupCheck.note ? ` · ${e.pickupCheck.note}` : ""}
         </span>
       ) : (
@@ -589,6 +590,7 @@ function StatusChip({ order: o }: { order: AdminOrder }) {
 }
 
 function PickupBox({ order: o }: { order: AdminOrder }) {
+  const at = useShopTime();
   const billing = parseShipping(o.evidence.billingAddress);
   return (
     <div className="rounded-lg bg-secondary/50 px-3 py-2 text-sm">
@@ -600,11 +602,11 @@ function PickupBox({ order: o }: { order: AdminOrder }) {
       </p>
       <p className="text-xs text-muted-foreground">Their photo ID must match this name.</p>
       {o.ready_at && o.fulfillment_status === "ready_for_pickup" && (
-        <p className="mt-1 text-xs text-muted-foreground">Ready since {day(o.ready_at)}</p>
+        <p className="mt-1 text-xs text-muted-foreground">Ready since {at(o.ready_at)}</p>
       )}
       {o.picked_up_at && (
         <p className="mt-1 flex items-center gap-1 text-xs text-green-700">
-          <BadgeCheck className="size-3.5" /> Picked up {day(o.picked_up_at)} · ID checked
+          <BadgeCheck className="size-3.5" /> Picked up {at(o.picked_up_at)} · ID checked
         </p>
       )}
     </div>
@@ -752,6 +754,7 @@ function BuyLabel({ order: o }: { order: AdminOrder }) {
 
 /** Pairs on hold: paid deposits (from the site) and holds staff placed. */
 function HoldsList({ holds }: { holds: AdminHold[] }) {
+  const at = useShopTime();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   if (holds.length === 0) {
@@ -761,8 +764,6 @@ function HoldsList({ holds }: { holds: AdminHold[] }) {
       </div>
     );
   }
-  const when = (iso: string) =>
-    new Date(iso).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit", month: "short", day: "numeric" });
   return (
     <ul className="space-y-3">
       {holds.map((h) => (
@@ -788,8 +789,8 @@ function HoldsList({ holds }: { holds: AdminHold[] }) {
             </span>
           </div>
           <p className="mt-2 flex items-center gap-1.5 text-sm text-foreground">
-            <Clock className="size-4 text-muted-foreground" /> Held until {when(h.expires_at)}
-            {h.pickup_at ? ` · coming ${when(h.pickup_at)}` : ""}
+            <Clock className="size-4 text-muted-foreground" /> Held until {at(h.expires_at, "dayTime")}
+            {h.pickup_at ? ` · coming ${at(h.pickup_at, "dayTime")}` : ""}
           </p>
           {h.staff_note && <p className="mt-1 text-sm text-muted-foreground">{h.staff_note}</p>}
           <div className="mt-3 flex flex-wrap gap-2">

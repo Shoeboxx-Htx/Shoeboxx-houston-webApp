@@ -6,6 +6,7 @@ import { BellRing, Heart, Share2, Sparkles, Store } from "lucide-react";
 import { getResultsAction, type ResultItem, type SwipeResults as Results, type TastePick } from "@/lib/actions/swipe";
 import type { SwipeKind } from "@/lib/swipe/deck-rules";
 import { ProductImage } from "@/components/product/product-image";
+import { pairName } from "@/lib/product-name";
 
 const usd = (n: number) => `$${n.toLocaleString()}`;
 
@@ -95,7 +96,7 @@ export function SwipeResults({
               {inStock.map((u) => (
                 <li key={u.unitId}>
                   <Link href={`/product/${u.slug}`} className="block overflow-hidden rounded-xl border border-border/60 bg-card hover:border-gold/40">
-                    <ProductImage path={u.image} alt={`${u.brand} ${u.model}`} brand={u.brand} label={u.model} sizes="200px" />
+                    <ProductImage path={u.image} alt={pairName(u)} brand={u.brand} label={u.model} sizes="200px" />
                     <div className="space-y-0.5 p-3">
                       <p className="text-[11px] uppercase tracking-wide text-muted-foreground">{u.brand}</p>
                       <p className="line-clamp-1 text-sm font-medium text-foreground">{u.model}</p>
@@ -166,7 +167,7 @@ function ItemList({ items }: { items: ResultItem[] }) {
         <li key={p.productId}>
           <Link href={`/product/${p.slug}`} className="flex items-center gap-3 p-3 hover:bg-card/60">
             <div className="w-14 shrink-0 overflow-hidden rounded-md">
-              <ProductImage path={p.image} alt={`${p.brand} ${p.model}`} brand={p.brand} label={p.model} sizes="56px" />
+              <ProductImage path={p.image} alt={pairName(p)} brand={p.brand} label={p.model} sizes="56px" />
             </div>
             <div className="min-w-0">
               <p className="text-[11px] uppercase tracking-wide text-muted-foreground">{p.brand}</p>
@@ -241,7 +242,7 @@ function PicksSection({ picks }: { picks: TastePick[] }) {
         {picks.map((u) => (
           <li key={u.unitId}>
             <Link href={`/product/${u.slug}`} className="block overflow-hidden rounded-xl border border-border/60 bg-card hover:border-gold/40">
-              <ProductImage path={u.image} alt={`${u.brand} ${u.model}`} brand={u.brand} label={u.model} sizes="240px" />
+              <ProductImage path={u.image} alt={pairName(u)} brand={u.brand} label={u.model} sizes="240px" />
               <div className="space-y-1 p-3">
                 <p className="text-[11px] uppercase tracking-wide text-muted-foreground">{u.brand}</p>
                 <p className="line-clamp-1 text-sm font-medium text-foreground">{u.model}</p>

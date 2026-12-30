@@ -169,7 +169,7 @@ Use test card `4242 4242 4242 4242`, any future expiry / CVC.
 ### Vercel
 1. Import the repo. Framework preset: Next.js. Set the function region to
    match Supabase.
-2. Add all env vars from the table above plus `SHOP_POSTAL_ADDRESS`,
+2. Add all env vars from the table above,
    `INQUIRY_NOTIFY_EMAIL`, and `CRON_SECRET` (see `.env.example`). Use Stripe
    **test** keys first, **live** keys at launch. `NEXT_PUBLIC_SITE_URL` must be
    your exact domain (`https://…`, no trailing slash) — it's used in emails.

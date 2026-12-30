@@ -18,6 +18,7 @@ import { notifyStaff } from "@/lib/push";
 import { getShopSettings } from "@/lib/shop-settings";
 import { CATALOG_TAG } from "@/lib/queries/products";
 import { storyPostIdForCode } from "@/lib/stories/attribution";
+import { pairName, pairTitle } from "@/lib/product-name";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -155,6 +156,7 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
   // Idempotency: stripe_session_id is unique. If the order already exists this
   // is a Stripe retry — but a previous attempt may have crashed between the
   // insert and confirming the sale, so resume instead of assuming it finished.
+  const storyPostId = await storyPostIdForCode(session.metadata?.story_code);
   const { data: order, error: insertErr } = await admin
     .from("orders")
     .insert({
@@ -190,11 +192,13 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
       shipping_service: shippingService,
       address_changed: addressChanged,
       tax_amount: cents(session.total_details?.amount_tax),
+      // The columns below are only named when used (their defaults say "card,
+      // no credit"): a paid order must be recorded even if the database is
+      // behind on updates 0030-0033.
       // Store credit spent through a one-time coupon (0030).
-      credit_applied: creditCents / 100,
-      payment_method: creditCents > 0 ? "card_and_credit" : "card",
+      ...(creditCents > 0 ? { credit_applied: creditCents / 100, payment_method: "card_and_credit" as const } : {}),
       // The story post whose short link brought the buyer (0033).
-      story_post_id: await storyPostIdForCode(session.metadata?.story_code),
+      ...(storyPostId ? { story_post_id: storyPostId } : {}),
       shipping_amount: cents(session.total_details?.amount_shipping),
     })
     .select("id")
@@ -347,9 +351,7 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
   }
 
   if (session.customer_details?.email && unit && product) {
-    const title = product.colorway
-      ? `${product.brand} ${product.model} "${product.colorway}"`
-      : `${product.brand} ${product.model}`;
+    const title = pairTitle(product);
     await sendOrderConfirmation({
       to: session.customer_details.email,
       productTitle: title,
@@ -366,7 +368,7 @@ async function handleCompleted(session: Stripe.Checkout.Session) {
   if (unit && product) {
     await notifyStaff({
       title: isPickup ? "New pickup order" : "New order to ship",
-      body: `${product.brand} ${product.model} · size ${unit.size} · ${new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(amount)}`,
+      body: `${pairName(product)} · size ${unit.size} · ${new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(amount)}`,
       url: "/admin/orders",
       tag: `order-${orderId}`,
     });
@@ -445,9 +447,7 @@ async function recordQrSale(
     if (sale && session.customer_details?.email && o.unit && o.product) {
       const sent = await sendInStoreReceipt({
         to: session.customer_details.email,
-        productTitle: o.product.colorway
-          ? `${o.product.brand} ${o.product.model} "${o.product.colorway}"`
-          : `${o.product.brand} ${o.product.model}`,
+        productTitle: pairTitle(o.product),
         size: o.unit.size,
         conditionGrade: o.unit.condition_grade,
         price,
@@ -557,9 +557,7 @@ async function handlePaidHold(session: Stripe.Checkout.Session) {
     ? await admin.from("products").select("brand, model, colorway").eq("id", unit.product_id).maybeSingle()
     : { data: null };
   const title = product
-    ? product.colorway
-      ? `${product.brand} ${product.model} "${product.colorway}"`
-      : `${product.brand} ${product.model}`
+    ? pairTitle(product)
     : "Your pair";
   if (session.customer_details?.email) {
     await sendHoldConfirmation({

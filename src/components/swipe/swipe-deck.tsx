@@ -20,6 +20,7 @@ import { ProductImage } from "@/components/product/product-image";
 import { SizeChips } from "@/components/account/profile-form";
 import { APPAREL_SIZE_RUN, MAX_SAVED_SIZES, SNEAKER_SIZE_RUN } from "@/lib/sizes";
 import { cn } from "@/lib/utils";
+import { pairName } from "@/lib/product-name";
 
 type Action = "pass" | "like" | "hunt";
 
@@ -122,7 +123,7 @@ export function SwipeDeck({ initialPrefs, identified: initiallyIdentified }: { i
       });
       if (!res.ok) return;
       if (card.kind === "in_stock" && action !== "pass") {
-        toast(`In the store now: ${card.brand} ${card.model}, size ${card.size}${card.price != null ? `, ${usd(card.price)}` : ""}.`, {
+        toast(`In the store now: ${pairName(card)}, size ${card.size}${card.price != null ? `, ${usd(card.price)}` : ""}.`, {
           duration: 3500,
         });
       }
@@ -348,7 +349,7 @@ function DeckCard({ card, isTop, onSwipe }: { card: SwipeCard; isTop: boolean; o
     >
       <ProductImage
         path={card.image}
-        alt={`${card.brand} ${card.model}`}
+        alt={pairName(card)}
         brand={card.brand}
         label={card.model}
         sizes="384px"

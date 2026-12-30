@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { hashOfferToken, isOfferToken } from "@/lib/trade-ins/tokens";
-import { STORE, TRADE_IN_CREDIT_BONUS, storeAddressLine } from "@/lib/constants";
+import { TRADE_IN_CREDIT_BONUS } from "@/lib/constants";
+import { shopAddressLine } from "@/lib/shop";
+import { getShopSettings } from "@/lib/shop-settings";
 import { TradeOfferAnswer } from "@/components/trade-in/trade-offer-answer";
 
 export const metadata: Metadata = { title: "Your trade-in offer", robots: { index: false, follow: false } };
@@ -40,7 +42,8 @@ export default async function TradeOfferPage({ params }: { params: Promise<{ tok
   if (expired) return <Message title="Offer expired" body="This offer has expired — reply to our email or DM us for a fresh number." />;
 
   const item = [t.brand, t.model].filter(Boolean).join(" ") || t.item_text || "Your pair";
-  const address = storeAddressLine();
+  const shop = await getShopSettings();
+  const address = shopAddressLine(shop);
 
   return (
     <div className="mx-auto max-w-lg px-4 py-16">
@@ -67,9 +70,9 @@ export default async function TradeOfferPage({ params }: { params: Promise<{ tok
         <ol className="mt-2 list-decimal space-y-1 pl-5">
           <li>Pick cash or store credit here.</li>
           <li>
-            Drop the pair off at {STORE.name}
-            {address ? ` (${address})` : ` in ${STORE.city}`}
-            {STORE.hours ? `, ${STORE.hours}` : ""}. Bring a photo ID.
+            Drop the pair off at {shop.name}
+            {address ? ` (${address})` : ` in ${shop.city}`}
+            {shop.hours ? `, ${shop.hours}` : ""}. Bring a photo ID.
           </li>
           <li>
             We check it in person and pay you on the spot. Store credit lands in your account right away — sign in with
@@ -78,7 +81,7 @@ export default async function TradeOfferPage({ params }: { params: Promise<{ tok
         </ol>
         {t.expires_at && t.status === "offered" && (
           <p className="mt-3 text-xs">
-            Offer good until {new Date(t.expires_at).toLocaleDateString("en-US", { month: "long", day: "numeric" })}.
+            Offer good until {new Date(t.expires_at).toLocaleDateString("en-US", { timeZone: shop.timezone, month: "long", day: "numeric" })}.
             The final number depends on the pair matching the photos.
           </p>
         )}

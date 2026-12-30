@@ -73,6 +73,13 @@ schedules sends via Resend `scheduledAt`). RFID: `docs/rfid.md`; tags live in
 `rfid_tags` (many per unit, EPC hex upper-case), decoded with `epc-tds` in
 `src/lib/rfid/epc.ts`; counts ingest through `record_rfid_reads()`.
 
+## Admin menu and dates (0063)
+`src/lib/admin-nav.ts` is the whole menu. Pages marked `extra` (RFID, Drops...)
+are off until the owner switches them on in Settings; `admin_hidden_pages` NULL
+means "use the default". `/admin/setup` checks the live wiring. Show dates with
+`shopTime()` / `useShopTime()` (`src/lib/shop-time.ts`), never a bare
+`toLocaleString()` (server is UTC: wrong hour + hydration errors).
+
 ## Fulfillment (0015)
 Every order is `fulfillment_method` ship or pickup. Pickup is always offered.
 Shipping quotes come from `src/lib/shipping-rates.ts` and are re-quoted

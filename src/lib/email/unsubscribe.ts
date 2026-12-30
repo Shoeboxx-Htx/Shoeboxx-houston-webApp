@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { shopAddressLine, type ShopSettings } from "@/lib/shop";
 import { getServiceRoleKey, getSiteUrl } from "@/lib/env";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { encodeEmail, signEmail, verifyUnsubscribeToken } from "@/lib/email/unsubscribe-token";
@@ -50,10 +51,12 @@ export async function suppressEmail(
 
 /**
  * Physical postal address for the campaign footer — required by CAN-SPAM in
- * every marketing email. Set SHOP_POSTAL_ADDRESS (street, city, state, ZIP or
- * a registered PO box). Null when not configured; campaigns refuse to send.
+ * every marketing email. The store address from Settings, unless
+ * SHOP_POSTAL_ADDRESS names another one (a PO box, say). Null when neither is
+ * complete; campaigns refuse to send.
  */
-export function getPostalAddress(): string | null {
-  const a = process.env.SHOP_POSTAL_ADDRESS?.trim();
-  return a ? a : null;
+export function getPostalAddress(shop: ShopSettings): string | null {
+  const explicit = process.env.SHOP_POSTAL_ADDRESS?.trim();
+  if (explicit) return explicit;
+  return shop.street1 && shop.city && shop.state && shop.zip ? shopAddressLine(shop) : null;
 }

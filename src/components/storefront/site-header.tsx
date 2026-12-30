@@ -12,12 +12,14 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { useShop } from "@/components/shop-provider";
+import { useShop, useStoreFeatures } from "@/components/shop-provider";
 import { DISCOVER } from "@/lib/discover";
 
 interface NavItem {
   label: string;
   href: string;
+  /** Only linked while there is something on the page. */
+  feature?: "drops" | "deals";
   match: (path: string, category: string | null, params: URLSearchParams) => boolean;
 }
 
@@ -39,8 +41,8 @@ const NAV: NavItem[] = [
     href: "/shop?category=apparel",
     match: (p, c) => p === "/shop" && (c === "apparel" || c === "accessories"),
   },
-  { label: "Drops", href: "/drops", match: (p) => p.startsWith("/drops") },
-  { label: "Deals", href: "/deals", match: (p) => p.startsWith("/deals") },
+  { label: "Drops", href: "/drops", feature: "drops", match: (p) => p.startsWith("/drops") },
+  { label: "Deals", href: "/deals", feature: "deals", match: (p) => p.startsWith("/deals") },
   { label: DISCOVER.name, href: DISCOVER.href, match: (p) => p.startsWith(DISCOVER.href) },
   { label: "Sell to us", href: "/sell", match: (p) => p.startsWith("/sell") },
 ];
@@ -53,6 +55,8 @@ const MORE: { label: string; href: string }[] = [
 
 export function SiteHeader() {
   const shop = useShop();
+  const features = useStoreFeatures();
+  const nav = NAV.filter((i) => !i.feature || features[i.feature]);
   const pathname = usePathname();
   const router = useRouter();
   const params = useSearchParams();
@@ -82,7 +86,7 @@ export function SiteHeader() {
         </Link>
 
         <nav className="hidden items-center justify-center gap-1 lg:flex" aria-label="Primary">
-          {NAV.map((item) => {
+          {nav.map((item) => {
             const active = item.match(pathname, category, params);
             return (
               <Link
@@ -167,7 +171,7 @@ export function SiteHeader() {
                     className="h-11 w-full rounded-full bg-secondary pl-10 pr-4 text-foreground placeholder:text-muted-foreground focus-visible:outline-none"
                   />
                 </form>
-                {NAV.map((item) => (
+                {nav.map((item) => (
                   <Link
                     key={item.label}
                     href={item.href}

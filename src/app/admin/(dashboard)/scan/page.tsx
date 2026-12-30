@@ -1,6 +1,7 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { can, requireInventoryView } from "@/lib/auth/profile";
 import { ScanWorkspace } from "@/components/admin/scan/scan-workspace";
+import { pairTitle } from "@/lib/product-name";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +26,7 @@ export default async function ScanPage() {
       <ScanWorkspace
         products={(products ?? []).map((p) => ({
           id: p.id,
-          title: p.colorway ? `${p.brand} ${p.model} "${p.colorway}"` : `${p.brand} ${p.model}`,
+          title: pairTitle(p),
         }))}
         canLink={canLink}
       />

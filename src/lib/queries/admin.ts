@@ -1,6 +1,8 @@
+import { DEFAULT_HIDDEN_PAGES } from "@/lib/admin-nav";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { INQUIRY_PHOTOS_BUCKET, type FulfillmentMethod, type FulfillmentStatus, type ProductStatus, type UnitStatus } from "@/lib/constants";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { pairName, pairTitle } from "@/lib/product-name";
 
 /** A unit row as the admin sees it (includes private fields). */
 export interface AdminUnit {
@@ -259,7 +261,7 @@ export async function getAnalytics(): Promise<Analytics> {
   }[]) {
     const key = `${w.product_id}|${w.size ?? "any"}`;
     const label = w.products
-      ? `${w.products.brand} ${w.products.model}`
+      ? pairName(w.products)
       : "Unknown";
     const cur = demandMap.get(key) ?? {
       productId: w.product_id,
@@ -704,8 +706,8 @@ export async function getOpenInquiryCount(): Promise<number> {
 }
 
 /**
- * Menu pages the owner switched off for the whole shop (0061). Empty if the
- * column isn't there yet, so the menu keeps working before the migration.
+ * Menu pages the owner switched off for the whole shop (0061). Until they choose
+ * (NULL since 0063, or no column yet) the extras are off: DEFAULT_HIDDEN_PAGES.
  */
 export async function getAdminHiddenPages(): Promise<string[]> {
   const supabase = await createSupabaseServerClient();
@@ -714,8 +716,8 @@ export async function getAdminHiddenPages(): Promise<string[]> {
     .select("admin_hidden_pages")
     .eq("id", 1)
     .maybeSingle();
-  if (error || !data) return [];
-  return (data.admin_hidden_pages ?? []).filter((x): x is string => typeof x === "string");
+  if (error || !data?.admin_hidden_pages) return DEFAULT_HIDDEN_PAGES;
+  return data.admin_hidden_pages.filter((x): x is string => typeof x === "string");
 }
 
 /** Paid online orders still waiting to ship, for the nav badge. 0 on error. */
@@ -763,7 +765,7 @@ export async function getActiveHolds(): Promise<AdminHold[]> {
       : Promise.resolve({ data: [] as { id: string; brand: string; model: string; colorway: string | null }[] }),
     unitIds.length ? supabase.from("units").select("id, size").in("id", unitIds) : Promise.resolve({ data: [] as { id: string; size: string }[] }),
   ]);
-  const p = new Map((products ?? []).map((x) => [x.id, `${x.brand} ${x.model}${x.colorway ? ` "${x.colorway}"` : ""}`]));
+  const p = new Map((products ?? []).map((x) => [x.id, pairTitle(x)]));
   const u = new Map((units ?? []).map((x) => [x.id, x.size]));
   return rows.map((r) => ({
     id: r.id,

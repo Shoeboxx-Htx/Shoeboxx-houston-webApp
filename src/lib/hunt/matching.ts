@@ -12,6 +12,7 @@ import {
   HUNT_EXPIRY_DAYS,
   type HuntConditionPref,
 } from "@/lib/constants";
+import { pairTitle } from "@/lib/product-name";
 
 export function hashHuntToken(token: string): string {
   return createHash("sha256").update(`hunt:${token}`).digest("hex");
@@ -29,7 +30,7 @@ export function verifyHuntEntryLink(action: string, entryId: string, sig: string
 }
 
 function titleOf(p: { brand: string; model: string; colorway: string | null }): string {
-  return p.colorway ? `${p.brand} ${p.model} "${p.colorway}"` : `${p.brand} ${p.model}`;
+  return pairTitle(p);
 }
 
 export interface MatchResult {

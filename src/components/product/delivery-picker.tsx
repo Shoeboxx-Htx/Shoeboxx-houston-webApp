@@ -5,7 +5,7 @@ import { Store, Truck, PenLine } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { THREE_DS_THRESHOLD_USD } from "@/lib/constants";
 import { shopAddressLine } from "@/lib/shop";
-import { useShop } from "@/components/shop-provider";
+import { useShop, useStoreFeatures } from "@/components/shop-provider";
 import { getShippingQuotesAction } from "@/lib/actions/shipping";
 import type { ShipTo, ShippingQuote } from "@/lib/shipping-rates";
 
@@ -54,6 +54,7 @@ export function DeliveryPicker({
   const [isPending, startTransition] = useTransition();
   const shop = useShop();
   const address = shopAddressLine(shop);
+  const { shipping: canShip } = useStoreFeatures();
 
   const set = (k: keyof ShipTo) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({ ...f, [k]: k === "state" ? e.target.value.toUpperCase().slice(0, 2) : e.target.value }));
@@ -80,7 +81,7 @@ export function DeliveryPicker({
 
   return (
     <div id="delivery" className="mt-7 scroll-mt-24">
-      <h2 className="mb-3 text-base font-medium text-foreground">Pickup or ship</h2>
+      <h2 className="mb-3 text-base font-medium text-foreground">{canShip ? "Pickup or ship" : "How you get it"}</h2>
       <div className="grid gap-2">
         <button
           type="button"
@@ -110,26 +111,28 @@ export function DeliveryPicker({
           </span>
         </button>
 
-        <button
-          type="button"
-          onClick={() =>
-            !shipping && onChange({ method: "ship", to: quotes ? form : null, quote: quotes?.[0] ?? null })
-          }
-          className={cn(
-            "flex items-start gap-3 rounded-md border px-4 py-3 text-left transition-colors",
-            shipping ? "border-gold bg-gold/10" : "border-border hover:border-foreground/40",
-          )}
-          aria-pressed={shipping}
-        >
-          <Truck className={cn("mt-0.5 size-5 shrink-0", shipping ? "text-gold" : "text-muted-foreground")} />
-          <span className="min-w-0 flex-1">
-            <span className="font-medium text-foreground">Ship to me</span>
-            <span className="mt-0.5 block text-sm text-muted-foreground">
-              Live carrier rates by distance and speed.
-              {price >= THREE_DS_THRESHOLD_USD && " Signature required on delivery."}
+        {canShip && (
+          <button
+            type="button"
+            onClick={() =>
+              !shipping && onChange({ method: "ship", to: quotes ? form : null, quote: quotes?.[0] ?? null })
+            }
+            className={cn(
+              "flex items-start gap-3 rounded-md border px-4 py-3 text-left transition-colors",
+              shipping ? "border-gold bg-gold/10" : "border-border hover:border-foreground/40",
+            )}
+            aria-pressed={shipping}
+          >
+            <Truck className={cn("mt-0.5 size-5 shrink-0", shipping ? "text-gold" : "text-muted-foreground")} />
+            <span className="min-w-0 flex-1">
+              <span className="font-medium text-foreground">Ship to me</span>
+              <span className="mt-0.5 block text-sm text-muted-foreground">
+                Live carrier rates by distance and speed.
+                {price >= THREE_DS_THRESHOLD_USD && " Signature required on delivery."}
+              </span>
             </span>
-          </span>
-        </button>
+          </button>
+        )}
       </div>
 
       {shipping && !quoted && (

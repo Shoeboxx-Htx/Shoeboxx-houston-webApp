@@ -2,6 +2,7 @@ import "server-only";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { resolveImageUrl } from "@/lib/images";
 import type { UnitHoldRow } from "@/lib/types/database";
+import { pairTitle } from "@/lib/product-name";
 
 export interface AdminUnitView {
   unit: {
@@ -75,7 +76,7 @@ export async function getAdminUnit(unitId: string): Promise<AdminUnitView | null
     },
     product: {
       id: p.id,
-      title: p.colorway ? `${p.brand} ${p.model} "${p.colorway}"` : `${p.brand} ${p.model}`,
+      title: pairTitle(p),
       slug: p.slug,
       status: p.status,
       style_code: p.style_code,

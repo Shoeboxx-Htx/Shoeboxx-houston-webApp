@@ -7,8 +7,10 @@ import { X } from "lucide-react";
 import { editMyHuntAction } from "@/lib/actions/hunt";
 import type { MyHunt } from "@/lib/queries/account";
 import { HUNT_CONDITION_LABELS } from "@/lib/constants";
+import { useShopTime } from "@/components/shop-provider";
 
 export function MyHuntList({ hunts }: { hunts: MyHunt[] }) {
+  const at = useShopTime();
   const [list, setList] = useState(hunts);
   const [pending, start] = useTransition();
 
@@ -51,7 +53,7 @@ export function MyHuntList({ hunts }: { hunts: MyHunt[] }) {
             </p>
             <p className="text-xs text-muted-foreground">
               {h.size ? `Size ${h.size}` : "Any size"} · {HUNT_CONDITION_LABELS[h.conditionPref]}
-              {h.expiresAt ? ` · until ${new Date(h.expiresAt).toLocaleDateString()}` : ""}
+              {h.expiresAt ? ` · until ${at(h.expiresAt)}` : ""}
             </p>
           </div>
           <div className="flex shrink-0 items-center justify-between gap-2 sm:justify-end">

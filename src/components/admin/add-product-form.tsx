@@ -21,6 +21,7 @@ import {
   type Category,
   type ConditionGrade,
 } from "@/lib/constants";
+import { pairName } from "@/lib/product-name";
 
 interface UnitDraft {
   key: string;
@@ -245,7 +246,7 @@ export function AddProductForm({
                 className="flex items-center justify-between gap-2 rounded-lg bg-background px-3 py-2 text-sm hover:bg-secondary"
               >
                 <span className="min-w-0 truncate">
-                  {s.brand} {s.model}
+                  {pairName(s)}
                   {s.colorway ? ` “${s.colorway}”` : ""}
                   {s.styleCode ? <span className="text-muted-foreground"> · {s.styleCode}</span> : null}
                 </span>

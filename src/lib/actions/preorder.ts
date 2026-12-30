@@ -1,12 +1,12 @@
 "use server";
 
 import { z } from "zod";
-import { getStripe } from "@/lib/stripe";
 import { createSupabasePublicClient } from "@/lib/supabase/public";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getSiteUrl } from "@/lib/env";
 import { RESERVATION_MINUTES } from "@/lib/constants";
-import { protectedCheckoutParams } from "@/lib/checkout-options";
+import { createCheckoutSession, protectedCheckoutParams } from "@/lib/checkout-options";
+import { pairTitle } from "@/lib/product-name";
 
 type Result = { ok: true; url: string } | { ok: false; error: string };
 
@@ -42,9 +42,7 @@ export async function createPreorderCheckoutAction(input: {
   } = await server.auth.getUser();
 
   const site = getSiteUrl();
-  const title = release.colorway
-    ? `${release.brand} ${release.model} "${release.colorway}"`
-    : `${release.brand} ${release.model}`;
+  const title = pairTitle(release);
 
   const protection = await protectedCheckoutParams({
     amountUsd: Number(release.price),
@@ -52,8 +50,7 @@ export async function createPreorderCheckoutAction(input: {
   });
 
   try {
-    const stripe = getStripe();
-    const session = await stripe.checkout.sessions.create({
+    const session = await createCheckoutSession({
       mode: "payment",
       ...protection.params,
       expires_at: Math.floor(Date.now() / 1000) + RESERVATION_MINUTES * 60,
@@ -79,11 +76,12 @@ export async function createPreorderCheckoutAction(input: {
       },
       payment_intent_data: { metadata: { type: "preorder", release_id: release.id } },
       success_url: `${site}/account?preorder=1`,
-      cancel_url: `${site}/drops/${release.slug}?canceled=1`,
+      cancel_url: `${site}/drops/${release.slug}`,
     });
     if (!session.url) return { ok: false, error: "Could not start checkout." };
     return { ok: true, url: session.url };
-  } catch {
+  } catch (err) {
+    console.error("[preorder] session create failed:", err);
     return { ok: false, error: "Payment could not be started. Try again." };
   }
 }

@@ -9,7 +9,6 @@ import { getPostalAddress, unsubscribeOneClickUrl, unsubscribePageUrl } from "@/
 import { getSiteUrl } from "@/lib/env";
 import { firstImage } from "@/lib/images";
 import { productTitle } from "@/lib/domain/product";
-import { BRAND } from "@/lib/constants";
 import { getShopSettings } from "@/lib/shop-settings";
 import { effectiveGapDays } from "@/lib/personalize/plan";
 
@@ -38,8 +37,8 @@ export async function runPersonalEmails(now: Date = new Date()): Promise<Persona
   const shop = await getShopSettings();
   if (!shop.autoEmailsEnabled) return { ...result, skipped: "Automatic emails are off in Settings" };
   const gapDays = effectiveGapDays(shop.emailGapDays);
-  const postal = getPostalAddress();
-  if (!postal) return { ...result, skipped: "SHOP_POSTAL_ADDRESS not set" };
+  const postal = getPostalAddress(shop);
+  if (!postal) return { ...result, skipped: "No store address in Settings" };
   const cfg = await tryGetResend();
   if (!cfg) return { ...result, skipped: "Resend not configured" };
 
@@ -105,17 +104,17 @@ export async function runPersonalEmails(now: Date = new Date()): Promise<Persona
     });
     if (!plan) continue;
 
-    const msg = buildPersonalEmail(plan, { email, name: c.full_name, postal });
+    const msg = buildPersonalEmail(plan, { email, name: c.full_name, postal, shopName: shop.name });
     try {
       const { data: sent, error: sendErr } = await cfg.resend.emails.send({
         from: cfg.from,
-        replyTo: BRAND.email,
+        replyTo: shop.email,
         to: email,
         subject: msg.subject,
         html: msg.html,
         text: msg.text,
         headers: {
-          "List-Unsubscribe": `<${unsubscribeOneClickUrl(email)}>, <mailto:${BRAND.email}?subject=Unsubscribe>`,
+          "List-Unsubscribe": `<${unsubscribeOneClickUrl(email)}>, <mailto:${shop.email}?subject=Unsubscribe>`,
           "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
         },
         // Resend holds it until then; "now or earlier" sends right away.
@@ -141,7 +140,7 @@ export async function runPersonalEmails(now: Date = new Date()): Promise<Persona
 
 export function buildPersonalEmail(
   plan: EmailPlan,
-  to: { email: string; name: string | null; postal: string },
+  to: { email: string; name: string | null; postal: string; shopName: string },
 ): { subject: string; html: string; text: string } {
   const site = getSiteUrl();
   const first = to.name?.trim().split(/\s+/)[0];
@@ -190,7 +189,7 @@ export function buildPersonalEmail(
       ${escapeHtml(why)}
       <a href="${escapeHtml(prefs)}" style="color:#c9a24b;">Change alerts</a> ·
       <a href="${escapeHtml(unsub)}" style="color:#c9a24b;">Unsubscribe</a><br>
-      ${escapeHtml(BRAND.name)} · ${escapeHtml(to.postal)}
+      ${escapeHtml(to.shopName)} · ${escapeHtml(to.postal)}
     </p>`;
 
   const html = shell(
@@ -213,7 +212,7 @@ export function buildPersonalEmail(
     why,
     `Change alerts: ${prefs}`,
     `Unsubscribe: ${unsub}`,
-    `${BRAND.name} · ${to.postal}`,
+    `${to.shopName} · ${to.postal}`,
   ].join("\n");
   return { subject, html, text };
 }

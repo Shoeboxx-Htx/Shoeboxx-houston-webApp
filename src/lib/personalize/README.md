@@ -22,7 +22,7 @@ Built on the customer profiles (0016+) and migration 0040.
 - **Consent.** Personal emails need `email_opt_in` (only the customer can turn it
   on) plus the per-type toggle, skip anyone on `email_suppressions`, and carry an
   unsubscribe link, one-click List-Unsubscribe headers, a "change alerts" link
-  and the postal address. No `SHOP_POSTAL_ADDRESS` → nothing is sent.
+  and the postal address. No store address in Settings (or `SHOP_POSTAL_ADDRESS`) → nothing is sent.
 - **Quiet by default (0042).** Automatic emails are OFF until the owner turns
   them on (Admin > Settings > Customer emails). Then at most ONE automatic email
   per customer every `email_gap_days` (default 14, floor 7), shared by both

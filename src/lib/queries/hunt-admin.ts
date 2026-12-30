@@ -3,6 +3,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { demandBoard, type DemandRow } from "@/lib/hunt/rules";
 import { normalizeSize } from "@/lib/sizes";
 import type { HuntConditionPref } from "@/lib/constants";
+import { pairTitle } from "@/lib/product-name";
 
 export interface HuntBoardRow extends DemandRow {
   label: string;
@@ -62,7 +63,7 @@ export async function getHuntBoard(): Promise<HuntBoard> {
     ).length;
     return {
       ...r,
-      label: p ? `${p.brand} ${p.model}${p.colorway ? ` "${p.colorway}"` : ""}` : "Unknown pair",
+      label: p ? pairTitle(p) : "Unknown pair",
       slug: p?.slug ?? null,
       inStock,
       people,

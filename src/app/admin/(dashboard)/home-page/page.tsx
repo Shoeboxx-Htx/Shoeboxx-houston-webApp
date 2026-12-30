@@ -6,6 +6,7 @@ import { fromPrice } from "@/lib/domain/product";
 import { resolveImageUrl } from "@/lib/images";
 import { CATEGORY_LABELS } from "@/lib/constants";
 import { HomeEditor, type PickerProduct } from "@/components/admin/home/home-editor";
+import { pairName } from "@/lib/product-name";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +29,7 @@ export default async function HomePageEditor() {
   const products: PickerProduct[] = catalog
     .map((p) => ({
       id: p.id,
-      label: [p.brand, p.model, p.colorway].filter(Boolean).join(" "),
+      label: [pairName(p), p.colorway].filter(Boolean).join(" "),
       brand: p.brand,
       category: CATEGORY_LABELS[p.category],
       image: resolveImageUrl(p.hero_images?.[0]),

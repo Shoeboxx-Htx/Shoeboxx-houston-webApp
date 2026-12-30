@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import { calendarDate } from "@/lib/shop-time";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getReleaseBySlug } from "@/lib/queries/releases";
 import { ProductImage } from "@/components/product/product-image";
 import { Price } from "@/components/product/price";
 import { PreorderPanel } from "@/components/product/preorder-panel";
+import { pairName, pairTitle } from "@/lib/product-name";
 
 export const revalidate = 120;
 
@@ -16,7 +18,7 @@ export async function generateMetadata({
   const { slug } = await params;
   const r = await getReleaseBySlug(slug);
   if (!r) return { title: "Not found" };
-  const title = r.colorway ? `${r.brand} ${r.model} "${r.colorway}"` : `${r.brand} ${r.model}`;
+  const title = pairTitle(r);
   return { title: `Pre-order · ${title}`, description: r.description ?? undefined };
 }
 
@@ -39,7 +41,7 @@ export default async function ReleasePage({
 
       <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
         <div className="overflow-hidden rounded-xl border border-border/60">
-          <ProductImage path={r.image_url} alt={`${r.brand} ${r.model}`} brand={r.brand} label={r.model} priority sizes="(max-width: 1024px) 100vw, 50vw" />
+          <ProductImage path={r.image_url} alt={pairName(r)} brand={r.brand} label={r.model} priority sizes="(max-width: 1024px) 100vw, 50vw" />
         </div>
 
         <div>
@@ -55,7 +57,7 @@ export default async function ReleasePage({
           {r.colorway && <p className="mt-1 text-lg text-muted-foreground">&ldquo;{r.colorway}&rdquo;</p>}
           {r.release_date && (
             <p className="mt-3 text-sm text-gold">
-              Drops {new Date(r.release_date).toLocaleDateString(undefined, { dateStyle: "long" })}
+              Drops {calendarDate(r.release_date, true)}
             </p>
           )}
 

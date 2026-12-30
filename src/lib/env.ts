@@ -96,6 +96,11 @@ export function getResendEnv() {
 export function getSiteUrl(): string {
   const raw =
     process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
+    // On the live site use its real domain, never a one-off deployment address:
+    // QR labels, emails and Stripe's return links must outlive the next deploy.
+    (process.env.VERCEL_ENV === "production" && process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : "") ||
     (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000");
   try {
     return new URL(raw).origin;

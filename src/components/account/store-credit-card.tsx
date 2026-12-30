@@ -4,14 +4,17 @@ import { formatUsd } from "@/components/product/price";
 import { CREDIT_REASON_LABELS } from "@/lib/constants";
 import type { CreditBalance } from "@/lib/credit/ledger";
 import type { CreditLedgerRow } from "@/lib/types/database-commerce";
+import { shopTime } from "@/lib/shop-time";
 
 /** Account page: store credit balance + recent movements. */
 export function StoreCreditCard({
   balance,
   history,
+  timeZone,
 }: {
   balance: CreditBalance;
   history: CreditLedgerRow[];
+  timeZone: string;
 }) {
   const shown = history.filter((h) => h.status !== "void").slice(0, 10);
   return (
@@ -42,7 +45,7 @@ export function StoreCreditCard({
             {shown.map((h) => (
               <li key={h.id} className="flex items-center justify-between gap-3 py-2">
                 <span className="min-w-0 truncate text-muted-foreground">
-                  {new Date(h.created_at).toLocaleDateString()} · {CREDIT_REASON_LABELS[h.reason]}
+                  {shopTime(h.created_at, timeZone)} · {CREDIT_REASON_LABELS[h.reason]}
                   {h.status === "pending" && " (pending)"}
                 </span>
                 <span

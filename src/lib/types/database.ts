@@ -189,7 +189,7 @@ export type ShopSettingsRow = {
   /** 0042: min days between automatic emails to one person (7-90). */
   email_gap_days: number;
   /** Admin menu pages the owner switched off for everyone (0061). */
-  admin_hidden_pages: string[];
+  admin_hidden_pages: string[] | null;
 };
 
 /** Home page layout the shop edits at /admin/home-page (0062). See src/lib/home-layout.ts. */

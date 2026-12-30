@@ -2,6 +2,7 @@ import { can, getMyProfile, requirePermission } from "@/lib/auth/profile";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getSiteUrl } from "@/lib/env";
 import { StoryMaker, StoryList, type StoryPick, type StoryListItem } from "@/components/admin/stories/story-maker";
+import { pairName } from "@/lib/product-name";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +39,7 @@ export default async function StoriesPage() {
   const picks: StoryPick[] = (products ?? [])
     .map((p) => ({
       id: p.id,
-      label: [p.brand, p.model, p.colorway].filter(Boolean).join(" "),
+      label: [pairName(p), p.colorway].filter(Boolean).join(" "),
       brand: p.brand,
       units: (units ?? [])
         .filter((u) => u.product_id === p.id)
@@ -46,7 +47,7 @@ export default async function StoriesPage() {
     }))
     .filter((p) => p.units.length > 0);
 
-  const names = new Map((products ?? []).map((p) => [p.id, [p.brand, p.model].filter(Boolean).join(" ")]));
+  const names = new Map((products ?? []).map((p) => [p.id, pairName(p)]));
   const statFor = new Map((stats ?? []).map((s) => [s.post_id, s]));
   const host = new URL(getSiteUrl()).host;
   const list: StoryListItem[] = (posts ?? []).map((p) => {

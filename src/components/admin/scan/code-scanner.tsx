@@ -121,8 +121,8 @@ export function CodeScanner({
               <Camera className="size-4" /> Scan with camera
             </button>
             <p className="max-w-xs text-xs text-white/70">
-              QR labels, pickup passes and box barcodes. A Bluetooth scanner or RFID reader in keyboard
-              mode works too — just scan.
+              QR labels, pickup passes and box barcodes. A Bluetooth barcode scanner works
+              too, just scan.
             </p>
             {cameraError && <p className="max-w-xs text-xs text-red-300">{cameraError}</p>}
           </div>

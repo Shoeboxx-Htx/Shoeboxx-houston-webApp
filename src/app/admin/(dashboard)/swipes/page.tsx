@@ -4,6 +4,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { brandConditionGap, priceCurve, styleDemand, type SwipeLike } from "@/lib/swipe/insights";
 import { loadTasteProducts } from "@/lib/taste/load";
 import { attributeDemand, type AttributeDemand } from "@/lib/taste/demand";
+import { pairTitle } from "@/lib/product-name";
 
 export const dynamic = "force-dynamic";
 
@@ -55,7 +56,7 @@ export default async function SwipeInsightsPage() {
   const losing = attrDemand.filter((a) => a.lift <= 0.9).slice(-8).reverse();
   const label = (id: string) => {
     const p = byId.get(id);
-    return p ? `${p.brand} ${p.model}${p.colorway ? ` "${p.colorway}"` : ""}` : "Unknown";
+    return p ? pairTitle(p) : "Unknown";
   };
 
   return (

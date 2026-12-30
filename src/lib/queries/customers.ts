@@ -8,6 +8,7 @@ import { loadInStock, loadShopperTaste } from "@/lib/taste/load";
 import { playbook, type NearMiss, type Playbook } from "@/lib/taste/playbook";
 import { rankPicks } from "@/lib/taste/picks";
 import { chip } from "@/lib/taste/phrases";
+import { pairTitle } from "@/lib/product-name";
 
 /** Staff reads go through RLS (manage_customers) with the caller's session. */
 
@@ -225,7 +226,7 @@ export async function getCustomerProfile(id: string): Promise<CustomerProfile | 
   ]);
   const titleOf = (pid: string | null | undefined) => {
     const p = pid ? products.get(pid) : undefined;
-    return p ? `${p.brand} ${p.model}${p.colorway ? ` "${p.colorway}"` : ""}` : null;
+    return p ? pairTitle(p) : null;
   };
 
   // ---- Taste signals ----
@@ -346,7 +347,7 @@ async function deepTaste(
   const book = playbook(taste.model, taste.obs);
   const title = (pid: string) => {
     const p = taste.products.get(pid) ?? stock.products.get(pid);
-    return p ? `${p.brand} ${p.model}${p.colorway ? ` "${p.colorway}"` : ""}` : "Item";
+    return p ? pairTitle(p) : "Item";
   };
   const pitchNow = rankPicks({
     model: taste.model,

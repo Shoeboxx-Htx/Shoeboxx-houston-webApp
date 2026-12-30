@@ -8,6 +8,7 @@ import { rankForYou, hasSizeFor } from "@/lib/personalize/rank";
 import { cleanSizeList } from "@/lib/sizes";
 import type { ProductWithUnits } from "@/lib/domain/product";
 import type { TasteProfile } from "@/lib/customers/affinity";
+import { pairTitle } from "@/lib/product-name";
 
 export interface RegisterCard {
   id: string;
@@ -94,7 +95,7 @@ export async function registerLookup(raw: string, opts: { showSpend: boolean }):
         : { data: [] as { id: string; brand: string; model: string; colorway: string | null }[] };
       const title = (id: string | null) => {
         const p = (prods ?? []).find((x) => x.id === id);
-        return p ? `${p.brand} ${p.model}${p.colorway ? ` "${p.colorway}"` : ""}` : "Item";
+        return p ? pairTitle(p) : "Item";
       };
       const spend = sold.reduce((s, u) => s + Number(u.asking_price), 0);
       const dates = sold.map((u) => u.sold_at).filter((d): d is string => !!d).sort();

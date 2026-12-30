@@ -4,6 +4,9 @@ import { requirePermission } from "@/lib/auth/profile";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { resolveImageUrl } from "@/lib/images";
 import { HandoverForm } from "@/components/admin/orders/handover-form";
+import { pairTitle } from "@/lib/product-name";
+import { getShopSettings } from "@/lib/shop-settings";
+import { shopTime } from "@/lib/shop-time";
 
 export const dynamic = "force-dynamic";
 
@@ -11,6 +14,7 @@ export const dynamic = "force-dynamic";
 export default async function HandoverPage({ params }: { params: Promise<{ id: string }> }) {
   await requirePermission("manage_orders");
   const { id } = await params;
+  const { timezone: tz } = await getShopSettings();
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const supabase = await createSupabaseServerClient();
   const { data: o } = await supabase
@@ -55,7 +59,7 @@ export default async function HandoverPage({ params }: { params: Promise<{ id: s
       </div>
       <div className="rounded-xl border border-border p-4 text-sm">
         <p className="font-medium">
-          {p ? `${p.brand} ${p.model}${p.colorway ? ` "${p.colorway}"` : ""}` : "Item"}
+          {p ? pairTitle(p) : "Item"}
           {unit ? ` · size ${unit.size} · ${unit.condition_grade}` : ""}
         </p>
         <p className="mt-2">
@@ -72,7 +76,7 @@ export default async function HandoverPage({ params }: { params: Promise<{ id: s
         <p className="text-sm text-red-600">This order isn&rsquo;t paid (refunded or pending). Don&rsquo;t hand it over.</p>
       ) : o.fulfillment_status === "picked_up" ? (
         <p className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm text-emerald-700">
-          Already handed over {o.picked_up_at ? new Date(o.picked_up_at).toLocaleString() : ""} (ID: {o.pickup_id_name}).
+          Already handed over {o.picked_up_at ? shopTime(o.picked_up_at, tz, "dateTime") : ""} (ID: {o.pickup_id_name}).
         </p>
       ) : (
         <HandoverForm orderId={o.id} cardholder={cardholder ?? null} />

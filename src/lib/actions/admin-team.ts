@@ -221,7 +221,7 @@ export async function setHiddenPages(input: unknown): Promise<Result> {
     return {
       ok: false,
       message: /admin_hidden_pages/.test(error.message)
-        ? "Run the latest database update (0061) first."
+        ? "Run the latest database update first (Settings → Setup check)."
         : error.message,
     };
   }

@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { requireStaffPermission } from "@/lib/admin-guard";
 import { sendPickupReady, sendShippingNotification } from "@/lib/email/resend";
 import { CARRIERS, carrierLabel, trackingUrl } from "@/lib/shipping";
+import { pairTitle } from "@/lib/product-name";
 
 type Result = { ok: boolean; message?: string };
 
@@ -81,9 +82,7 @@ export async function markOrderShipped(input: unknown): Promise<Result> {
     | null;
   const p = unit?.products;
   const productTitle = p
-    ? p.colorway
-      ? `${p.brand} ${p.model} "${p.colorway}"`
-      : `${p.brand} ${p.model}`
+    ? pairTitle(p)
     : "Your order";
 
   const sent = await sendShippingNotification({
@@ -169,7 +168,7 @@ export async function markReadyForPickup(orderId: string): Promise<Result> {
   const sent = await sendPickupReady({
     to: order.customer_email,
     name: order.customer_name,
-    productTitle: p ? `${p.brand} ${p.model}${p.colorway ? ` "${p.colorway}"` : ""}` : "Your order",
+    productTitle: p ? pairTitle(p) : "Your order",
     size: unit?.size ?? null,
     orderId: order.id,
     pickupToken: order.pickup_token,

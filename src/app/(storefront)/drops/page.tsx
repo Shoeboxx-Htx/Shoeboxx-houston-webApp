@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import { calendarDate } from "@/lib/shop-time";
 import Link from "next/link";
 import { getOpenReleases } from "@/lib/queries/releases";
 import { ProductImage } from "@/components/product/product-image";
 import { Price } from "@/components/product/price";
 import { Stagger, StaggerItem } from "@/components/motion/reveal";
+import { pairName } from "@/lib/product-name";
 
 export const revalidate = 120;
 export const metadata: Metadata = {
@@ -45,7 +47,7 @@ export default async function DropsPage() {
                 <div className="relative overflow-hidden">
                   <ProductImage
                     path={r.image_url}
-                    alt={`${r.brand} ${r.model}`}
+                    alt={pairName(r)}
                     brand={r.brand}
                     label={r.model}
                     priority={i < 3}
@@ -64,7 +66,7 @@ export default async function DropsPage() {
                   </h2>
                   {r.release_date && (
                     <p className="text-xs text-muted-foreground">
-                      Drops {new Date(r.release_date).toLocaleDateString()}
+                      Drops {calendarDate(r.release_date)}
                     </p>
                   )}
                   <div className="mt-2">

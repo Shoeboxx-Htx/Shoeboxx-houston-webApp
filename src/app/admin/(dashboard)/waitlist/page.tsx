@@ -2,6 +2,8 @@ import Link from "next/link";
 import { getHuntBoard } from "@/lib/queries/hunt-admin";
 import { can, getMyProfile, requirePermission } from "@/lib/auth/profile";
 import { HUNT_CONDITION_LABELS, HUNT_EARLY_ACCESS_MINUTES } from "@/lib/constants";
+import { getShopSettings } from "@/lib/shop-settings";
+import { shopTime } from "@/lib/shop-time";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +23,7 @@ function usd(n: number | null) {
 
 export default async function HuntListAdminPage() {
   await requirePermission("manage_orders");
+  const { timezone: tz } = await getShopSettings();
   const [board, me] = await Promise.all([getHuntBoard(), getMyProfile()]);
   const canSeeCustomers = can(me, "manage_customers");
 
@@ -94,7 +97,7 @@ export default async function HuntListAdminPage() {
                                 <span className="text-foreground">{p.email ?? "customer"}</span>
                               )}{" "}
                               · {HUNT_CONDITION_LABELS[p.conditionPref]} · max {usd(p.maxPrice)} · since{" "}
-                              {new Date(p.createdAt).toLocaleDateString()}
+                              {shopTime(p.createdAt, tz)}
                             </li>
                           ))}
                         </ul>
@@ -148,7 +151,7 @@ export default async function HuntListAdminPage() {
                     <td className="px-3 py-2 text-xs tabular-nums text-muted-foreground">{s.sizes.join(", ") || "any"}</td>
                     <td className="px-3 py-2 text-right font-semibold tabular-nums">{s.waiting}</td>
                     <td className="px-3 py-2 text-right text-xs text-muted-foreground">
-                      {new Date(s.latest).toLocaleDateString()}
+                      {shopTime(s.latest, tz)}
                     </td>
                   </tr>
                 ))}

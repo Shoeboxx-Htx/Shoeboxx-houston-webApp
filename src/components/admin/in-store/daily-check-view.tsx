@@ -8,12 +8,10 @@ import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight } from "lucide-r
 import { cn } from "@/lib/utils";
 import type { ChargeMatch, RegisterDay } from "@/lib/daily-check";
 import { linkTapSale, saveCloseout, voidSale } from "@/lib/actions/daily-check";
+import { useShopTime } from "@/components/shop-provider";
 
 function usd(n: number) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n);
-}
-function time(iso: string) {
-  return new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 }
 function shift(date: string, days: number) {
   const d = new Date(`${date}T12:00:00Z`);
@@ -32,6 +30,7 @@ const MATCH: Record<ChargeMatch, string> = {
 };
 
 export function RegisterDayView({ day, today }: { day: RegisterDay; today: string }) {
+  const at = useShopTime();
   const router = useRouter();
   const [pending, start] = useTransition();
   const [opening, setOpening] = useState(String(day.closeout?.opening_float ?? 0));
@@ -74,7 +73,7 @@ export function RegisterDayView({ day, today }: { day: RegisterDay; today: strin
         )}
         {day.closeout?.closed_at && (
           <span className="ml-auto inline-flex items-center gap-1 text-xs text-emerald-700">
-            <CheckCircle2 className="size-4" /> Closed out {new Date(day.closeout.closed_at).toLocaleString()}
+            <CheckCircle2 className="size-4" /> Closed out {at(day.closeout.closed_at, "dateTime")}
           </span>
         )}
       </div>
@@ -112,7 +111,7 @@ export function RegisterDayView({ day, today }: { day: RegisterDay; today: strin
           <ul className="divide-y divide-border rounded-xl border border-border">
             {day.sales.map((s) => (
               <li key={s.id} className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm", s.voided && "opacity-50")}>
-                <span className="w-16 text-xs text-muted-foreground">{time(s.created_at)}</span>
+                <span className="w-16 text-xs text-muted-foreground">{at(s.created_at, "time")}</span>
                 <span className="min-w-0 flex-1 truncate">
                   {s.unitId ? (
                     <Link href={`/admin/units/${s.unitId}`} className="hover:underline">
@@ -155,7 +154,7 @@ export function RegisterDayView({ day, today }: { day: RegisterDay; today: strin
           <ul className="divide-y divide-border rounded-xl border border-border">
             {(day.charges ?? []).map((c) => (
               <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
-                <span className="w-16 text-xs text-muted-foreground">{time(c.created)}</span>
+                <span className="w-16 text-xs text-muted-foreground">{at(c.created, "time")}</span>
                 <span className="min-w-0 flex-1 truncate">
                   {c.brand ? `${c.brand.toUpperCase()} ` : ""}
                   {c.last4 ? `•${c.last4}` : ""}

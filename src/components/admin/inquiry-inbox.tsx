@@ -5,7 +5,7 @@ import { useMemo, useState, useTransition } from "react";
 import { Check, Mail, MessageSquare, Phone, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { useShop } from "@/components/shop-provider";
+import { useShop, useShopTime } from "@/components/shop-provider";
 import { INQUIRY_TYPE_LABELS } from "@/lib/constants";
 import { setInquiryHandled, deleteInquiry } from "@/lib/actions/admin-inquiries";
 import type { AdminInquiry } from "@/lib/queries/admin";
@@ -30,15 +30,6 @@ function usd(n: number) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n);
 }
 
-function when(iso: string) {
-  return new Date(iso).toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
 function replyHref(i: AdminInquiry, shopName: string) {
   const subject =
     i.type === "contact"
@@ -53,6 +44,7 @@ function phoneDigits(p: string) {
 }
 
 export function InquiryInbox({ inquiries }: { inquiries: AdminInquiry[] }) {
+  const at = useShopTime();
   const shop = useShop();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -162,7 +154,7 @@ export function InquiryInbox({ inquiries }: { inquiries: AdminInquiry[] }) {
                     {i.phone && <> · {i.phone}</>}
                   </p>
                 </div>
-                <span className="shrink-0 text-xs text-muted-foreground">{when(i.created_at)}</span>
+                <span className="shrink-0 text-xs text-muted-foreground">{at(i.created_at, "dateTime")}</span>
               </div>
 
               {(i.item || i.asking_price != null) && (

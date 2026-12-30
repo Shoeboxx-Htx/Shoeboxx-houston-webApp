@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { Wordmark } from "@/components/brand/wordmark";
 import { getShopSettings } from "@/lib/shop-settings";
+import { getStoreFeatures } from "@/lib/store-features";
 import { shopAddressLine } from "@/lib/shop";
 import { DISCOVER } from "@/lib/discover";
 
 export async function SiteFooter() {
-  const shop = await getShopSettings();
+  const [shop, features] = await Promise.all([getShopSettings(), getStoreFeatures()]);
   const address = shopAddressLine(shop);
   const year = new Date().getFullYear();
   return (
@@ -35,8 +36,8 @@ export async function SiteFooter() {
               { label: "All", href: "/shop" },
               { label: "Sneakers", href: "/shop?category=sneakers" },
               { label: "Apparel", href: "/shop?category=apparel" },
-              { label: "Drops", href: "/drops" },
-              { label: "Deals", href: "/deals" },
+              ...(features.drops ? [{ label: "Drops", href: "/drops" }] : []),
+              ...(features.deals ? [{ label: "Deals", href: "/deals" }] : []),
               { label: DISCOVER.name, href: DISCOVER.href },
             ]}
           />

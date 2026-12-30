@@ -13,6 +13,7 @@ import {
 } from "@/lib/actions/admin-trade-ins";
 import { CONDITION_GRADES, TRADE_IN_CREDIT_BONUS, TRADE_IN_STATUS_LABELS } from "@/lib/constants";
 import type { AdminTradeIn } from "@/lib/queries/trade-ins";
+import { useShopTime } from "@/components/shop-provider";
 
 const field = "w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm";
 
@@ -22,6 +23,7 @@ function usd(n: number | null | undefined) {
 
 /** One trade-in on the admin board: details, offer, answer, drop-off. */
 export function TradeInCard({ t }: { t: AdminTradeIn }) {
+  const at = useShopTime();
   const router = useRouter();
   const [pending, start] = useTransition();
   const [details, setDetails] = useState({
@@ -99,7 +101,7 @@ export function TradeInCard({ t }: { t: AdminTradeIn }) {
             )}
           </p>
         </div>
-        <span className="text-xs text-muted-foreground">{new Date(t.created_at).toLocaleDateString()}</span>
+        <span className="text-xs text-muted-foreground">{at(t.created_at)}</span>
       </div>
 
       {(t.item_text || t.askingPrice != null) && (
@@ -175,7 +177,7 @@ export function TradeInCard({ t }: { t: AdminTradeIn }) {
             </button>
             {t.status === "offered" && t.expires_at && (
               <span className="self-center text-xs text-muted-foreground">
-                Sent {t.offered_at ? new Date(t.offered_at).toLocaleDateString() : ""} · open until {new Date(t.expires_at).toLocaleDateString()}
+                Sent {t.offered_at ? at(t.offered_at) : ""} · open until {at(t.expires_at)}
               </span>
             )}
           </div>

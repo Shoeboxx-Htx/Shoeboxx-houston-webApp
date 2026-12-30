@@ -4,6 +4,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getStripe } from "@/lib/stripe";
 import type { InStoreMethod, RegisterCloseoutRow } from "@/lib/types/database";
+import { pairName } from "@/lib/product-name";
 
 /**
  * Daily register check (Site v2 phase 4): in-store sales logged in the admin
@@ -109,7 +110,7 @@ export async function getRegisterDay(date: string, timeZone: string): Promise<Re
       : Promise.resolve({ data: [] as { id: string; brand: string; model: string }[] }),
   ]);
   const sizeOf = new Map((units ?? []).map((u) => [u.id, u.size]));
-  const prodOf = new Map((products ?? []).map((p) => [p.id, `${p.brand} ${p.model}`]));
+  const prodOf = new Map((products ?? []).map((p) => [p.id, pairName(p)]));
 
   const sales: RegisterSale[] = (rows ?? []).map((r) => ({
     id: r.id,

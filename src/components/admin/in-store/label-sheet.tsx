@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Printer } from "lucide-react";
+import { pairName } from "@/lib/product-name";
 import { cn } from "@/lib/utils";
 
 export interface LabelData {
@@ -140,7 +141,7 @@ export function LabelSheet({
                 <label className="flex cursor-pointer items-center gap-3 px-3 py-2 text-sm hover:bg-secondary/50">
                   <input type="checkbox" checked={selected.has(l.id)} onChange={() => toggle(l.id)} />
                   <span className="min-w-0 flex-1 truncate">
-                    {l.brand} {l.model} · <b>{l.size}</b> · {l.grade}
+                    {pairName(l)} · <b>{l.size}</b> · {l.grade}
                   </span>
                   <span className="font-mono text-xs text-muted-foreground">{l.code}</span>
                 </label>

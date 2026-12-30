@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { createCheckoutAction } from "@/lib/actions/checkout";
 import { getMyCreditAction } from "@/lib/actions/credit";
 import { formatUsd } from "@/components/product/price";
-import { ShieldCheck, Box, Camera, Expand } from "lucide-react";
+import { ShieldCheck, Camera, Expand } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ProductImage } from "@/components/product/product-image";
 import { PhotoViewer } from "@/components/product/photo-viewer";
@@ -440,7 +440,6 @@ function ConditionReport({
 function TrustRow() {
   const items = [
     { icon: ShieldCheck, label: "Inspected & graded" },
-    { icon: Box, label: "Original box included" },
     { icon: Camera, label: "Real photos" },
   ];
   return (

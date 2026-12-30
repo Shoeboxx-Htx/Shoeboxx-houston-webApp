@@ -22,6 +22,8 @@ export default async function CheckoutSuccessPage({
     amount: number | null;
     item: string | null;
     paid: boolean;
+    /** Finished checkout with a payment method that settles later. */
+    processing: boolean;
     kind: "hold" | "in_store" | "order";
   } | null = null;
 
@@ -35,7 +37,8 @@ export default async function CheckoutSuccessPage({
         email: session.customer_details?.email ?? null,
         amount: session.amount_total != null ? session.amount_total / 100 : null,
         item: line?.description ?? null,
-        paid: session.payment_status === "paid",
+        paid: session.payment_status === "paid" || session.payment_status === "no_payment_required",
+        processing: session.status === "complete" && session.payment_status === "unpaid",
         kind:
           session.metadata?.type === "hold"
             ? "hold"
@@ -46,6 +49,33 @@ export default async function CheckoutSuccessPage({
     } catch {
       summary = null;
     }
+  }
+
+  // Opened without a real, finished payment: don't claim they bought anything.
+  if (!paidWithCredit && !summary?.paid && !summary?.processing) {
+    return (
+      <div className="mx-auto flex max-w-lg flex-col items-center px-4 py-24 text-center">
+        <h1 className="font-display text-4xl uppercase leading-none text-foreground">No payment here yet</h1>
+        <p className="mt-4 text-muted-foreground">
+          We don&rsquo;t see a finished payment for this page. If you just paid, your confirmation email is the proof,
+          and your order shows in your account. Questions? Message us.
+        </p>
+        <div className="mt-8 flex flex-wrap justify-center gap-3">
+          <Link
+            href="/shop"
+            className="rounded-md bg-metallic px-6 py-3 font-display text-sm uppercase tracking-widest text-black hover:opacity-90"
+          >
+            Back to the shop
+          </Link>
+          <Link
+            href="/contact"
+            className="rounded-md border border-border px-6 py-3 font-display text-sm uppercase tracking-widest text-foreground hover:bg-secondary"
+          >
+            Contact us
+          </Link>
+        </div>
+      </div>
+    );
   }
 
   return (

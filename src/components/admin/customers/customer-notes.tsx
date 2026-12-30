@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { X } from "lucide-react";
 import { addCustomerNoteAction, deleteCustomerNoteAction } from "@/lib/actions/admin-customers";
+import { useShopTime } from "@/components/shop-provider";
 
 export function CustomerNotes({
   customerId,
@@ -13,6 +14,7 @@ export function CustomerNotes({
   customerId: string;
   notes: { id: string; at: string; body: string }[];
 }) {
+  const at = useShopTime();
   const [pending, start] = useTransition();
   const ref = useRef<HTMLTextAreaElement>(null);
   const router = useRouter();
@@ -56,7 +58,7 @@ export function CustomerNotes({
             <li key={n.id} className="flex items-start justify-between gap-2 rounded-md bg-secondary/60 px-3 py-2 text-sm">
               <span className="whitespace-pre-wrap text-foreground">
                 {n.body}
-                <span className="block text-[11px] text-muted-foreground">{new Date(n.at).toLocaleString()}</span>
+                <span className="block text-[11px] text-muted-foreground">{at(n.at, "dateTime")}</span>
               </span>
               <button
                 type="button"

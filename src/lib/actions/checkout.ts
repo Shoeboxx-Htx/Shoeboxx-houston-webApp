@@ -9,7 +9,8 @@ import { getCheckoutFlags, getSiteUrl } from "@/lib/env";
 import { RESERVATION_MINUTES } from "@/lib/constants";
 import { getShopSettings } from "@/lib/shop-settings";
 import { resolveImageUrl } from "@/lib/images";
-import { protectedCheckoutParams } from "@/lib/checkout-options";
+import { createCheckoutSession, protectedCheckoutParams } from "@/lib/checkout-options";
+import { closeOpenCheckout, rememberCheckout } from "@/lib/open-checkout";
 import {
   getShippingQuotes,
   loadSellableUnit,
@@ -28,6 +29,7 @@ import {
 } from "@/lib/credit/ledger";
 import { finishCreditOrder } from "@/lib/credit/orders";
 import { attributeOrderToStory, readStoryCode } from "@/lib/stories/attribution";
+import { pairTitle } from "@/lib/product-name";
 
 export type CheckoutResult =
   | { ok: true; url: string }
@@ -62,6 +64,10 @@ export async function createCheckoutAction(input: CheckoutInput): Promise<Checko
   if (!parsed.success) return { ok: false, error: "Invalid request." };
   const { unitId, fulfillment, huntToken, useCredit } = parsed.data;
   const offerHash = await offerUnlocks(huntToken, unitId);
+
+  // They backed out of paying for this pair and are trying again: end that
+  // checkout first, or their own hold would tell them it "just sold".
+  await closeOpenCheckout(unitId);
 
   // 1) Shipping quote (before holding the pair, so a slow carrier API never
   //    keeps it off the market).
@@ -205,9 +211,7 @@ export async function createCheckoutAction(input: CheckoutInput): Promise<Checko
   }
 
   const heroUrl = resolveImageUrl(product.hero_images?.[0]);
-  const title = product.colorway
-    ? `${product.brand} ${product.model} "${product.colorway}"`
-    : `${product.brand} ${product.model}`;
+  const title = pairTitle(product);
   const stripe = getStripe();
   const pickup = fulfillment.method === "pickup";
   const shop = await getShopSettings();
@@ -282,7 +286,7 @@ export async function createCheckoutAction(input: CheckoutInput): Promise<Checko
       couponId = coupon.id;
     }
 
-    const session = await stripe.checkout.sessions.create({
+    const session = await createCheckoutSession({
       mode: "payment",
       ...(couponId ? { discounts: [{ coupon: couponId }] } : {}),
       // Card only, billing address, Terms checkbox, 3DS over the threshold,
@@ -344,10 +348,9 @@ export async function createCheckoutAction(input: CheckoutInput): Promise<Checko
         metadata: { unit_id: unitId, product_id: unit.product_id, hold_id: holdId },
       },
       success_url: `${site}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url:
-        offerHash && huntToken
-          ? `${site}/hunt/${encodeURIComponent(huntToken)}?canceled=1`
-          : `${site}/product/${product.slug}?canceled=1`,
+      cancel_url: `${site}/checkout/cancel?to=${encodeURIComponent(
+        offerHash && huntToken ? `/hunt/${huntToken}` : `/product/${product.slug}`,
+      )}`,
     });
 
     if (credit) {
@@ -359,6 +362,7 @@ export async function createCheckoutAction(input: CheckoutInput): Promise<Checko
       await releaseReservation(unitId, holdId);
       return { ok: false, error: "Could not start checkout. Try again." };
     }
+    await rememberCheckout(session.id);
     await logCustomerEvent({
       type: "checkout_start",
       customerId: shopperCustomerId,

@@ -1,7 +1,8 @@
 "use server";
 
 import { z } from "zod";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
+import { STORE_FEATURES_TAG } from "@/lib/store-features";
 import { requireStaffPermission } from "@/lib/admin-guard";
 
 const requireAdmin = () => requireStaffPermission("manage_deals");
@@ -20,6 +21,7 @@ const dealSchema = z.object({
 
 function refresh() {
   revalidatePath("/deals");
+  updateTag(STORE_FEATURES_TAG);
   revalidatePath("/admin/deals");
 }
 

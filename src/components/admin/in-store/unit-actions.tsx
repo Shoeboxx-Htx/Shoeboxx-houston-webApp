@@ -34,6 +34,7 @@ import {
   staffHoldAction,
   startInStoreCheckout,
 } from "@/lib/actions/in-store";
+import { useShopTime } from "@/components/shop-provider";
 
 const field =
   "w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:border-ring focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
@@ -41,10 +42,6 @@ const btn = "inline-flex items-center justify-center gap-2 rounded-md px-4 py-2.
 
 function usd(n: number) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n);
-}
-
-function when(iso: string) {
-  return new Date(iso).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit", month: "short", day: "numeric" });
 }
 
 type Panel = "sell" | "hold" | "price" | "move" | "barcodes" | null;
@@ -58,17 +55,18 @@ export function UnitActions({
   taxRate: number;
   perms: { sell: boolean; inventory: boolean };
 }) {
+  const at = useShopTime();
   const { unit, product, hold } = view;
   const forSale = unit.status === "available" || unit.status === "reserved";
   const [panel, setPanel] = useState<Panel>(forSale && perms.sell ? "sell" : null);
 
   const statusText =
     unit.status === "sold"
-      ? `Sold ${unit.sale_channel === "in_store" ? "in store" : "online"}${unit.sold_at ? ` · ${new Date(unit.sold_at).toLocaleDateString()}` : ""}`
+      ? `Sold ${unit.sale_channel === "in_store" ? "in store" : "online"}${unit.sold_at ? ` · ${at(unit.sold_at)}` : ""}`
       : unit.status === "removed"
         ? "Removed"
         : hold
-          ? `On hold until ${when(hold.expires_at)}`
+          ? `On hold until ${at(hold.expires_at, "dayTime")}`
           : unit.status === "reserved"
             ? "Someone is checking out online"
             : "For sale";
@@ -418,6 +416,7 @@ function QrCheckout({ unitId, price, deposit }: { unitId: string; price: number;
 // ---------------------------------------------------------------------------
 
 function HoldPanel({ view }: { view: AdminUnitView }) {
+  const at = useShopTime();
   const router = useRouter();
   const { unit, hold } = view;
   const [hours, setHours] = useState("24");
@@ -431,10 +430,10 @@ function HoldPanel({ view }: { view: AdminUnitView }) {
       <div className="space-y-2 rounded-xl border border-border p-4 text-sm">
         <p>
           Held for <b>{hold.customer_name ?? hold.customer_email ?? hold.customer_phone ?? "a customer"}</b> until{" "}
-          {when(hold.expires_at)}.
+          {at(hold.expires_at, "dayTime")}.
         </p>
         {hold.deposit > 0 && <p>Deposit paid: {usd(hold.deposit)} (taken off at the register).</p>}
-        {hold.pickup_at && <p>Said they&rsquo;d come {when(hold.pickup_at)}.</p>}
+        {hold.pickup_at && <p>Said they&rsquo;d come {at(hold.pickup_at, "dayTime")}.</p>}
         {hold.staff_note && <p className="text-muted-foreground">{hold.staff_note}</p>}
         <button
           type="button"

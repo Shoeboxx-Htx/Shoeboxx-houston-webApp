@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Camera, Megaphone, RadioTower, ScanLine, Smartphone, UserSearch } from "lucide-react";
+import { ArrowRight, Camera, Megaphone, QrCode, RadioTower, Receipt, ScanLine, Smartphone, UserSearch } from "lucide-react";
 import { can, getMyProfile } from "@/lib/auth/profile";
 import { getAdminHiddenPages, getHomeCounts, getOpenInquiryCount } from "@/lib/queries/admin";
 import { ALL_ADMIN_PAGES, canOpenPage } from "@/lib/admin-nav";
@@ -10,6 +10,8 @@ export const dynamic = "force-dynamic";
 const ACTIONS = [
   { page: "add", title: "Add a pair", hint: "Snap photos, scan the box, set size and price.", icon: Camera },
   { page: "scan", title: "Scan & sell", hint: "Scan a label, tag or barcode to find or sell a pair.", icon: ScanLine },
+  { page: "labels", title: "Print QR labels", hint: "Stick one on each pair, then scan it to find or sell it.", icon: QrCode },
+  { page: "orders", title: "Orders", hint: "Pack, ship and hand over pickups.", icon: Receipt },
   { page: "social", title: "Post to Instagram or TikTok", hint: "Story, post or video, with the caption written.", icon: Megaphone },
   { page: "register", title: "Look up a customer", hint: "Sizes, Hunt List and credit at the counter.", icon: UserSearch },
   { page: "rfid", title: "Count the store", hint: "Walk the floor with the RFID reader.", icon: RadioTower },

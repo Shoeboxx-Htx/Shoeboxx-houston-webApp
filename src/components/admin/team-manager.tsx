@@ -13,13 +13,12 @@ import {
   STAFF_PERMISSIONS,
   type StaffPermission,
 } from "@/lib/constants";
-import { HIDEABLE_PAGES, visibleSections } from "@/lib/admin-nav";
+import { visibleSections } from "@/lib/admin-nav";
 import {
   createStaff,
   deleteStaff,
   renameStaff,
   resetStaffPassword,
-  setHiddenPages,
   setStaffPaused,
   updateStaffPermissions,
 } from "@/lib/actions/admin-team";
@@ -111,7 +110,6 @@ export function TeamManager({
         ))}
       </section>
 
-      <MenuPages hiddenPages={hiddenPages} />
     </div>
   );
 }
@@ -402,49 +400,3 @@ function AccessEditor({
 }
 
 /** Owner switches whole pages off the menu for everyone (e.g. no deals). */
-function MenuPages({ hiddenPages }: { hiddenPages: string[] }) {
-  const router = useRouter();
-  const [hidden, setHidden] = useState<string[]>(hiddenPages);
-  const [isPending, startTransition] = useTransition();
-
-  const toggle = (id: string, show: boolean) => {
-    const next = show ? hidden.filter((h) => h !== id) : [...hidden, id];
-    setHidden(next);
-    startTransition(async () => {
-      const res = await setHiddenPages({ hidden: next });
-      if (!res.ok) {
-        toast.error(res.message ?? "Couldn't save.");
-        setHidden(hidden);
-      } else router.refresh();
-    });
-  };
-
-  return (
-    <section className="space-y-3">
-      <div>
-        <h2 className="font-display text-lg uppercase tracking-wide text-foreground">Menu pages</h2>
-        <p className="text-sm text-muted-foreground">
-          Not using something? Switch it off and it leaves the menu for everyone, you included. Nothing is deleted.
-        </p>
-      </div>
-      <ul className="divide-y divide-border rounded-2xl border border-border bg-card">
-        {HIDEABLE_PAGES.map((p) => {
-          const Icon = p.icon;
-          const on = !hidden.includes(p.id);
-          return (
-            <li key={p.id}>
-              <label className="flex cursor-pointer items-center gap-3 px-4 py-3">
-                <Icon className="size-4 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-medium text-foreground">{p.label}</span>
-                  <span className="block truncate text-xs text-muted-foreground">{p.hint}</span>
-                </span>
-                <Switch checked={on} disabled={isPending} onCheckedChange={(v) => toggle(p.id, v)} />
-              </label>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
-}

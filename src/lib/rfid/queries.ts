@@ -2,6 +2,7 @@ import "server-only";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { buildCountReport, type CountReport, type CountUnit } from "@/lib/rfid/count-report";
 import type { RfidCountRow, UnitStatus } from "@/lib/types/database";
+import { pairTitle } from "@/lib/product-name";
 
 type Client = Awaited<ReturnType<typeof createSupabaseServerClient>>;
 
@@ -16,7 +17,7 @@ async function titles(supabase: Client, ids: string[]): Promise<Map<string, stri
       .from("products")
       .select("id, brand, model, colorway")
       .in("id", unique.slice(i, i + 500));
-    for (const p of data ?? []) out.set(p.id, `${p.brand} ${p.model}${p.colorway ? ` "${p.colorway}"` : ""}`);
+    for (const p of data ?? []) out.set(p.id, pairTitle(p));
   }
   return out;
 }

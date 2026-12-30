@@ -1,5 +1,6 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { FulfillmentStatus } from "@/lib/constants";
+import { pairName, pairTitle } from "@/lib/product-name";
 
 export interface MyOrder {
   id: string;
@@ -168,7 +169,7 @@ export async function getMyHunts(): Promise<MyHunt[]> {
     const p = r.product_id ? byId.get(r.product_id) : undefined;
     return {
       id: r.id,
-      title: p ? `${p.brand} ${p.model}${p.colorway ? ` "${p.colorway}"` : ""}` : r.query ? `“${r.query}”` : "Pair",
+      title: p ? pairTitle(p) : r.query ? `“${r.query}”` : "Pair",
       slug: p?.slug ?? null,
       size: r.size,
       conditionPref: r.condition_pref,
@@ -214,7 +215,7 @@ export async function getMyInStorePurchases(): Promise<MyInStorePurchase[]> {
       ? supabase.from("units_public").select("id, size").in("id", unitIds)
       : Promise.resolve({ data: [] as { id: string; size: string }[] }),
   ]);
-  const p = new Map((products ?? []).map((x) => [x.id, `${x.brand} ${x.model}`]));
+  const p = new Map((products ?? []).map((x) => [x.id, pairName(x)]));
   const u = new Map((units ?? []).map((x) => [x.id, x.size]));
   return rows.map((r) => ({
     id: r.id,

@@ -8,6 +8,7 @@ import {
   type ConditionGrade,
   CONDITION_GRADES,
 } from "@/lib/constants";
+import { pairName, pairTitle } from "@/lib/product-name";
 
 /** A product joined with its public units (available + sold, minus removed). */
 export interface ProductWithUnits extends ProductPublicRow {
@@ -115,16 +116,11 @@ export function retailDelta(
   };
 }
 
-/**
- * Brand + model without saying the brand twice ("Jordan" + "Air Jordan 1"
- * reads "Air Jordan 1"; "Nike" + "Dunk Low" reads "Nike Dunk Low").
- */
+/** Brand + model without saying the brand twice. */
 export function productName(p: Pick<ProductPublicRow, "brand" | "model">): string {
-  const brandWords = p.brand.toLowerCase().split(/\s+x\s+|\s+/).filter(Boolean);
-  const model = p.model.toLowerCase();
-  return brandWords.some((w) => w.length > 2 && model.includes(w)) ? p.model : `${p.brand} ${p.model}`;
+  return pairName(p);
 }
 
 export function productTitle(p: ProductPublicRow): string {
-  return p.colorway ? `${p.brand} ${p.model} "${p.colorway}"` : `${p.brand} ${p.model}`;
+  return pairTitle(p);
 }

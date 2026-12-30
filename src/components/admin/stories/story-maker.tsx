@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { archiveStoryPostAction, createStoryPostAction } from "@/lib/actions/admin-stories";
 import { ShareKit } from "@/components/admin/stories/share-kit";
 import { SITE_PAGES } from "@/lib/site-pages";
+import { useShopTime } from "@/components/shop-provider";
 
 export interface StoryPick {
   id: string;
@@ -128,7 +129,7 @@ export function StoryMaker({ picks }: { picks: StoryPick[] }) {
   }
 
   return (
-    <section className="grid gap-5 rounded-xl border border-border bg-card p-4 md:grid-cols-[1fr_380px]">
+    <section className="grid gap-5 rounded-xl border border-border bg-card p-4 grid-cols-[minmax(0,1fr)] md:grid-cols-[minmax(0,1fr)_380px]">
       <div className="space-y-5">
         <div>
           <p className="mb-2 text-sm font-medium text-foreground">1. What should the link open?</p>
@@ -347,6 +348,7 @@ export function StoryMaker({ picks }: { picks: StoryPick[] }) {
 
 /** Past posts with taps, unique visitors, orders and (for financials) sales. */
 export function StoryList({ items, showRevenue }: { items: StoryListItem[]; showRevenue: boolean }) {
+  const at = useShopTime();
   const router = useRouter();
   const [pending, start] = useTransition();
   const [openId, setOpenId] = useState<string | null>(null);
@@ -371,7 +373,7 @@ export function StoryList({ items, showRevenue }: { items: StoryListItem[]; show
                 {p.headline || TEMPLATE_LABEL[p.template]}{p.pairs.length ? ` · ${p.pairs.join(", ")}` : ""}
               </p>
               <p className="text-xs text-muted-foreground">
-                {new Date(p.createdAt).toLocaleDateString()} · goes to {p.targetPath}
+                {at(p.createdAt)} · goes to {p.targetPath}
               </p>
               <p className="mt-1 text-xs text-foreground tnum">
                 {p.clicks} taps · {p.visitors} people · {p.orders} {p.orders === 1 ? "sale" : "sales"}
