@@ -15,11 +15,17 @@ export const dynamic = "force-dynamic";
  * Releasing: a backstop that returns any expired reservations to available.
  * The Stripe checkout.session.expired webhook handles this promptly in the
  * normal flow; this catches anything the webhook missed (Vercel Hobby cron is
- * daily-only — see vercel.json). Protected by CRON_SECRET when set (Vercel Cron
- * sends it as a Bearer token automatically).
+ * daily-only — see vercel.json). Protected by CRON_SECRET (Vercel Cron sends it
+ * as a Bearer token automatically). On the live site it refuses to run without
+ * one, or anyone could open this address and start the job; lapsed holds are
+ * still freed inline by reserve_unit_hold.
  */
 export async function GET(req: NextRequest) {
-  const secret = process.env.CRON_SECRET;
+  const secret = process.env.CRON_SECRET?.trim();
+  if (!secret && process.env.VERCEL_ENV === "production") {
+    console.error("[cron] CRON_SECRET isn't set, so the daily job didn't run (see Settings > Setup check)");
+    return NextResponse.json({ error: "CRON_SECRET not set" }, { status: 503 });
+  }
   if (secret && req.headers.get("authorization") !== `Bearer ${secret}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

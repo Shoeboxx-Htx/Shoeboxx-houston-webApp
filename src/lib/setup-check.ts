@@ -274,7 +274,7 @@ function extraItems(): SetupItem[] {
   return [
     set("CRON_SECRET")
       ? { title: "Nightly cleanup", status: "ok", detail: "Runs once a day." }
-      : { title: "Nightly cleanup", status: "note", detail: `Add CRON_SECRET (any long random text) in ${VERCEL_ENV}, so only Vercel can start it.` },
+      : { title: "Nightly cleanup", status: "todo", detail: `Not running. Add CRON_SECRET (any long random text) in ${VERCEL_ENV}, so only Vercel can start it.` },
     set("NEXT_PUBLIC_VAPID_PUBLIC_KEY") && set("VAPID_PRIVATE_KEY")
       ? { title: "Phone alerts for new orders", status: "ok", detail: "Turn them on per phone from Orders." }
       : { title: "Phone alerts for new orders", status: "off", detail: "Optional. Orders still show and chime while the admin is open." },
