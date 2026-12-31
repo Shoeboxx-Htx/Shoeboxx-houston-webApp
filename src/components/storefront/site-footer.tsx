@@ -17,7 +17,7 @@ export async function SiteFooter() {
           <div className="sm:col-span-2 lg:col-span-1">
             {shop.logoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element -- owner-supplied logo on any https host
-              <img src={shop.logoUrl} alt={shop.name} className="h-12 w-auto" />
+              <img src={shop.logoUrl} alt={shop.name} className="h-12 w-auto max-w-full object-contain object-left" />
             ) : (
               <Wordmark className="text-3xl" />
             )}

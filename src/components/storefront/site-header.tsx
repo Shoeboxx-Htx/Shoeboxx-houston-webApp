@@ -79,7 +79,7 @@ export function SiteHeader() {
         >
           {shop.logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element -- owner-supplied logo on any https host
-            <img src={shop.logoUrl} alt={shop.name} className="h-9 w-auto" />
+            <img src={shop.logoUrl} alt={shop.name} className="h-9 w-auto max-w-40 object-contain object-left sm:max-w-56" />
           ) : (
             <Wordmark className="text-2xl" />
           )}

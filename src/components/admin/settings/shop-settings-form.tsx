@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { saveShopSettings, type ShopSettingsInput } from "@/lib/actions/admin-settings";
 import type { ShopSettings } from "@/lib/shop";
+import { LogoUploader } from "@/components/admin/settings/logo-uploader";
 
 const field =
   "w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:border-ring focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
@@ -46,6 +47,7 @@ export function ShopSettingsForm({ initial }: { initial: ShopSettings }) {
   const router = useRouter();
   const [f, setF] = useState<FormState>(() => toForm(initial));
   const [pending, start] = useTransition();
+  const [logoBusy, setLogoBusy] = useState(false);
 
   const text = (k: keyof FormState) => ({
     value: f[k] as string,
@@ -78,14 +80,15 @@ export function ShopSettingsForm({ initial }: { initial: ShopSettings }) {
         <Field label="Tagline" hint="One line under the logo in the footer and in search results. Optional.">
           <input className={field} maxLength={200} {...text("tagline")} />
         </Field>
-        <Row>
-          <Field label="City label" hint='e.g. "Houston, TX"'>
-            <input className={field} required maxLength={80} {...text("cityLabel")} />
-          </Field>
-          <Field label="Logo image URL" hint="https link to a logo. Leave empty to use the built-in wordmark.">
-            <input className={field} type="url" {...text("logoUrl")} />
-          </Field>
-        </Row>
+        <Field label="City label" hint='e.g. "Houston, TX"'>
+          <input className={field} required maxLength={80} {...text("cityLabel")} />
+        </Field>
+        <LogoUploader
+          value={f.logoUrl}
+          savedValue={initial.logoUrl ?? ""}
+          onChange={(logoUrl) => setF((p) => ({ ...p, logoUrl }))}
+          onBusyChange={setLogoBusy}
+        />
       </Section>
 
       <Section title="Contact">
@@ -201,7 +204,7 @@ export function ShopSettingsForm({ initial }: { initial: ShopSettings }) {
       <div className="sticky bottom-20 flex justify-end lg:bottom-4">
         <button
           type="submit"
-          disabled={pending}
+          disabled={pending || logoBusy}
           className="rounded-md bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground shadow hover:opacity-90 disabled:opacity-50"
         >
           {pending ? "Saving…" : "Save settings"}
